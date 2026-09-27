@@ -454,6 +454,44 @@ async function _aaRequestTraceList(options = {}) {
   }
 }
 
+async function _aaRequestServerSummary(options = {}) {
+  const endpoint = 'ha_automation_analyzer/summary';
+  const denied = _aaRoleCapability(options.hass, endpoint, options.observedAt);
+  if (denied) return denied;
+  if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
+  try {
+    const result = await _aaAbortRace(options.hass.callWS({ type: endpoint }), options.signal);
+    if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
+    const count = value => Number.isInteger(value) && value >= 0 && value <= AA_TRACE_MAX_GLOBAL_RUNS;
+    const byAutomation = result?.by_automation;
+    const daily = result?.daily_counts;
+    const durations = result?.durations_ms;
+    if (result?.schema !== 'aa-trace-summary-v1' || !count(result.run_count)
+      || !count(result.execution_count) || result.execution_count > result.run_count
+      || !_aaIsPlainObject(byAutomation) || Object.keys(byAutomation).length > AA_TRACE_MAX_GLOBAL_RUNS
+      || !Array.isArray(daily) || daily.length !== 14
+      || !Array.isArray(durations) || durations.length > AA_TRACE_MAX_GLOBAL_RUNS
+      || !durations.every(value => Number.isInteger(value) && value >= 0 && value < 300000)
+      || !daily.every(row => _aaIsPlainObject(row) && /^\d{4}-\d{2}-\d{2}$/.test(row.date) && count(row.count))
+      || !Object.entries(byAutomation).every(([id, row]) => typeof id === 'string' && id.length > 0 && id.length <= 255
+        && _aaIsPlainObject(row) && count(row.trace_count) && count(row.today_count) && count(row.error_count)
+        && row.today_count <= row.trace_count && row.error_count <= row.trace_count
+        && (row.avg_execution_ms === null || Number.isInteger(row.avg_execution_ms) && row.avg_execution_ms >= 0 && row.avg_execution_ms < 300000))) {
+      return _aaTraceCapability('malformed', options.observedAt, { endpoint, error_code: 'malformed' });
+    }
+    return {
+      status: result.execution_count ? 'available' : 'no_data',
+      source: 'home_assistant.aa_trace_summary_v1',
+      observed_at: _aaTraceObservedAt(options.observedAt),
+      evidence: { endpoint, schema: result.schema, run_count: result.run_count },
+      data: { summary: result }
+    };
+  } catch (error) {
+    if (options.signal?.aborted || _aaIsAbortMarker(error)) return _aaAbortedCapability(endpoint, options.observedAt);
+    return _aaClassifyTraceError(error, { endpoint, observedAt: options.observedAt });
+  }
+}
+
 async function _aaRequestFullTrace(options = {}) {
   const endpoint = 'trace/get';
   const denied = _aaRoleCapability(options.hass, endpoint, options.observedAt);
@@ -2422,7 +2460,7 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   _applyTraceStatistics(capability) {
-    if (capability?.status !== 'available' || !Array.isArray(capability.data?.runs)) return;
+    if (capability?.status !== 'available' || (!Array.isArray(capability.data?.runs) && !capability.data?.summary)) return;
     if (!this._traceStatsBaseMetrics) {
       this._traceStatsBaseMetrics = {
         byEntityId: new Map(Array.from(this.automationStats.values()).map(stats => [
@@ -2437,6 +2475,29 @@ class HAAutomationAnalyzer extends HTMLElement {
         executionTimes: this.executionTimes.slice(),
         failedAutomations: new Map(this.failedAutomations)
       };
+    }
+    if (capability.data.summary) {
+      const summary = capability.data.summary;
+      this.failedAutomations.clear();
+      this.executionTimes = summary.durations_ms.slice();
+      for (const stats of this.automationStats.values()) {
+        const measured = summary.by_automation[stats.automationId];
+        stats.traceCount = measured?.trace_count ?? 0;
+        stats.todayCount = measured?.today_count ?? 0;
+        stats.isFailed = (measured?.error_count ?? 0) > 0;
+        stats.avgExecutionTime = measured?.avg_execution_ms ?? 'N/A';
+        if (stats.isFailed) {
+          const errors = measured.error_count;
+          this.failedAutomations.set(stats.id, {
+            automationId: stats.automationId,
+            name: stats.name,
+            reason: this._lang === 'pl'
+              ? `${errors} ${errors === 1 ? 'błąd' : 'błędów'} w zachowanych trasach`
+              : `${errors} ${errors === 1 ? 'error' : 'errors'} in retained traces`
+          });
+        }
+      }
+      return;
     }
     const groups = new Map();
     for (const run of capability.data.runs) {
@@ -2507,11 +2568,11 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._traceStatsCapability = null;
     this.render();
     try {
-      const capability = await _aaRequestTraceList({
-        hass: token.hass,
-        global: true,
-        signal: token.controller.signal
-      });
+      const hasServerSummary = Array.isArray(token.hass.config?.components)
+        && token.hass.config.components.includes('ha_automation_analyzer');
+      const capability = hasServerSummary
+        ? await _aaRequestServerSummary({ hass: token.hass, signal: token.controller.signal })
+        : await _aaRequestTraceList({ hass: token.hass, global: true, signal: token.controller.signal });
       if (!this._isTraceStatsActive(token)) return;
       this._traceStatsCapability = capability;
       if (capability.status === 'available' || capability.status === 'no_data') {
@@ -4069,16 +4130,18 @@ ${styles}
 
   _drawSparklineChart() {
     const canvas = this.shadowRoot.getElementById("sparkline-chart");
-    const runs = this._traceStatsCapability?.status === 'available'
-      ? this._traceStatsCapability.data?.runs : null;
-    if (!canvas || !window.Chart || !Array.isArray(runs)) return;
+    const data = this._traceStatsCapability?.status === 'available'
+      ? this._traceStatsCapability.data : null;
+    const runs = data?.runs;
+    const summaryDays = data?.summary?.daily_counts;
+    if (!canvas || !window.Chart || (!Array.isArray(runs) && !Array.isArray(summaryDays))) return;
     this._destroyChart("sparkline");
 
     const now = new Date(Date.now());
-    const dailyData = [];
+    const dailyData = Array.isArray(summaryDays) ? summaryDays.map(row => row.count) : [];
 
     // Count only normalized execution summaries retained by Home Assistant.
-    for (let i = 13; i >= 0; i--) {
+    for (let i = 13; !Array.isArray(summaryDays) && i >= 0; i--) {
       const day = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
       const dayStart = new Date(day.getFullYear(), day.getMonth(), day.getDate());
       const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
@@ -4090,7 +4153,10 @@ ${styles}
       dailyData.push(dayCount);
     }
 
-    const labels = Array.from({ length: 14 }, (_, i) => {
+    const labels = Array.isArray(summaryDays) ? summaryDays.map(row => {
+      const [, month, day] = row.date.split('-');
+      return `${Number(day)}.${Number(month)}`;
+    }) : Array.from({ length: 14 }, (_, i) => {
       const d = new Date(now.getTime() - (13 - i) * 24 * 60 * 60 * 1000);
       return `${d.getDate()}.${d.getMonth() + 1}`;
     });
