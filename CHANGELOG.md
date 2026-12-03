@@ -1,6 +1,6 @@
 # Changelog — Automation Analyzer
 
-## 5.1.2 (planned)
+## Unreleased
 
 - Notify administrators in English or Polish about the planned HACS Dashboard to Integration transition; retain the existing card and resource.
 
