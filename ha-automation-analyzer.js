@@ -1893,14 +1893,19 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   setConfig(config) {
     const wasAutoRefreshEnabled = this.config?.auto_refresh !== false;
+    const previousShowDisabled = this.config?.show_disabled;
+    const previousDefaultTab = this.config?.default_tab;
     const safeConfig = config && typeof config === 'object' ? config : {};
     this.config = {
       title: typeof safeConfig.title === 'string' ? safeConfig.title : "Automation Analyzer",
       show_disabled: typeof safeConfig.show_disabled === 'boolean' ? safeConfig.show_disabled : true,
       auto_refresh: typeof safeConfig.auto_refresh === 'boolean' ? safeConfig.auto_refresh : true,
+      default_tab: ["overview", "performance", "optimization", "timeline"].includes(safeConfig.default_tab) ? safeConfig.default_tab : "overview",
       show_support: safeConfig.show_support !== false
     };
-    if (!wasAutoRefreshEnabled && this.config.auto_refresh && this.isConnected && this._hass) {
+    if (previousDefaultTab !== this.config.default_tab) this.currentTab = this.config.default_tab;
+    if (((!wasAutoRefreshEnabled && this.config.auto_refresh) ||
+         (previousShowDisabled !== undefined && previousShowDisabled !== this.config.show_disabled)) && this.isConnected && this._hass) {
       if (this._renderTimer) clearTimeout(this._renderTimer);
       this._renderTimer = null;
       this._renderScheduled = false;
@@ -2694,6 +2699,13 @@ class HAAutomationAnalyzer extends HTMLElement {
     };
   }
 
+  _formatDateTime(date, options = {}) {
+    const locale = this._hass?.locale || {};
+    const timeZone = this._aaCalendarZoneV3();
+    const hour12 = locale.time_format === '12' ? true : locale.time_format === '24' ? false : undefined;
+    return date.toLocaleString(this._hass?.language || locale.language || (this._lang === 'pl' ? 'pl-PL' : 'en-US'), { ...options, timeZone, hour12 });
+  }
+
   _formatLastUpdated() {
     if (!this._lastUpdated) return this._t.never;
     const diff = Date.now() - this._lastUpdated;
@@ -2703,7 +2715,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     const minuteSuffix = this._lang === 'pl' ? this._t.minutesAgo : this._t.minutesAgoEn;
     if (seconds < 60) return `${seconds}${suffix}`;
     if (minutes < 60) return `${minutes}${minuteSuffix}`;
-    return this._lastUpdated.toLocaleTimeString(this._lang === 'pl' ? "pl-PL" : "en-US", { hour: "2-digit", minute: "2-digit" });
+    return this._formatDateTime(this._lastUpdated, { hour: "2-digit", minute: "2-digit" });
   }
 
   _formatTimeSince(date) {
@@ -2719,8 +2731,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     if (mins < 60) return `${mins}${minuteSuffix}`;
     if (hours < 24) return `${hours}${hourSuffix}`;
     if (days < 7) return `${days}${daySuffix}`;
-    const dateLocale = this._lang === 'pl' ? "pl-PL" : "en-US";
-    return date.toLocaleDateString(dateLocale, { day: "numeric", month: "short" });
+    return this._formatDateTime(date, { day: "numeric", month: "short" });
   }
 
   _navigateToAutomation(automationId) {
@@ -3534,6 +3545,10 @@ class HAAutomationAnalyzer extends HTMLElement {
   render() {
     if (!this._hass || !this.isConnected) return;
     const focusedControl = this.shadowRoot.activeElement;
+    const stableControlId = focusedControl?.matches('#aa-filter-input,#aa-sort-select,#aa-sort-dir,#aa-time-range,#aa-unavailable-toggle') ? focusedControl.id : null;
+    const stableSelection = stableControlId === 'aa-filter-input' ? [focusedControl.selectionStart, focusedControl.selectionEnd, focusedControl.selectionDirection] : null;
+    const listScroll = this.shadowRoot.querySelector('.auto-list-full')?.scrollTop;
+    const tabScroll = this.shadowRoot.querySelector('.tabs')?.scrollLeft;
     const comparisonFocus = focusedControl?.id === 'tl-comparison-result';
     const timelineFocus = focusedControl?.matches('#tl-auto-select,#tl-run-select,#tl-baseline-select,#tl-runs-prev,#tl-runs-next')
       ? focusedControl.id : null;
@@ -3657,7 +3672,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         border-bottom: 2px solid var(--bento-border);
         margin-bottom: var(--aa-space-6);
         overflow-x: auto;
-        flex-wrap: wrap;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
       }
       .tab-btn {
         padding: var(--aa-space-3) var(--aa-space-4);
@@ -3680,7 +3696,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         background: color-mix(in srgb, var(--bento-text) 4%, transparent);
       }
       .tab-content { display: none; }
-      .tab-content.active { display: block; animation: fadeIn var(--aa-anim); }
+      .tab-content.active { display: block; animation: none; }
       @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
       .card {
         background: var(--bento-card);
@@ -3906,6 +3922,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       .auto-list-full { display: flex; flex-direction: column; gap: 4px; max-height: 460px; overflow-y: auto; }
       .auto-list-full::-webkit-scrollbar { width: 4px; }
       .auto-list-full::-webkit-scrollbar-thumb { background: var(--bento-border); border-radius: 4px; }
+      :host { container-type: inline-size; }
       .auto-item-full {
         display: flex; align-items: center; gap: var(--aa-space-2);
         padding: 8px var(--aa-space-3);
@@ -3919,6 +3936,11 @@ class HAAutomationAnalyzer extends HTMLElement {
       }
       .auto-item-full .auto-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--bento-text); }
       .auto-item-full .auto-detail { font-size: 11px; color: var(--bento-text-secondary); white-space: nowrap; min-width: 50px; text-align: right; }
+      @container (max-width: 500px) {
+        .auto-item-full { flex-wrap: wrap; }
+        .auto-item-full .auto-name { flex: 1 1 calc(100% - 24px); }
+        .auto-item-full .auto-detail { min-width: 0; text-align: left; }
+      }
       .auto-item-full .auto-state-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
       .auto-item-full .auto-state-dot.on { background: var(--bento-success); }
       .auto-item-full .auto-state-dot.off { background: var(--bento-text-secondary); opacity: 0.4; }
@@ -4157,11 +4179,11 @@ class HAAutomationAnalyzer extends HTMLElement {
             const timeStr = this._formatTimeSince(a.lastTriggered);
             const execStr = typeof a.avgExecutionTime === "number" ? `${a.avgExecutionTime}ms` : "";
             const countStr = a.todayCount > 0 ? `${a.todayCount}\u00d7` : "";
-            return `<div class="auto-item-full" data-automation-id="${_esc(a.automationId)}">
+            return `<div class="auto-item-full" role="button" tabindex="0" data-automation-id="${_esc(a.automationId)}">
               <span class="auto-state-dot ${stateClass}"></span>
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
-              ${countStr ? `<span class="auto-detail" title="${this._t.todayCount}">${countStr}</span>` : ""}
-              ${execStr ? `<span class="auto-detail" title="${this._t.averageTime}">${execStr}</span>` : ""}
+              ${countStr ? `<span class="auto-detail">${this._t.todayCount}: ${countStr}</span>` : ""}
+              ${execStr ? `<span class="auto-detail">${this._t.averageTime}: ${execStr}</span>` : ""}
               <span class="auto-detail">${timeStr}</span>
             </div>`;
           }).join("")
@@ -4199,9 +4221,9 @@ class HAAutomationAnalyzer extends HTMLElement {
           </div>
         </div>
         <div class="card" style="margin-top:var(--aa-space-4)">
-          <h2 class="card-title">${this._t.automations}</h2>
+          <h2 class="card-title">${this._lang === 'pl' ? 'Automatyzacje' : 'Automations'} (${allAutos.length})</h2>
           <div class="filter-bar">
-            <input type="text" id="aa-filter-input" placeholder="${this._t.searchPlaceholder}" value="${_esc(this._filterText)}">
+            <input type="text" id="aa-filter-input" aria-label="${this._t.searchPlaceholder}" placeholder="${this._t.searchPlaceholder}" value="${_esc(this._filterText)}">
             <select id="aa-sort-select" aria-label="${this._lang === 'pl' ? 'Sortowanie automatyzacji' : 'Sort automations'}">
               <option value="lastTriggered" ${this._sortBy === "lastTriggered" ? "selected" : ""}>${this._t.lastTriggered}</option>
               <option value="name" ${this._sortBy === "name" ? "selected" : ""}>${this._t.name}</option>
@@ -4365,7 +4387,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       const formatRunLabel = (run, index) => {
         const date = new Date(run.started_at);
         const dateLabel = Number.isFinite(date.getTime())
-          ? date.toLocaleString(this._lang === 'pl' ? 'pl-PL' : 'en-US')
+          ? this._formatDateTime(date)
           : `${this._t.timelineRun} ${index + 1}`;
         const duration = run.run_duration_ms === null ? (this._lang === 'pl' ? 'w toku' : 'running') : `${run.run_duration_ms}ms`;
         return `${dateLabel} · ${duration}`;
@@ -4461,7 +4483,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         timelineBody = `${this._renderTimelineComparison()}
           <div class="tl-meta-row">
             ${statusBadge}
-            ${startDate && Number.isFinite(startDate.getTime()) ? `<span>${_esc(startDate.toLocaleString(this._lang === 'pl' ? 'pl-PL' : 'en-US'))}</span>` : ''}
+            ${startDate && Number.isFinite(startDate.getTime()) ? `<span>${_esc(this._formatDateTime(startDate))}</span>` : ''}
             ${totalDuration !== null ? `<span>${totalDuration}ms ${this._lang === 'pl' ? 'łącznie' : 'total'}</span>`
               : `<span>${trace.run_state === 'running' ? (this._lang === 'pl' ? 'w toku' : 'running')
                 : (this._lang === 'pl' ? 'Nie zmierzono' : 'Not measured')}</span>`}
@@ -4641,7 +4663,7 @@ ${_AA_CONTROL_CSS}
         </div>
         ` : ""}
         <div class="tabs">
-          <button class="tab-btn ${this.currentTab === "overview" ? "active" : ""}" data-tab="overview">${this._t.tabOverview}</button>
+          <button class="tab-btn ${this.currentTab === "overview" ? "active" : ""}" data-tab="overview">${this._lang === 'pl' ? 'Automatyzacje' : 'Automations'} (${allAutos.length})</button>
           <button class="tab-btn ${this.currentTab === "performance" ? "active" : ""}" data-tab="performance">${this._t.tabPerformance}</button>
           <button class="tab-btn ${this.currentTab === "optimization" ? "active" : ""}" data-tab="optimization">${this._t.tabOptimization}</button>
           <button class="tab-btn ${this.currentTab === "timeline" ? "active" : ""}" data-tab="timeline">${this._t.tabTimeline}</button>
@@ -4663,6 +4685,13 @@ ${_AA_CONTROL_CSS}
     if (exportContainer) {
       exportFocus?.focus({ preventScroll: true });
       if (exportSelection) exportFocus.setSelectionRange(...exportSelection);
+    }
+    if (listScroll != null && this.shadowRoot.querySelector('.auto-list-full')) this.shadowRoot.querySelector('.auto-list-full').scrollTop = listScroll;
+    if (tabScroll != null && this.shadowRoot.querySelector('.tabs')) this.shadowRoot.querySelector('.tabs').scrollLeft = tabScroll;
+    if (stableControlId) {
+      const control = this.shadowRoot.getElementById(stableControlId);
+      control?.focus({ preventScroll: true });
+      if (stableSelection && control) control.setSelectionRange(...stableSelection);
     }
     _bindLocalIntroDismiss(this.shadowRoot);
     _bindLocalSupportDismiss(this.shadowRoot);
@@ -4818,6 +4847,9 @@ ${_AA_CONTROL_CSS}
 
     // Click handlers for full automation list items
     this.shadowRoot.querySelectorAll(".auto-item-full").forEach(item => {
+      item.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); item.click(); }
+      });
       item.addEventListener("click", () => {
         const automationId = item.dataset.automationId;
         if (automationId) this._navigateToAutomation(automationId);
@@ -5136,7 +5168,8 @@ ${_AA_CONTROL_CSS}
       type: "custom:ha-automation-analyzer",
       title: "Automation Analyzer",
       show_disabled: true,
-      auto_refresh: true
+      auto_refresh: true,
+      default_tab: "overview"
     };
   }
 
@@ -5238,7 +5271,9 @@ class HaAutomationAnalyzerEditor extends HTMLElement {
     const labels = {
       title: pl ? 'Tytuł' : 'Title',
       refresh: pl ? 'Automatycznie odświeżaj kartę po zmianie stanów Home Assistanta' : 'Automatically refresh this card when Home Assistant state changes',
-      disabled: pl ? 'Uwzględniaj wyłączone automatyzacje w analizie' : 'Include disabled automations in the analysis'
+      disabled: pl ? 'Uwzględniaj wyłączone automatyzacje w analizie' : 'Include disabled automations in the analysis',
+      defaultTab: pl ? 'Domyślna zakładka' : 'Default tab',
+      tabs: pl ? ['Przegląd', 'Wydajność', 'Optymalizacja', 'Oś czasu'] : ['Overview', 'Performance', 'Optimization', 'Timeline']
     };
     const title = this.shadowRoot.querySelector('#cf_title');
     const value = this._config.title ?? 'Automation Analyzer';
@@ -5250,6 +5285,10 @@ class HaAutomationAnalyzerEditor extends HTMLElement {
       this.shadowRoot.querySelector('label[for="cf_title"]').textContent = labels.title;
       this.shadowRoot.querySelector('#cf_refresh_label').textContent = labels.refresh;
       this.shadowRoot.querySelector('#cf_disabled_label').textContent = labels.disabled;
+      this.shadowRoot.querySelector('label[for=cf_default_tab]').textContent = labels.defaultTab;
+      const tabSelect = this.shadowRoot.querySelector('#cf_default_tab');
+      tabSelect.value = ['overview','performance','optimization','timeline'].includes(this._config.default_tab) ? this._config.default_tab : 'overview';
+      Array.from(tabSelect.options).forEach((option, index) => option.textContent = labels.tabs[index]);
       return;
     }
     this.shadowRoot.innerHTML = `
@@ -5265,6 +5304,8 @@ class HaAutomationAnalyzerEditor extends HTMLElement {
               <input type="text" id="cf_title" value="${_esc(value)}"
                 style="width:100%;padding:8px 12px;border:1px solid var(--divider-color,#e2e8f0);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1e293b);font-size:14px;box-sizing:border-box;">
             </div>
+            <label for="cf_default_tab">${labels.defaultTab}</label>
+            <select id="cf_default_tab">${['overview','performance','optimization','timeline'].map((tab, index) => `<option value="${tab}" ${(this._config.default_tab || 'overview') === tab ? 'selected' : ''}>${labels.tabs[index]}</option>`).join('')}</select>
             <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;">
               <input type="checkbox" id="cf_auto_refresh" ${this._config?.auto_refresh === false ? '' : 'checked'}>
               <span id="cf_refresh_label">${labels.refresh}</span>
@@ -5274,6 +5315,10 @@ class HaAutomationAnalyzerEditor extends HTMLElement {
               <span id="cf_disabled_label">${labels.disabled}</span>
             </label>
     `;
+        this.shadowRoot.querySelector('#cf_default_tab').addEventListener('change', e => {
+          this._config = { ...this._config, default_tab: e.target.value };
+          this._dispatch();
+        });
         const f_title = this.shadowRoot.querySelector('#cf_title');
         if (f_title) f_title.addEventListener('input', (e) => {
           this._config = { ...this._config, title: e.target.value };

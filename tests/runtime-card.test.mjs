@@ -1169,3 +1169,43 @@ test('ordinary locale refresh updates first-run and nonadmin trace notice indepe
  const a=adminHass.__calls.length,b=guestHass.__calls.length;admin.hass={...adminHass,language:'pl'};assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);
  guest.hass={...guestHass,language:'en'};assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Surface slow/);assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);assert.equal(adminHass.__calls.length,a);assert.equal(guestHass.__calls.length,b);admin.remove();guest.remove();shell.assertForeignUnchanged();assert.deepEqual(shell.errors,[]);
 });
+
+test('card options choose the initial tab and apply disabled changes without resetting a user selection', { concurrency: false }, async t => {
+  const shell = createShell(); t.after(() => shell.dispose());
+  const hass = createHassFixture({ label: 'options-card' });
+  hass.states['automation.disabled'] = { entity_id: 'automation.disabled', state: 'off', attributes: { id: 'disabled', friendly_name: 'Disabled' } };
+  const card = shell.mount(hass, { default_tab: 'performance', show_disabled: true });
+  await waitForLoaded(card);
+  assert.equal(card.currentTab, 'performance');
+  card.setActiveTab('overview');
+  card.setConfig({ default_tab: 'performance', show_disabled: false, auto_refresh: false });
+  await waitFor(() => !card._loadingInProgress && !card.automationStats.has('automation.disabled'), 'disabled option applied');
+  assert.equal(card.currentTab, 'overview');
+  assert.match(card.shadowRoot.textContent, /automations \(1\)/i);
+  card.setConfig({ default_tab: 'invalid', show_disabled: false });
+  assert.equal(card.currentTab, 'overview');
+});
+
+test('refresh preserves focused search selection and list position across consecutive renders', { concurrency: false }, async t => {
+  const shell = createShell(); t.after(() => shell.dispose());
+  const hass = createHassFixture({ label: 'stable-card', friendlyName: 'Stable automation' });
+  const card = shell.mount(hass); await waitForLoaded(card);
+  const input = card.shadowRoot.getElementById('aa-filter-input');
+  input.focus(); input.setSelectionRange(0, 0);
+  card.shadowRoot.querySelector('.auto-list-full').scrollTop = 42;
+  card.render(); card.render();
+  assert.equal(card.shadowRoot.activeElement.id, 'aa-filter-input');
+  assert.equal(card.shadowRoot.activeElement.selectionStart, 0);
+  assert.equal(card.shadowRoot.querySelector('.auto-list-full').scrollTop, 42);
+  assert.match(card.shadowRoot.innerHTML, /tab-content\.active \{ display: block; animation: none;/);
+  assert.equal(card.shadowRoot.querySelector('.auto-item-full').getAttribute('role'), 'button');
+});
+
+test('timeline datetime uses HA timezone and selected 24 hour format', { concurrency: false }, async t => {
+  const shell = createShell(); t.after(() => shell.dispose());
+  const hass = createHassFixture({ label: 'timezone-card' });
+  hass.config.time_zone = 'Europe/Warsaw'; hass.language = 'en-US'; hass.locale = { language: 'en-US', time_format: '24' };
+  const card = shell.mount(hass); await waitForLoaded(card);
+  const formatted = card._formatDateTime(new Date('2026-10-25T01:30:00Z'), { hour: '2-digit', minute: '2-digit' });
+  assert.equal(formatted, '02:30');
+});
