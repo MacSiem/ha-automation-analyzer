@@ -775,9 +775,11 @@ function _aaNormalizeFull(payload, options = {}) {
 
 function _aaClassifyTraceError(error, options = {}) {
   let code = null;
-  if (_aaIsPlainObject(error)) {
-    const descriptor = Reflect.getOwnPropertyDescriptor(error, 'code');
-    if (descriptor && 'value' in descriptor && typeof descriptor.value === 'string') code = descriptor.value;
+  if (error && (typeof error === 'object' || typeof error === 'function')) {
+    try {
+      const descriptor = Reflect.getOwnPropertyDescriptor(error, 'code');
+      if (descriptor && 'value' in descriptor && typeof descriptor.value === 'string') code = descriptor.value;
+    } catch (_ignored) { /* Uninspectable errors remain unavailable. */ }
   }
   const status = code === 'unauthorized' ? 'permission_denied'
     : code === 'not_found' ? 'no_data' : 'unavailable';
@@ -1853,7 +1855,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._timelineCompareLoading = false;
     this._timelinePageCursor = null;
     this._timelinePageSize = 20;
-    // Global trace summaries are admin-only and loaded only after an explicit click.
+    // Trace summaries are admin-only; integration summaries can refresh automatically.
     this._traceStatsCapability = null;
     this._traceStatsCache = null;
     this._traceStatsTimer = null;
@@ -1920,6 +1922,11 @@ class HAAutomationAnalyzer extends HTMLElement {
     if (!this.config.auto_refresh && this._traceStatsTimer) {
       clearTimeout(this._traceStatsTimer);
       this._traceStatsTimer = null;
+    }
+    if (!this.config.auto_refresh && this._activeTraceStatsToken?.automatic) {
+      this._activeTraceStatsToken.controller.abort();
+      this._activeTraceStatsToken = null;
+      this._traceStatsLoading = false;
     }
     if (this._hass) this.render();
   }
@@ -2189,7 +2196,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         traceStatsLoad: 'Wczytaj statystyki tras',
         traceStatsReload: 'Odśwież statystyki tras',
         traceStatsLoading: 'Wczytywanie statystyk tras…',
-        traceStatsHint: 'Statystyki tras są odświeżane automatycznie dla administratora, gdy odświeżanie jest włączone.',
+        traceStatsHint: 'Po zainstalowaniu integracji statystyki tras są odświeżane automatycznie dla administratora, gdy odświeżanie jest włączone.',
         traceStatsLoaded: 'Wczytano podsumowania tras',
         traceStatsNoData: 'Home Assistant nie przechowuje obecnie żadnych podsumowań tras.',
         traceStatsAdmin: 'Statystyki tras wymagają konta administratora Home Assistanta.',
@@ -3289,6 +3296,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       connection: this._hass.connection,
       signature,
       timezone: this._aaCalendarZoneV3(),
+      automatic: options.automatic === true,
       controller: new AbortController()
     };
     this._activeTraceStatsToken = token;
@@ -3303,7 +3311,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         : await _aaRequestTraceList({ hass: token.hass, global: true, signal: token.controller.signal });
       if (!this._isTraceStatsActive(token)) return;
       const valid = capability.status === 'available' || capability.status === 'no_data';
-      if (!valid && this._traceStatsCapability && options.automatic) return;
+      if (capability.status === 'unavailable' && this._traceStatsCapability && options.automatic) return;
+      if (!valid) this._traceStatsCache = null;
       changed = changed || !this._traceStatsCapability
         || capability.status !== this._traceStatsCapability.status
         || JSON.stringify(capability.data) !== JSON.stringify(this._traceStatsCapability.data);
