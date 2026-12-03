@@ -1,5 +1,9 @@
 # Changelog — Automation Analyzer
 
+## 5.1.2 (planned)
+
+- Notify administrators in English or Polish about the planned HACS Dashboard to Integration transition; retain the existing card and resource.
+
 ## 5.1.1 (2026-10-30)
 
 - Measure automation run times correctly across daylight-saving changes. When clocks went back, 5.1.0 failed the whole trace summary; when they went forward, a 3-second run counted as about an hour and was left out. A finish before its start in real time is still rejected.
