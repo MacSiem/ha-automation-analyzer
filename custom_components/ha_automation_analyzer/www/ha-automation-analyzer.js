@@ -1856,6 +1856,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     // Global trace summaries are admin-only and loaded only after an explicit click.
     this._traceStatsCapability = null;
     this._traceStatsCache = null;
+    this._traceStatsTimer = null;
     this._traceStatsLoading = false;
     this._traceStatsBaseMetrics = null;
     this._lastHassConnection = null;
@@ -1915,6 +1916,10 @@ class HAAutomationAnalyzer extends HTMLElement {
       } else {
         this._loadAndRender();
       }
+    }
+    if (!this.config.auto_refresh && this._traceStatsTimer) {
+      clearTimeout(this._traceStatsTimer);
+      this._traceStatsTimer = null;
     }
     if (this._hass) this.render();
   }
@@ -2184,7 +2189,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         traceStatsLoad: 'Wczytaj statystyki tras',
         traceStatsReload: 'Odśwież statystyki tras',
         traceStatsLoading: 'Wczytywanie statystyk tras…',
-        traceStatsHint: 'Statystyki tras nie są pobierane automatycznie. Wczytaj je świadomie, gdy są potrzebne.',
+        traceStatsHint: 'Statystyki tras są odświeżane automatycznie dla administratora, gdy odświeżanie jest włączone.',
         traceStatsLoaded: 'Wczytano podsumowania tras',
         traceStatsNoData: 'Home Assistant nie przechowuje obecnie żadnych podsumowań tras.',
         traceStatsAdmin: 'Statystyki tras wymagają konta administratora Home Assistanta.',
@@ -2316,7 +2321,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         traceStatsLoad: 'Load trace statistics',
         traceStatsReload: 'Refresh trace statistics',
         traceStatsLoading: 'Loading trace statistics…',
-        traceStatsHint: 'Trace statistics are not fetched automatically. Load them explicitly when needed.',
+        traceStatsHint: 'With the integration installed, trace statistics refresh automatically for administrators when auto refresh is enabled.',
         traceStatsLoaded: 'Trace summaries loaded',
         traceStatsNoData: 'Home Assistant does not currently retain any trace summaries.',
         traceStatsAdmin: 'Trace statistics require a Home Assistant administrator account.',
@@ -2357,6 +2362,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       if (!this._isLoadActive(token)) return;
       this.render();
       this._lastRenderTime = Date.now();
+      this._scheduleTraceStatistics(0);
     } finally {
       if (token.epoch === this._lifecycleEpoch) {
         if (this._activeLoadToken === token) this._activeLoadToken = null;
@@ -3132,7 +3138,22 @@ class HAAutomationAnalyzer extends HTMLElement {
       && this._isLifecycleActive(token.epoch, token.hass, token.generation);
   }
 
+  _scheduleTraceStatistics(delay = 60000) {
+    if (this._traceStatsTimer || !this.isConnected || !this._isAutoRefreshEnabled()
+      || this._hass?.user?.is_admin !== true
+      || !this._hass?.config?.components?.includes('ha_automation_analyzer')) return;
+    this._traceStatsTimer = setTimeout(async () => {
+      this._traceStatsTimer = null;
+      if (!this.isConnected || !this._isAutoRefreshEnabled() || this._hass?.user?.is_admin !== true
+        || !this._hass?.config?.components?.includes('ha_automation_analyzer')) return;
+      if (!document.hidden) await this._loadTraceStatistics({ automatic: true });
+      this._scheduleTraceStatistics();
+    }, delay);
+  }
+
   _invalidateTraceStatistics() {
+    if (this._traceStatsTimer) clearTimeout(this._traceStatsTimer);
+    this._traceStatsTimer = null;
     const token = this._activeTraceStatsToken;
     if (token?.controller && !token.controller.signal.aborted) token.controller.abort();
     this._restoreTraceStatisticsBase();
@@ -3257,13 +3278,10 @@ class HAAutomationAnalyzer extends HTMLElement {
       this._traceStatsTimezoneV3 = cached.timezone;
       this._traceStatsCapability = cached.capability;
       this._applyTraceStatistics(cached.capability);
-      this.render();
+      if (!options.automatic) this.render();
       return;
     }
-    if (options.force === true) {
-      this._restoreTraceStatisticsBase();
-      this._traceStatsCache = null;
-    }
+    if (options.force === true) this._traceStatsCache = null;
     const token = {
       epoch: this._lifecycleEpoch,
       hass: this._hass,
@@ -3275,8 +3293,8 @@ class HAAutomationAnalyzer extends HTMLElement {
     };
     this._activeTraceStatsToken = token;
     this._traceStatsLoading = true;
-    this._traceStatsCapability = null;
-    this.render();
+    let changed = !options.automatic;
+    if (!options.automatic) this.render();
     try {
       const hasServerSummary = Array.isArray(token.hass.config?.components)
         && token.hass.config.components.includes('ha_automation_analyzer');
@@ -3284,9 +3302,15 @@ class HAAutomationAnalyzer extends HTMLElement {
         ? await _aaRequestServerSummary({ hass: token.hass, signal: token.controller.signal })
         : await _aaRequestTraceList({ hass: token.hass, global: true, signal: token.controller.signal });
       if (!this._isTraceStatsActive(token)) return;
+      const valid = capability.status === 'available' || capability.status === 'no_data';
+      if (!valid && this._traceStatsCapability && options.automatic) return;
+      changed = changed || !this._traceStatsCapability
+        || capability.status !== this._traceStatsCapability.status
+        || JSON.stringify(capability.data) !== JSON.stringify(this._traceStatsCapability.data);
       this._traceStatsTimezoneV3 = token.timezone;
+      this._restoreTraceStatisticsBase();
       this._traceStatsCapability = capability;
-      if (capability.status === 'available' || capability.status === 'no_data') {
+      if (valid) {
         this._traceStatsCache = {
           hass: token.hass,
           connection: token.connection,
@@ -3303,7 +3327,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       if (this._isTraceStatsActive(token)) {
         this._activeTraceStatsToken = null;
         this._traceStatsLoading = false;
-        this.render();
+        if (changed) this.render();
       }
     }
   }
