@@ -1,6 +1,15 @@
-/* HA Tools split — ha-automation-analyzer v5.1.1 (2026-10-30) — single-tool standalone repo */
+/* HA Tools split — ha-automation-analyzer v5.1.2 (transition update) — single-tool standalone repo */
 (function() {
 'use strict';
+const _migrationKey = 'ha-automation-analyzer-migration-notice-v1-dismissed';
+function _migrationDismissed() { try { return localStorage.getItem(_migrationKey) === '1'; } catch (_) { return false; } }
+function _migrationNotice(card) {
+  if (card._hass?.user?.is_admin !== true || card._hass.user.is_active === false || card._migrationDismissed || _migrationDismissed()) return '';
+  const pl = card._lang === 'pl';
+  return `<div class="migration-notice" role="status" style="padding:12px 16px;margin:8px;border-radius:8px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)">${pl ? 'Obecny wpis Automation Analyzer w HACS ma typ Dashboard (plugin). Po publikacji tej aktualizacji rozpocznie się okres przejściowy; po jego zakończeniu i oficjalnym procesie wpis ma przejść na typ Integracja. Korzystaj z obecnej karty i poczekaj na instrukcję migracji oraz ogłoszenie terminu.' : 'The current Automation Analyzer HACS listing is a Dashboard (plugin). Once this update is published, a transition period begins; after that period and the official process, the listing is planned to move to Integration. Continue using the current card and wait for migration instructions and the announced date.'} <button type="button" class="migration-dismiss" aria-label="${pl ? 'Ukryj informację o migracji' : 'Dismiss migration notice'}" style="min-width:44px;min-height:44px;border:0;background:transparent;color:inherit;cursor:pointer">×</button></div>`;
+}
+function _bindMigrationNotice(card) { card.shadowRoot.querySelector('.migration-dismiss')?.addEventListener('click', () => { card._migrationDismissed = true; try { localStorage.setItem(_migrationKey, '1'); } catch (_) {} card.shadowRoot.querySelector('.migration-notice')?.remove(); }); }
+
 
 // BEGIN HA TOOLS UI V3 source-sha256=029c06206e55abad9aa09dfcf65bb13027ec24ce6a0bfacc45a938891b27254e
 // HA Tools v3: vendored inside each consumer's own closure, never a window API.
@@ -4617,6 +4626,7 @@ ${styles}
 ${_AA_CONTROL_CSS}
 </style>
       ${_renderLocalIntro(this._lang)}
+      ${_migrationNotice(this)}
       <div class="card">
         ${this._fetchError ? `<div style="margin-bottom:12px;padding:10px 14px;background:var(--bento-error-light,rgba(239,68,68,0.08));color:var(--bento-error,#EF4444);border:1px solid var(--bento-error-border,rgba(239,68,68,0.25));border-radius:var(--bento-radius-sm,10px);font-size:13px;font-weight:500">⚠ ${_esc(this._fetchError)}</div>` : ''}
         <div class="header">
@@ -4666,6 +4676,7 @@ ${_AA_CONTROL_CSS}
     }
     _bindLocalIntroDismiss(this.shadowRoot);
     _bindLocalSupportDismiss(this.shadowRoot);
+    _bindMigrationNotice(this);
     this._setupEventListeners();
     this._setupPaginationListeners();
     this._setupChartControlsV3();
