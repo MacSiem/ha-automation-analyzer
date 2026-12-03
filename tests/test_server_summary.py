@@ -92,6 +92,26 @@ class SummaryTests(unittest.TestCase):
                 datetime(2026, 10, 25, 12, tzinfo=zone), "Europe/Warsaw")
 
 
+    def test_summary_is_stable_when_source_order_changes(self) -> None:
+        now = datetime.fromisoformat("2026-10-25T12:00:00+01:00")
+        rows = [
+            {"domain": "automation", "item_id": item, "timestamp": {"start": "2026-10-25T09:00:00+01:00", "finish": f"2026-10-25T09:00:0{seconds}+01:00"}}
+            for item, seconds in [("z", 3), ("a", 1), ("z", 2)]
+        ]
+        first = summary.summarize_traces(rows, now, "Europe/Warsaw")
+        second = summary.summarize_traces(list(reversed(rows)), now, "Europe/Warsaw")
+        self.assertEqual(first, second)
+        self.assertEqual(list(first["by_automation"]), ["a", "z"])
+        self.assertEqual(first["durations_ms"], [1000, 2000, 3000])
+
+    def test_empty_history_is_a_valid_zero_snapshot(self) -> None:
+        result = summary.summarize_traces([], datetime(2026, 10, 25, tzinfo=timezone.utc), "Europe/Warsaw")
+        self.assertEqual((result["run_count"], result["execution_count"]), (0, 0))
+        self.assertEqual(result["by_automation"], {})
+        self.assertEqual(result["durations_ms"], [])
+        self.assertEqual(len(result["daily_counts"]), 14)
+        self.assertTrue(all(day["count"] == 0 for day in result["daily_counts"]))
+
     def test_running_trace_does_not_invent_zero_duration(self) -> None:
         zone = ZoneInfo("Europe/Warsaw")
         result = summary.summarize_traces([
