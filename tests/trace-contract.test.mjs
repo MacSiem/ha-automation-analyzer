@@ -857,6 +857,115 @@ test('integration summary supplies statistics without fetching global raw traces
   card.remove();
 });
 
+test('automatic integration summaries retain the last result and reject stale responses', { concurrency: false }, async t => {
+  const shell = createShell();
+  t.after(() => shell.dispose());
+  shell.startCase();
+  const hass = createHassFixture({ label: 'auto-summary' });
+  hass.config.components = ['ha_automation_analyzer'];
+  let errors = 1;
+  let pending = null;
+  let calls = 0;
+  const original = hass.callWS.bind(hass);
+  hass.callWS = async message => {
+    if (message.type !== 'ha_automation_analyzer/summary') return original(message);
+    calls++;
+    if (pending) return pending.promise;
+    return { schema: 'aa-trace-summary-v1', run_count: 2, execution_count: 2,
+      by_automation: { 'auto-summary': { trace_count: 2, today_count: 1, error_count: errors, avg_execution_ms: 120 } },
+      daily_counts: Array.from({ length: 14 }, (_, i) => ({ date: `2026-09-${String(i + 14).padStart(2, '0')}`, count: 0 })), durations_ms: [100, 140] };
+  };
+  const card = shell.mount(hass);
+  await waitFor(() => card._traceStatsTimer, 'automatic initial timer');
+  await shell.timers.invokeCaptured(card._traceStatsTimer);
+  assert.equal(card._traceStatsCapability?.status, 'available');
+  assert.equal(card.failedAutomations.size, 1);
+  const timer = card._traceStatsTimer;
+  assert.ok(timer);
+  shell.advanceClock(60_001);
+  errors = 0;
+  await shell.timers.invokeCaptured(timer);
+  assert.equal(card.failedAutomations.size, 0);
+  assert.equal(calls, 2);
+  assert.equal(hass.__calls.some(call => call.payload.type === 'trace/list'), false);
+  shell.advanceClock(60_001);
+  pending = deferred();
+  const loading = shell.timers.invokeCaptured(card._traceStatsTimer);
+  await flushTurns();
+  assert.equal(card.failedAutomations.size, 0, 'old value remains visible during refresh');
+  hass.user = { id: 'household', is_admin: false };
+  card.hass = hass;
+  pending.resolve({ schema: 'aa-trace-summary-v1', run_count: 2, execution_count: 2,
+    by_automation: { 'auto-summary': { trace_count: 2, today_count: 1, error_count: 1, avg_execution_ms: 120 } },
+    daily_counts: Array.from({ length: 14 }, (_, i) => ({ date: `2026-09-${String(i + 14).padStart(2, '0')}`, count: 0 })), durations_ms: [100, 140] });
+  await loading;
+  assert.equal(card._traceStatsCapability, null, 'late admin result discarded after role change');
+  assert.equal(card.failedAutomations.size, 0);
+  card.remove();
+  assert.equal(card._traceStatsTimer, null);
+});
+
+test('automatic denial clears privileged data even before hass role changes', { concurrency: false }, async t => {
+  const shell = createShell(); t.after(() => shell.dispose()); shell.startCase();
+  const hass = createHassFixture({ label: 'denied-summary' });
+  hass.config.components = ['ha_automation_analyzer'];
+  let response = 'ok';
+  const original = hass.callWS.bind(hass);
+  hass.callWS = async message => {
+    if (message.type !== 'ha_automation_analyzer/summary') return original(message);
+    if (response === 'unauthorized') throw Object.assign(new Error('Unauthorized'), { code: response });
+    if (response !== 'ok') throw { code: response };
+    return { schema: 'aa-trace-summary-v1', run_count: 1, execution_count: 1,
+      by_automation: { 'denied-summary': { trace_count: 1, today_count: 1, error_count: 1, avg_execution_ms: 20 } },
+      daily_counts: Array.from({ length: 14 }, (_, i) => ({ date: `2026-09-${String(i + 14).padStart(2, '0')}`, count: 0 })), durations_ms: [20] };
+  };
+  const card = shell.mount(hass);
+  await waitFor(() => card._traceStatsTimer, 'initial timer');
+  await shell.timers.invokeCaptured(card._traceStatsTimer);
+  assert.equal(card.failedAutomations.size, 1);
+  shell.advanceClock(60_001); response = 'temporary';
+  await shell.timers.invokeCaptured(card._traceStatsTimer);
+  assert.equal(card.failedAutomations.size, 1, 'transient failure retains last result');
+  shell.advanceClock(60_001); response = 'unauthorized';
+  await shell.timers.invokeCaptured(card._traceStatsTimer);
+  assert.equal(hass.user.is_admin, true);
+  assert.equal(card._traceStatsCapability.status, 'permission_denied');
+  assert.equal(card._traceStatsCache, null);
+  assert.equal(card.failedAutomations.size, 0);
+  assert.equal(card.automationStats.get('automation.denied-summary').traceCount, 0);
+  card.remove();
+});
+
+test('disabling auto refresh discards in-flight automatic result but permits manual result', { concurrency: false }, async t => {
+  const shell = createShell(); t.after(() => shell.dispose()); shell.startCase();
+  const hass = createHassFixture({ label: 'disable-summary' });
+  hass.config.components = ['ha_automation_analyzer'];
+  let pending = deferred();
+  const original = hass.callWS.bind(hass);
+  hass.callWS = message => message.type === 'ha_automation_analyzer/summary' ? pending.promise : original(message);
+  const payload = { schema: 'aa-trace-summary-v1', run_count: 1, execution_count: 1,
+    by_automation: { 'disable-summary': { trace_count: 1, today_count: 1, error_count: 1, avg_execution_ms: 20 } },
+    daily_counts: Array.from({ length: 14 }, (_, i) => ({ date: `2026-09-${String(i + 14).padStart(2, '0')}`, count: 0 })), durations_ms: [20] };
+  const card = shell.mount(hass);
+  await waitFor(() => card._traceStatsTimer || card._traceStatsLoading, 'initial timer or request');
+  const automatic = card._traceStatsTimer ? shell.timers.invokeCaptured(card._traceStatsTimer) : Promise.resolve();
+  await flushTurns();
+  card.setConfig({ auto_refresh: false });
+  pending.resolve(payload);
+  await automatic;
+  assert.equal(card._traceStatsCapability, null);
+  assert.equal(card.failedAutomations.size, 0);
+  pending = deferred();
+  const manual = card._loadTraceStatistics({ force: true });
+  await flushTurns();
+  card.setConfig({ auto_refresh: false });
+  pending.resolve(payload);
+  await manual;
+  assert.equal(card._traceStatsCapability.status, 'available');
+  assert.equal(card.failedAutomations.size, 1);
+  card.remove();
+});
+
 test('disconnect releases completed global trace summaries and their HA references', { concurrency: false }, async t => {
   const shell = createShell();
   t.after(() => shell.dispose());

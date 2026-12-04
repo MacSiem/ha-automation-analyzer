@@ -82,7 +82,7 @@ def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str) 
         "schema": "aa-trace-summary-v1",
         "run_count": len(rows),
         "execution_count": execution_count,
-        "by_automation": totals,
+        "by_automation": dict(sorted(totals.items())),
         "daily_counts": [{"date": day, "count": count} for day, count in daily.items()],
-        "durations_ms": durations,
+        "durations_ms": sorted(durations),
     }

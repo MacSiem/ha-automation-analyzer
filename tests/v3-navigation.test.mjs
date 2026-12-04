@@ -38,7 +38,7 @@ test('narrow picker keeps every tab, original navigation and localized labels', 
   }
   f.card.hass = { ...f.hass, language: 'pl' };
   assert.equal(f.picker().labels[0].textContent.trim(), 'Zakładka');
-  assert.equal(f.picker().options[0].textContent, 'Przegląd');
+  assert.equal(f.picker().options[0].textContent, 'Automatyzacje (1)');
   assert.equal(f.card.shadowRoot.activeElement, f.picker());
   assert.equal(f.hass.__calls.length, before);
 });

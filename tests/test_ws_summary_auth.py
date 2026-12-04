@@ -170,6 +170,26 @@ class SummaryAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assert_denied()
         self.assertFalse(self.ready.is_set())
 
+    async def test_cancelled_request_does_not_send_a_result(self):
+        job = asyncio.create_task(target.ws_summary(self.hass, self.connection, self.message))
+        await asyncio.wait_for(self.ready.wait(), timeout=1)
+        job.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await job
+        self.assertEqual(self.connection.results, [])
+        self.assertEqual(self.connection.errors, [])
+
+    async def test_empty_history_returns_valid_zero_snapshot(self):
+        async def empty(*_args):
+            return []
+        target.async_list_traces = empty
+        await target.ws_summary(self.hass, self.connection, self.message)
+        self.assertEqual(self.connection.errors, [])
+        result = self.connection.results[0][1]
+        self.assertEqual(result["execution_count"], 0)
+        self.assertEqual(result["by_automation"], {})
+        self.assertEqual(len(result["daily_counts"]), 14)
+
     async def test_unexpected_source_exception_is_safe_and_never_echoes_private_message(self):
         async def fail(*_args):
             raise RuntimeError("SECRET TRACE FROM PRIVATE HOME")

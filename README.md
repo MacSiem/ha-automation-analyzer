@@ -103,11 +103,15 @@ type: custom:ha-automation-analyzer
 title: Automation Analyzer
 show_disabled: true
 auto_refresh: true
+default_tab: overview
 ```
 
 `auto_refresh` accepts only a YAML boolean and defaults to `true`. Set it to
 `false` to keep the current card snapshot until you explicitly reload the view.
 It is not inherited from another panel and is not stored in browser storage.
+`default_tab` accepts `overview`, `performance`, `optimization`, or `timeline`;
+invalid values fall back to `overview`. `show_disabled` controls whether disabled
+automations are included in the analysis.
 
 ## Tabs
 
