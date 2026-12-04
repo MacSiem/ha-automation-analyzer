@@ -1,0 +1,75 @@
+"""Integration sensors count only what HA states and retained traces prove."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+MODULE = Path(__file__).resolve().parents[1] / "custom_components/ha_automation_analyzer/metrics.py"
+SPEC = importlib.util.spec_from_file_location("ha_automation_analyzer_metrics", MODULE)
+assert SPEC and SPEC.loader
+metrics = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(metrics)
+
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+
+
+def state(value, config_id=None, last_triggered=None):
+    attributes = {"last_triggered": last_triggered}
+    if config_id is not None:
+        attributes["id"] = config_id
+    return SimpleNamespace(state=value, attributes=attributes)
+
+
+def trace(item_id, execution, start):
+    return {"domain": "automation", "item_id": item_id, "script_execution": execution,
+            "timestamp": {"start": start, "finish": None}}
+
+
+class MetricsTests(unittest.TestCase):
+    def test_state_categories_and_stale_threshold(self) -> None:
+        states = [
+            state("on", "fresh", NOW - timedelta(days=29)),
+            state("on", "old", NOW - timedelta(days=31)),
+            state("on", "never", None),
+            state("on", "iso", (NOW - timedelta(days=45)).isoformat()),
+            state("off", "off", None),
+            state("unavailable", "broken", None),
+            state("unknown", "unknown", None),
+        ]
+        result = metrics.summarize_automations(states, [], NOW)
+        self.assertEqual(result, {"automations": 7, "with_errors_24h": 0, "not_triggered_30d": 3,
+                                  "unavailable": 2, "disabled": 1})
+
+    def test_errors_count_distinct_current_automations_in_the_last_24_hours(self) -> None:
+        states = [state("on", "a", NOW), state("on", "b", NOW), state("on", "c", NOW)]
+        traces = [
+            trace("a", "error", NOW - timedelta(hours=1)),
+            trace("a", "error", NOW - timedelta(hours=2)),
+            trace("b", "error", (NOW - timedelta(hours=23)).isoformat()),
+            trace("c", "error", NOW - timedelta(hours=25)),
+            trace("c", "finished", NOW - timedelta(minutes=5)),
+            trace("removed", "error", NOW - timedelta(minutes=5)),
+            trace("a", "error", "not-a-time"),
+            "not-a-row",
+        ]
+        result = metrics.summarize_automations(states, traces, NOW)
+        self.assertEqual(result["with_errors_24h"], 2)
+
+    def test_unreadable_traces_leave_the_error_count_unknown(self) -> None:
+        result = metrics.summarize_automations([state("on", "a", NOW)], None, NOW)
+        self.assertIsNone(result["with_errors_24h"])
+        self.assertEqual(result["automations"], 1)
+
+    def test_result_contains_counts_only(self) -> None:
+        result = metrics.summarize_automations(
+            [state("on", "private-id", None)], [trace("private-id", "error", NOW)], NOW)
+        self.assertEqual(tuple(result), metrics.COUNT_KEYS)
+        self.assertNotIn("private-id", repr(result))
+
+
+if __name__ == "__main__":
+    unittest.main()

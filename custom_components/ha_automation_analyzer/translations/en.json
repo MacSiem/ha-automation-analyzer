@@ -1,4 +1,22 @@
 {
   "config": {"step": {"user": {"title": "Automation Analyzer", "description": "Add the read-only Automation Analyzer panel and dashboard card."}}},
-  "options": {"step": {"init": {"title": "Automation Analyzer options", "data": {"show_panel": "Show sidebar panel"}}}}
+  "options": {"step": {"init": {"title": "Automation Analyzer options", "data": {"show_panel": "Show sidebar panel"}}}},
+  "entity": {
+    "sensor": {
+      "automations_with_errors": {"name": "Automations with errors (24 h)"},
+      "stale_automations": {"name": "Automations not triggered in 30 days"},
+      "unavailable_automations": {"name": "Unavailable automations"},
+      "disabled_automations": {"name": "Disabled automations"}
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Refresh",
+      "description": "Recounts automations with errors in the last 24 hours, enabled automations not triggered in 30 days, unavailable and disabled automations, updates the sensors and returns the counts. Administrators only."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {"message": "Automation Analyzer is not set up."},
+    "refresh_failed": {"message": "The automation summary could not be refreshed."}
+  }
 }

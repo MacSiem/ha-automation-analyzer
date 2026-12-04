@@ -1,4 +1,4 @@
-/* HA Tools split — ha-automation-analyzer v5.1.2 (transition update) — single-tool standalone repo */
+/* HA Tools split — ha-automation-analyzer v5.2.0 — single-tool standalone repo */
 (function() {
 'use strict';
 const _migrationKey = 'ha-automation-analyzer-migration-notice-v1-dismissed';
@@ -1748,12 +1748,13 @@ function _aaBindNavigation(card, restoreFocus) {
 }
 
 // Shared family touch-target and focus rules, scoped to this card/editor.
+const _AA_LAST_UPDATED_MARK = '\u0000aa-last-updated\u0000';
 const _AA_CONTROL_CSS = `
 :host button,:host summary,:host a[href],:host [role=button],
 :host input:not([type=checkbox]):not([type=radio]),:host select,:host textarea {
   box-sizing:border-box;min-height:44px !important;min-width:44px !important;max-width:100%;
 }
-:host button,:host summary,:host a[href] { white-space:normal !important;overflow-wrap:anywhere; }
+:host button,:host summary,:host a[href] { white-space:normal;overflow-wrap:break-word; }
 :host a[href] { display:inline-flex;align-items:center; }
 :host label:has(input[type=checkbox]) { min-height:44px !important;min-width:44px;display:flex;align-items:center;gap:8px;cursor:pointer; }
 :host input[type=checkbox] { width:18px;height:18px;flex:none; }
@@ -1765,15 +1766,15 @@ const _AA_CONTROL_CSS = `
 .aa-tab-picker select { width:100%;font:inherit;padding:8px;color:var(--bento-text);background:var(--bento-card);border:1px solid var(--bento-border);border-radius:8px; }
 .aa-tab-picker[hidden],.tabs[hidden] { display:none !important; }
 .tabs { flex-wrap:wrap !important;overflow:visible !important;max-width:100%; }
-.tabs .tab-btn { white-space:normal !important; }
+.tabs .tab-btn { white-space:nowrap;flex:0 0 auto;max-width:100%; }
 .auto-item,.auto-item-full { min-height:44px; }
 .auto-item { flex-wrap:wrap; }
-.auto-item .auto-name { flex:1 1 160px;max-width:100%;white-space:normal;overflow-wrap:anywhere; }
+.auto-item .auto-name { flex:1 1 160px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:break-word; }
 .tl-control-group { min-width:0;max-width:100%; }
 .tl-select-bar select { width:100%; }
 .trace-stats-control { flex-wrap:wrap; }
 .trace-stats-copy { flex-basis:180px; }
-.trace-notice-global > div { min-width:0;overflow-wrap:anywhere; }
+.trace-notice-global > div { min-width:0;overflow-wrap:break-word; }
 `;
 
 const _LOCAL_DONATE_HTML = '<div class="donate-section" data-source="own-card" style="margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline">Optional support for HA Tools</a><button type="button" class="support-dismiss" aria-label="Dismiss support link" style="margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer">×</button></div>';
@@ -1941,17 +1942,11 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   set hass(hass) {
-    try {
-      var _bg = (getComputedStyle(this).getPropertyValue('--card-background-color') || getComputedStyle(this).getPropertyValue('--primary-background-color') || '').trim();
-      var _d = false;
-      if (_bg) {
-        var _h, _r, _g, _b, _m;
-        if (_bg.charAt(0) === '#') { _h = _bg.slice(1); if (_h.length === 3) _h = _h.replace(/(.)/g, '$1$1'); _r = parseInt(_h.slice(0,2),16); _g = parseInt(_h.slice(2,4),16); _b = parseInt(_h.slice(4,6),16); }
-        else { _m = _bg.match(/[\d.]+/g); if (_m) { _r = +_m[0]; _g = +_m[1]; _b = +_m[2]; } }
-        if (_r != null) _d = (0.2126*_r + 0.7152*_g + 0.0722*_b) / 255 < 0.5;
-      } else if (hass && hass.themes) { _d = !!hass.themes.darkMode; }
-      this.classList.toggle('bento-dark', _d);
-    } catch (e) {}
+    // Theme luminance reads computed CSS. Only a new HA themes object (or a
+    // first connection, see connectedCallback) can change it; ordinary state
+    // pushes reuse the same themes reference and must not force style reads.
+    if (!this._themeAppliedV52 || this._hass?.themes !== hass?.themes
+      || this._hass?.selectedTheme !== hass?.selectedTheme) this._applyThemeV52(hass);
 
     const previousLanguage = this._lang;
     if (hass?.language) this._lang = hass.language.startsWith('pl') ? 'pl' : 'en';
@@ -1966,11 +1961,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     const nextUserId = typeof hass?.user?.id === 'string' ? hass.user.id : null;
     let nextAutomationSetSignature = '';
     try {
-      nextAutomationSetSignature = Object.entries(hass?.states || {})
-        .filter(([entityId]) => entityId.startsWith('automation.'))
-        .map(([entityId, entity]) => `${entityId}\u0000${entity.attributes?.id || ''}`)
-        .sort()
-        .join('\u0001');
+      nextAutomationSetSignature = this._automationSetSignatureV52(hass?.states);
     } catch (_error) {}
     const traceSnapshotChanged = !previousHass
       || this._lastHassConnection !== nextConnection
@@ -2054,7 +2045,80 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   get hass() { return this._hass; }
 
+  _applyThemeV52(hass) {
+    this._themeAppliedV52 = this.isConnected;
+    try {
+      const style = this.isConnected ? getComputedStyle(this) : null;
+      var _bg = style ? (style.getPropertyValue('--card-background-color') || style.getPropertyValue('--primary-background-color') || '').trim() : '';
+      var _d = false;
+      if (_bg) {
+        var _h, _r, _g, _b, _m;
+        if (_bg.charAt(0) === '#') { _h = _bg.slice(1); if (_h.length === 3) _h = _h.replace(/(.)/g, '$1$1'); _r = parseInt(_h.slice(0,2),16); _g = parseInt(_h.slice(2,4),16); _b = parseInt(_h.slice(4,6),16); }
+        else { _m = _bg.match(/[\d.]+/g); if (_m) { _r = +_m[0]; _g = +_m[1]; _b = +_m[2]; } }
+        if (_r != null) _d = (0.2126*_r + 0.7152*_g + 0.0722*_b) / 255 < 0.5;
+      } else if (hass && hass.themes) { _d = !!hass.themes.darkMode; }
+      this.classList.toggle('bento-dark', _d);
+    } catch (e) {}
+  }
+
+  // The automation set (entity ids and their config ids) changes rarely, while
+  // hass.states is replaced on every state push. Compare cached automation
+  // entity objects by reference and scan keys without allocating; rebuild the
+  // sorted signature only when an automation was added, removed or re-keyed.
+  _automationSetSignatureV52(states) {
+    if (!states) {
+      this._aaAutomationEntitiesV52 = new Map();
+      this._aaAutomationSignatureV52 = '';
+      return '';
+    }
+    const cache = this._aaAutomationEntitiesV52;
+    let changed = !cache;
+    if (!changed) {
+      for (const [entityId, cached] of cache) {
+        const entity = states[entityId];
+        if (entity === cached.entity) continue;
+        if (!entity || (entity.attributes?.id || '') !== cached.configId) { changed = true; break; }
+        cached.entity = entity;
+      }
+    }
+    if (!changed) {
+      let count = 0;
+      for (const entityId in states) {
+        if (entityId.charCodeAt(0) !== 97 || !entityId.startsWith('automation.')) continue;
+        count += 1;
+        if (!cache.has(entityId)) { changed = true; break; }
+      }
+      if (count !== cache.size) changed = true;
+    }
+    if (!changed) return this._aaAutomationSignatureV52;
+    const next = new Map();
+    for (const entityId in states) {
+      if (!entityId.startsWith('automation.')) continue;
+      const entity = states[entityId];
+      next.set(entityId, { entity, configId: entity?.attributes?.id || '' });
+    }
+    this._aaAutomationEntitiesV52 = next;
+    this._aaAutomationSignatureV52 = Array.from(next, ([entityId, item]) => `${entityId}\u0000${item.configId}`)
+      .sort()
+      .join('\u0001');
+    return this._aaAutomationSignatureV52;
+  }
+
+  // Automation entries of the given hass from the cached automation id list.
+  _automationEntriesV52(hass) {
+    const states = hass?.states;
+    if (!states) return [];
+    this._automationSetSignatureV52(states);
+    const entries = [];
+    for (const entityId of this._aaAutomationEntitiesV52.keys()) {
+      const entity = states[entityId];
+      if (entity) entries.push([entityId, entity]);
+    }
+    return entries;
+  }
+
   connectedCallback() {
+    if (this._hass) this._applyThemeV52(this._hass);
     window.addEventListener('offline', this._diagnosticNetworkHandlerV3);
     window.addEventListener('online', this._diagnosticNetworkHandlerV3);
     this._diagnosticBrowserOnlineV3 = navigator.onLine !== false;
@@ -2183,6 +2247,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         phaseLoadingAutomations: 'Wczytywanie automatyzacji...',
         phaseLoadingMetadata: 'Pobieranie metadanych...',
         phaseLoadingTraces: 'Pobieranie tras wykonania...',
+        phaseReadingStates: 'Odczytywanie stan\u00f3w automatyzacji...',
+        phaseLoadingConfig: 'Pobieranie konfiguracji automatyzacji...',
         systemHealth: 'Stan systemu automatyzacji',
         triggerTypesTitle: 'Typy wyzwalaczy',
         tabTimeline: 'Oś czasu',
@@ -2315,6 +2381,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         phaseLoadingAutomations: 'Loading automations...',
         phaseLoadingMetadata: 'Fetching metadata...',
         phaseLoadingTraces: 'Fetching execution traces...',
+        phaseReadingStates: 'Reading automation states...',
+        phaseLoadingConfig: 'Fetching automation configuration...',
         systemHealth: 'Automation system health',
         triggerTypesTitle: 'Trigger Types',
         tabTimeline: 'Timeline',
@@ -2365,18 +2433,24 @@ class HAAutomationAnalyzer extends HTMLElement {
       && this._isLifecycleActive(token.epoch, token.hass, token.generation);
   }
 
-  async _loadAndRender() {
+  async _loadAndRender(options = {}) {
     if (this._loadingInProgress || !this.isConnected || !this._hass) return;
     const token = { epoch: this._lifecycleEpoch, hass: this._hass, generation: this._sessionGeneration };
     this._activeLoadToken = token;
     this._pendingLoad = false;
     this._loadingInProgress = true;
-    this._isLoading = true;
-    this.render(); // Show loading spinner immediately (fixes blank page)
+    // Stale-while-revalidate: once data is shown, a refresh keeps it on screen,
+    // shows no spinner or toast and repaints once, only if the result differs.
+    const background = options.explicit !== true && this.automationStats.size > 0;
+    if (!background) {
+      this._isLoading = true;
+      this.render(); // Show loading spinner immediately (fixes blank page)
+    }
     try {
-      await this.updateAutomationData(token);
+      await this.updateAutomationData(token, { background });
       if (!this._isLoadActive(token)) return;
-      this.render();
+      if (background) this._renderIfChangedV52();
+      else this.render();
       this._lastRenderTime = Date.now();
       this._scheduleTraceStatistics(0);
     } finally {
@@ -2514,19 +2588,27 @@ class HAAutomationAnalyzer extends HTMLElement {
     return Math.max(0, Math.round(score));
   }
 
-  async updateAutomationData(loadToken = null) {
+  async updateAutomationData(loadToken = null, options = {}) {
     const hass = loadToken?.hass || this._hass;
     const inactive = () => loadToken && !this._isLoadActive(loadToken);
+    const background = options.background === true;
     if (inactive()) return;
     if (!hass || !hass.states) {
       if (!inactive()) this._isLoading = false;
       return;
     }
-    this._isLoading = true;
-    this._loadingPhase = "Odczytywanie stan\u00f3w automatyzacji...";
+    if (!background) {
+      this._isLoading = true;
+      this._loadingPhase = this._t.phaseReadingStates;
+    }
     try {
+      const automations = this._automationEntriesV52(hass);
+      const configurable = automations.filter(([, entity]) => entity.state !== "unavailable" && entity.state !== "unknown");
+      // A background refresh fetches first and then swaps all values in one
+      // synchronous step, so no paint in between sees half-rebuilt statistics.
+      const prefetchedConfigs = background ? await this._getAllAutomationConfigs(configurable, loadToken) : null;
+      if (inactive()) return;
       this._fetchError = null;
-      const automations = Object.entries(hass.states).filter(([id]) => id.startsWith("automation."));
       // A routine state/config refresh does not revoke an administrator's explicit
       // trace request. Rebuild the base values, then reapply that retained result.
       // Session, role and automation-set changes invalidate it in the hass setter.
@@ -2573,21 +2655,20 @@ class HAAutomationAnalyzer extends HTMLElement {
         automationMeta.push({ id, entity, name, internalId, isDisabled, lastTriggered });
       }
 
-      // Show basic stats immediately (no API calls made yet)
       this._isLoading = false;
       this._lastUpdated = new Date();
       this._suppressTimelineAutoFetch = false;
       this._applyTraceStatistics(retainedTraceStatistics);
-      this.render();
-
-      // --- Phase 2: Fetch automation configs (enriches trigger types) ---
-      this._loadingPhase = this._lang === 'pl' ? "Pobieranie konfiguracji automatyzacji..." : "Fetching automation configuration...";
-      this.render();
-      const allConfigs = await this._getAllAutomationConfigs(
-        automations.filter(([, entity]) => entity.state !== "unavailable" && entity.state !== "unknown"),
-        loadToken
-      );
-      if (inactive()) return;
+      let allConfigs = prefetchedConfigs;
+      if (!background) {
+        // First load: show basic stats immediately (no API calls made yet),
+        // with the configuration phase announced in an overlay toast.
+        this._loadingPhase = this._t.phaseLoadingConfig;
+        this.render();
+        // --- Phase 2: Fetch automation configs (enriches trigger types) ---
+        allConfigs = await this._getAllAutomationConfigs(configurable, loadToken);
+        if (inactive()) return;
+      }
       const configByEntityId = new Map();
       for (const [entityId, entity] of automations) {
         const direct = allConfigs.find(c => c.__entityId === entityId);
@@ -2626,9 +2707,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         }
       }
       this._applyTraceStatistics(retainedTraceStatistics);
-      // Re-render with enriched config data
-      this.render();
-
+      // The caller paints the enriched result once.
       this._loadingPhase = "";
       this._lastUpdated = new Date();
     } catch (_error) {
@@ -3584,7 +3663,11 @@ class HAAutomationAnalyzer extends HTMLElement {
     if (row) { this._aaChartViewStates[key].selected = row.id; this.render(); }
   }
 
-  render() {
+  // Background refreshes repaint only when the markup would differ. The
+  // relative "last updated" text is patched in place instead.
+  _renderIfChangedV52() { this.render({ onlyIfChanged: true }); }
+
+  render(options = {}) {
     if (!this._hass || !this.isConnected) return;
     const focusedControl = this.shadowRoot.activeElement;
     const stableControlId = focusedControl?.matches('#aa-filter-input,#aa-sort-select,#aa-sort-dir,#aa-time-range,#aa-unavailable-toggle') ? focusedControl.id : null;
@@ -3714,8 +3797,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         border-bottom: 2px solid var(--bento-border);
         margin-bottom: var(--aa-space-6);
         overflow-x: auto;
-        flex-wrap: nowrap !important;
-        overflow-x: auto !important;
+        flex-wrap: wrap;
       }
       .tab-btn {
         padding: var(--aa-space-3) var(--aa-space-4);
@@ -3888,14 +3970,17 @@ class HAAutomationAnalyzer extends HTMLElement {
         text-align: center;
         border: 1px dashed var(--bento-border); border-radius: var(--bento-radius-sm);
       }
+      .aa-content { position: relative; }
       .loading-toast {
+        position: absolute; top: 0; right: 0; z-index: 3;
+        max-width: 100%; box-sizing: border-box; pointer-events: none;
         display: flex; align-items: center; gap: var(--aa-space-2);
         padding: var(--aa-space-2) var(--aa-space-4);
         background: color-mix(in srgb, var(--bento-primary) 10%, var(--bento-card));
         border: 1px solid color-mix(in srgb, var(--bento-primary) 30%, var(--bento-border));
-        border-radius: var(--bento-radius-sm); margin-bottom: var(--aa-space-3);
+        border-radius: var(--bento-radius-sm); box-shadow: var(--bento-shadow-md);
         font-size: 12px; color: var(--bento-text-secondary); line-height: 1.4;
-        animation: fadeIn var(--aa-anim);
+        overflow-wrap: break-word; animation: fadeIn var(--aa-anim);
       }
       .loading-toast .loading-spinner {
         border-color: color-mix(in srgb, var(--bento-primary) 20%, transparent);
@@ -4555,10 +4640,12 @@ class HAAutomationAnalyzer extends HTMLElement {
       </div>
     `;
 
+    // The toast overlays the content (absolute), so showing or hiding it never
+    // moves anything below.
     const loadingToast = this._loadingPhase ? `
-        <div class="loading-toast">
+        <div class="loading-toast" role="status">
           <span class="loading-spinner"></span>
-          <span>${this._loadingPhase}</span>
+          <span>${_esc(this._loadingPhase)}</span>
         </div>
       ` : "";
 
@@ -4567,13 +4654,14 @@ class HAAutomationAnalyzer extends HTMLElement {
     const mainContent = (!hasData && this._isLoading)
       ? loadingContent
       : `
+        <div class="aa-content">
         ${loadingToast}
         <div class="tab-content active">${activeTabContent}</div>
+        </div>
       `;
 
-    // Release observers and canvas references before replacing their DOM.
-    for (const key of Object.keys(this._charts)) this._destroyChart(key);
-    const markup = `
+    const lastUpdatedText = this._formatLastUpdated();
+    const template = `
       <style>${HA_AUTOMATION_ANALYZER_BENTO_CSS}${createUiV3({ language: this._lang }).css}
 /* === HA Tools split — premium banners (donate / intro / prereq) === */
 
@@ -4688,7 +4776,7 @@ ${_AA_CONTROL_CSS}
           <div class="header-left">
             <h1>${_esc(this.config.title || '')}</h1>
             <p class="subtitle">
-              <span>${this._t.lastUpdated}${this._formatLastUpdated()}</span>
+              <span data-aa-last-updated>${this._t.lastUpdated}${_AA_LAST_UPDATED_MARK}</span>
               <span>\u2022</span>
               <span>${stats.total} ${this._t.automations}</span>
             </p>
@@ -4716,14 +4804,41 @@ ${_AA_CONTROL_CSS}
       ${this._hass?.user?.is_admin === true && this.config?.show_support !== false && !_localSupportDismissed() ? _renderLocalSupport(this._lang) : ''}
     `;
 
+    if (options.onlyIfChanged === true && template === this._aaRenderedTemplateV52) {
+      const lastUpdated = this.shadowRoot.querySelector('[data-aa-last-updated]');
+      if (lastUpdated) lastUpdated.textContent = `${this._t.lastUpdated}${lastUpdatedText}`;
+      return;
+    }
+    const markup = template.replace(_AA_LAST_UPDATED_MARK, () => lastUpdatedText);
+    // Keep each live chart's canvas container when the new markup has the same
+    // canvas: the chart is then updated in place instead of being recreated.
+    const liveCharts = new Map();
+    for (const [key, chart] of Object.entries(this._charts)) {
+      const canvas = chart?.canvas, wrap = canvas?.parentNode;
+      if (canvas?.id && wrap?.classList?.contains('canvas-wrap') && this.shadowRoot.contains(wrap)) liveCharts.set(key, { canvas, wrap });
+      else this._destroyChart(key); // Release observers and canvas references before replacing their DOM.
+    }
+
     if (exportContainer) {
-      const template = this.ownerDocument.createElement('template');
-      template.innerHTML = markup;
+      const fragment = this.ownerDocument.createElement('template');
+      fragment.innerHTML = markup;
       for (const child of Array.from(this.shadowRoot.childNodes)) {
         if (child !== exportContainer) child.remove();
       }
-      this.shadowRoot.insertBefore(template.content, exportContainer);
+      this.shadowRoot.insertBefore(fragment.content, exportContainer);
     } else this.shadowRoot.innerHTML = markup;
+    this._aaRenderedTemplateV52 = template;
+    for (const [key, { canvas, wrap }] of liveCharts) {
+      const fresh = this.shadowRoot.getElementById(canvas.id);
+      const freshWrap = fresh?.parentNode;
+      if (fresh && freshWrap?.classList?.contains('canvas-wrap') && freshWrap.className === wrap.className) {
+        for (const name of ['role', 'aria-label']) {
+          const value = fresh.getAttribute(name);
+          if (value === null) canvas.removeAttribute(name); else canvas.setAttribute(name, value);
+        }
+        freshWrap.replaceWith(wrap);
+      } else this._destroyChart(key);
+    }
 
     if (exportContainer) {
       exportFocus?.focus({ preventScroll: true });
@@ -5018,10 +5133,29 @@ ${_AA_CONTROL_CSS}
     }
   }
 
+  // Update a chart whose canvas survived the repaint in place and without
+  // animation; otherwise create it (animated only the first time).
+  _upsertChartV52(key, canvasId, config) {
+    const canvas = this.shadowRoot.getElementById(canvasId);
+    const chart = this._charts[key];
+    if (chart && canvas && chart.canvas === canvas) {
+      chart.data = config.data;
+      chart.options = config.options;
+      chart.update('none');
+      return;
+    }
+    const recreated = Boolean(chart) || this._aaChartsDrawnV52?.has(key);
+    this._destroyChart(key);
+    const context = this._chartContextV3(key, canvasId);
+    if (!context) return;
+    if (recreated) config.options = { ...config.options, animation: false };
+    this._charts[key] = new AAChart(context, config);
+    (this._aaChartsDrawnV52 ||= new Set()).add(key);
+  }
+
   _drawTopAutomationsChart() {
     const canvas = this.shadowRoot.getElementById("top-automations-chart");
     if (!canvas || !this._chartJsLoaded || this._traceStatsCapability?.status !== 'available') return;
-    this._destroyChart("top-auto");
 
     const model = this._aaChartModelsV3['top-auto'];
     const data = model.rows;
@@ -5030,9 +5164,7 @@ ${_AA_CONTROL_CSS}
     const values = data.map(row => row.value);
     const chartLabel = model.title;
     const colors = this._getComputedColors();
-    const context = this._chartContextV3('top-auto', 'top-automations-chart');
-    if (!context) return;
-    this._charts["top-auto"] = new AAChart(context, {
+    this._upsertChartV52('top-auto', 'top-automations-chart', {
       type: "bar",
       data: {
         labels,
@@ -5073,15 +5205,12 @@ ${_AA_CONTROL_CSS}
   _drawExecDistChart() {
     const canvas = this.shadowRoot.getElementById("exec-dist-chart");
     if (!canvas || !this._chartJsLoaded) return;
-    this._destroyChart("exec-dist");
 
     const rows = this._aaChartModelsV3['exec-dist'].rows;
     const colors = this._getComputedColors();
     const barColors = ["#10B981", "#3B82F6", "#F59E0B", "#EF4444", "#991b1b"];
 
-    const context = this._chartContextV3('exec-dist', 'exec-dist-chart');
-    if (!context) return;
-    this._charts["exec-dist"] = new AAChart(context, {
+    this._upsertChartV52('exec-dist', 'exec-dist-chart', {
       type: "bar",
       data: {
         labels: rows.map(row => row.label),
@@ -5113,7 +5242,6 @@ ${_AA_CONTROL_CSS}
   _drawTriggerTypeChart() {
     const canvas = this.shadowRoot.getElementById("trigger-type-chart");
     if (!canvas || !this._chartJsLoaded) return;
-    this._destroyChart("trigger-type");
 
     const data = this._aaChartModelsV3['trigger-type'].rows;
     if (data.length === 0) return;
@@ -5121,9 +5249,7 @@ ${_AA_CONTROL_CSS}
     const palette = ["#3B82F6","#10B981","#F59E0B","#EF4444","#8B5CF6","#EC4899","#0EA5E9","#14B8A6","#F97316"];
     const colors = this._getComputedColors();
 
-    const context = this._chartContextV3('trigger-type', 'trigger-type-chart');
-    if (!context) return;
-    this._charts["trigger-type"] = new AAChart(context, {
+    this._upsertChartV52('trigger-type', 'trigger-type-chart', {
       type: "doughnut",
       data: {
         labels: data.map(d => d.label),
@@ -5150,16 +5276,13 @@ ${_AA_CONTROL_CSS}
   _drawSparklineChart() {
     const canvas = this.shadowRoot.getElementById("sparkline-chart");
     if (!canvas || !this._chartJsLoaded) return;
-    this._destroyChart('sparkline');
     const rows = this._aaChartModelsV3.sparkline.rows;
     if (!rows.length) return;
     const labels = rows.map(row => row.label);
     const dailyData = rows.map(row => row.value);
 
     const colors = this._getComputedColors();
-    const context = this._chartContextV3('sparkline', 'sparkline-chart');
-    if (!context) return;
-    this._charts["sparkline"] = new AAChart(context, {
+    this._upsertChartV52('sparkline', 'sparkline-chart', {
       type: "line",
       data: {
         labels,
@@ -5244,6 +5367,8 @@ ${_AA_CONTROL_CSS}
     this._lastHassConnection = null;
     this._lastTraceRole = 'unknown';
     this._lastAutomationSetSignature = '';
+    this._aaRenderedTemplateV52 = null;
+    this._themeAppliedV52 = false;
     if (this._renderTimer) clearTimeout(this._renderTimer);
     if (this._refreshTimer) clearTimeout(this._refreshTimer);
     this._renderTimer = null;

@@ -1,4 +1,22 @@
 {
   "config": {"step": {"user": {"title": "Automation Analyzer", "description": "Dodaj panel i kartę Automation Analyzer do analizy tylko do odczytu."}}},
-  "options": {"step": {"init": {"title": "Opcje Automation Analyzer", "data": {"show_panel": "Pokaż panel boczny"}}}}
+  "options": {"step": {"init": {"title": "Opcje Automation Analyzer", "data": {"show_panel": "Pokaż panel boczny"}}}},
+  "entity": {
+    "sensor": {
+      "automations_with_errors": {"name": "Automatyzacje z błędami (24 h)"},
+      "stale_automations": {"name": "Automatyzacje nieuruchomione od 30 dni"},
+      "unavailable_automations": {"name": "Niedostępne automatyzacje"},
+      "disabled_automations": {"name": "Wyłączone automatyzacje"}
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Odśwież",
+      "description": "Ponownie liczy automatyzacje z błędami w ostatnich 24 godzinach, włączone automatyzacje nieuruchomione od 30 dni oraz automatyzacje niedostępne i wyłączone, aktualizuje sensory i zwraca liczby. Tylko dla administratorów."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {"message": "Automation Analyzer nie jest skonfigurowany."},
+    "refresh_failed": {"message": "Nie udało się odświeżyć podsumowania automatyzacji."}
+  }
 }

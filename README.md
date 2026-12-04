@@ -35,7 +35,9 @@ privacy-minimized trace summary:
    trace list and one selected run. An administrator can explicitly load one global
    trace-summary snapshot from Performance or Optimization. With the integration,
    Home Assistant computes counts and durations on the server without sending a
-   global raw trace list to the browser. The standalone card uses the native
+   global raw trace list to the browser, and the card refreshes that summary for
+   administrators automatically (about once a minute while the page is visible and
+   `auto_refresh` is on). The standalone card uses the native
    `trace/list` endpoint. Home Assistant exposes
    `trace/list` and `trace/get` to administrators only; non-admin users see an honest
    capability message and the card makes no trace request.
@@ -47,7 +49,7 @@ privacy-minimized trace summary:
 
 | Automatic | Manual (optional) |
 |---|---|
-| Discovering all automations | Loading global trace statistics (admin only) |
+| Discovering all automations | Loading global trace statistics (admin only; automatic with the integration) |
 | Health score, activity and configuration analysis | Selecting or comparing Timeline runs (admin only) |
 | Configuration-derived trigger/action/condition counts (administrators; read with `automation/config`) | Exporting a redacted local diagnostic file |
 | No trace requests on Overview | Increasing `stored_traces` for deeper retained history |
@@ -119,11 +121,66 @@ automations are included in the analysis.
   full list with search, sort and time filters. Trace-derived errors and activity
   remain explicitly unknown until trace statistics are loaded.
 - **Performance** — trigger types plus execution-time and retained-run activity
-  after an optional, explicit admin-only trace-summary load.
+  after an admin-only trace-summary load (explicit, or automatic with the
+  integration).
 - **Optimization** — state/config hints plus trace-derived slow/error findings only
   after that same explicit admin-only load.
 - **Timeline** — an admin-only, locally paged list of retained runs, one full trace
   at a time, optional run comparison and redacted diagnostic export.
+
+## Automations
+
+With the optional integration installed, Home Assistant gets four sensors on an
+**Automation Analyzer** service device. They contain counts only, refresh every
+5 minutes and after the `ha_automation_analyzer.refresh` action:
+
+| Sensor | Counts |
+|---|---|
+| Automations with errors (24 h) | Automations whose retained traces include a run that ended with an error in the last 24 hours. Home Assistant keeps only the last few traces per automation (`stored_traces`, default 5), so older errors can drop out sooner. |
+| Automations not triggered in 30 days | Enabled automations whose `last_triggered` is empty or older than 30 days. |
+| Unavailable automations | Automations in the `unavailable` or `unknown` state (for example an invalid configuration). |
+| Disabled automations | Automations that are turned off. |
+
+The `ha_automation_analyzer.refresh` action recounts immediately and returns the
+counts (`automations`, `with_errors_24h`, `not_triggered_30d`, `unavailable`,
+`disabled`). A user calling it must be an administrator; automations and scripts
+can call it. When any count changes after a refresh, Home Assistant fires the
+`ha_automation_analyzer_updated` event with the same counts (no names or IDs).
+
+Example: notify when an automation failed in the last 24 hours.
+
+```yaml
+automation:
+  - alias: Notify about failing automations
+    triggers:
+      - trigger: event
+        event_type: ha_automation_analyzer_updated
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.event.data.with_errors_24h | int(0) > 0 }}"
+    actions:
+      - action: persistent_notification.create
+        data:
+          title: Automation Analyzer
+          message: >-
+            {{ trigger.event.data.with_errors_24h }} automation(s) ended with an
+            error in the last 24 hours.
+```
+
+Example: read the counts on demand in a script.
+
+```yaml
+script:
+  automation_health:
+    sequence:
+      - action: ha_automation_analyzer.refresh
+        response_variable: summary
+      - action: persistent_notification.create
+        data:
+          message: >-
+            {{ summary.not_triggered_30d }} enabled automation(s) not triggered
+            in 30 days, {{ summary.unavailable }} unavailable.
+```
 
 ## FAQ
 
@@ -179,7 +236,8 @@ MIT, see [LICENSE](LICENSE).
 Automation states and administrator-only configuration counts stay inside your
 Home Assistant instance and browser. The optional integration computes a bounded
 summary from retained traces: counts, durations, local dates and automation IDs;
-it sends no raw actions, trigger payloads or run IDs in that summary. Timeline
+it sends no raw actions, trigger payloads or run IDs in that summary. Its sensors and
+the `ha_automation_analyzer_updated` event carry counts only. Timeline
 reads one selected full trace and immediately normalizes it to the allowed
 structure. The local diagnostic export omits Home Assistant identifiers, names,
 absolute timestamps, variables, configuration and action payloads.

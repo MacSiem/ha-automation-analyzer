@@ -1,6 +1,17 @@
 # Changelog — Automation Analyzer
 
-## 5.1.2 (Unreleased)
+## 5.2.0 (Unreleased)
+
+- Automatic refreshes no longer blank or rebuild the card: the current data stays on screen, the card repaints once and only when something changed, charts update without replaying their animation, and scroll position, focus and typed search text are kept.
+- The loading notice on first load floats over the content instead of pushing it down, and is shown in English or Polish to match Home Assistant.
+- Lower CPU use on busy systems: ordinary state changes no longer re-read theme colours or re-list all automations.
+- Tab labels stay on one line and wrap as a row on narrow cards; long button and notice text wraps at word boundaries.
+- New card option `default_tab` (Overview, Performance, Optimization or Timeline), also in the visual editor; changing `show_disabled` reloads the analysis.
+- With the integration installed, administrators get trace statistics refreshed automatically while auto refresh is on.
+- Dates and times follow the Home Assistant language, time format and time zone; the first tab shows the number of automations, and list rows open with Enter or Space.
+- Integration: new sensors for automations with errors in the last 24 hours, enabled automations not triggered in 30 days, unavailable and disabled automations; an administrator-only `ha_automation_analyzer.refresh` action that returns these counts; and an `ha_automation_analyzer_updated` event when they change.
+
+## 5.1.2 (2026-12-04)
 
 - Notify administrators in English or Polish about the planned HACS Dashboard to Integration transition; retain the existing card and resource.
 

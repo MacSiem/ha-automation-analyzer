@@ -1,0 +1,13 @@
+{
+  "entity": {
+    "sensor": {
+      "automations_with_errors": {"default": "mdi:alert-circle-outline"},
+      "stale_automations": {"default": "mdi:sleep"},
+      "unavailable_automations": {"default": "mdi:robot-off"},
+      "disabled_automations": {"default": "mdi:toggle-switch-off-outline"}
+    }
+  },
+  "services": {
+    "refresh": {"service": "mdi:refresh"}
+  }
+}
