@@ -1,7 +1,9 @@
 # Changelog — Automation Analyzer
 
-## 5.2.0 (Unreleased)
+## 5.2.0 (2026-12-05)
 
+- In a narrow dashboard column the traces notice puts its text on its own row, so it no longer
+  breaks letter by letter.
 - Automatic refreshes no longer blank or rebuild the card: the current data stays on screen, the card repaints once and only when something changed, charts update without replaying their animation, and scroll position, focus and typed search text are kept.
 - The loading notice on first load floats over the content instead of pushing it down, and is shown in English or Polish to match Home Assistant.
 - Lower CPU use on busy systems: ordinary state changes no longer re-read theme colours or re-list all automations.

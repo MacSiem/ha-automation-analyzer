@@ -186,3 +186,9 @@ test('control CSS wraps prose without !important and keeps tab labels on one lin
   assert.doesNotMatch(css, /flex-wrap: nowrap !important/);
   assert.ok(card.shadowRoot.querySelector('#aa-tab-picker'), 'narrow tab picker is still bound');
 });
+
+test('in a narrow card the traces notice text gets its own full-width row', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../ha-automation-analyzer.js', import.meta.url), 'utf8');
+  assert.match(src, /@container \(max-width: 420px\) \{\s*\.trace-notice-global \{ flex-wrap: wrap; \}\s*\.trace-notice-global > div \{ flex: 1 1 100%; order: 2; \}/);
+});

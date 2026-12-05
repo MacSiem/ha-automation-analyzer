@@ -4015,6 +4015,11 @@ class HAAutomationAnalyzer extends HTMLElement {
         font-size: 12px; color: var(--bento-text); line-height: 1.5;
       }
       .trace-notice-global .trace-notice-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+      /* 5.2.0: in a narrow card the notice text takes its own full-width row below the icon and close button. */
+      @container (max-width: 420px) {
+        .trace-notice-global { flex-wrap: wrap; }
+        .trace-notice-global > div { flex: 1 1 100%; order: 2; }
+      }
       .trace-notice-global a { color: var(--bento-primary); text-decoration: underline; cursor: pointer; font-weight: 500; }
       .trace-notice-global a:hover { opacity: 0.8; }
       .trace-notice-global .detail { color: var(--bento-text-secondary); font-size: 11px; margin-top: 2px; }

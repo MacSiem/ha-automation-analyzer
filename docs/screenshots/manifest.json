@@ -2,7 +2,7 @@
   "schema_version": 2,
   "source": {
     "path": "ha-automation-analyzer.js",
-    "sha256": "fa8a8372fd4dd2e9d737250bb1cc5f9cf95564229a41ec4ba3d85c0b7afb2e5a"
+    "sha256": "d500d70899fc3263fd788260e459a9ad4f3788071354cc8cce60545f237867e4"
   },
   "fixture": {
     "seed": "aa-demo-v1",
@@ -22,7 +22,7 @@
       "viewport": "desktop",
       "pixel_width": 480,
       "pixel_height": 1973,
-      "source_sha256": "fa8a8372fd4dd2e9d737250bb1cc5f9cf95564229a41ec4ba3d85c0b7afb2e5a",
+      "source_sha256": "d500d70899fc3263fd788260e459a9ad4f3788071354cc8cce60545f237867e4",
       "image_sha256": "73869e6940c2983c901ff59487418dd91e3483ad6af74c0394e0d54a60c261e1",
       "render_sha256_samples": [
         "73869e6940c2983c901ff59487418dd91e3483ad6af74c0394e0d54a60c261e1",
@@ -46,7 +46,7 @@
       "viewport": "desktop",
       "pixel_width": 480,
       "pixel_height": 1973,
-      "source_sha256": "fa8a8372fd4dd2e9d737250bb1cc5f9cf95564229a41ec4ba3d85c0b7afb2e5a",
+      "source_sha256": "d500d70899fc3263fd788260e459a9ad4f3788071354cc8cce60545f237867e4",
       "image_sha256": "2df05f29d26db6602bda466f2bfe947dbe502f04fc751f5987077ef28cfc4e29",
       "render_sha256_samples": [
         "2df05f29d26db6602bda466f2bfe947dbe502f04fc751f5987077ef28cfc4e29",
@@ -69,12 +69,12 @@
       "theme": "light",
       "viewport": "narrow",
       "pixel_width": 360,
-      "pixel_height": 2213,
-      "source_sha256": "fa8a8372fd4dd2e9d737250bb1cc5f9cf95564229a41ec4ba3d85c0b7afb2e5a",
-      "image_sha256": "dff2888dcf3434d91ca9bde19b695b3b3ad75c43fc426a470b0e0d2934cd6e87",
+      "pixel_height": 2235,
+      "source_sha256": "d500d70899fc3263fd788260e459a9ad4f3788071354cc8cce60545f237867e4",
+      "image_sha256": "d60a1eb6cdde725017f9d8be89042aa74676b5bbe7259254aba30ebf477a7f00",
       "render_sha256_samples": [
-        "dff2888dcf3434d91ca9bde19b695b3b3ad75c43fc426a470b0e0d2934cd6e87",
-        "dff2888dcf3434d91ca9bde19b695b3b3ad75c43fc426a470b0e0d2934cd6e87"
+        "d60a1eb6cdde725017f9d8be89042aa74676b5bbe7259254aba30ebf477a7f00",
+        "d60a1eb6cdde725017f9d8be89042aa74676b5bbe7259254aba30ebf477a7f00"
       ],
       "layout": {
         "horizontal_overflow": false,
