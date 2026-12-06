@@ -22,7 +22,20 @@ for(const [name,file,transform]of units) {
  if(process.argv.includes('--write')) card=card.slice(0,first)+expected+card.slice(last+end.length);
  else if(card.slice(first,last+end.length)!==expected)throw new Error('Runtime/source drift: '+name);
 }
+// DB1 card layout (ha-tools-shared): byte-for-byte copy in shared/, pinned by SHA-256,
+// inlined once between HA_CARD_LAYOUT markers with a provenance line.
+{
+ const pin=provenance.cardLayout, raw=fs.readFileSync(path.join(root,pin.path)), digest=hash(raw);
+ if(digest!==pin.sourceSha256) throw new Error('Card layout copy differs from the pinned ha-tools-shared file: '+pin.path);
+ const inline=raw.toString('utf8').split('// Node tests use the canonical factory;')[0].trimEnd();
+ const expected='// Provenance: ha-tools-shared shared/ha-tools-card-layout.js '+pin.version+' SHA256 '+digest+'\n// HA_CARD_LAYOUT_START\n'+inline+'\n// HA_CARD_LAYOUT_END';
+ const start=card.indexOf('// Provenance: ha-tools-shared shared/ha-tools-card-layout.js'), end=card.indexOf('// HA_CARD_LAYOUT_END',start);
+ if(start<0 || end<0 || card.split('// HA_CARD_LAYOUT_START').length!==2)throw new Error('Missing or competing card layout block');
+ if(process.argv.includes('--write')) card=card.slice(0,start)+expected+card.slice(end+'// HA_CARD_LAYOUT_END'.length);
+ else if(card.slice(start,end+'// HA_CARD_LAYOUT_END'.length)!==expected)throw new Error('Runtime/source drift: card layout');
+}
 if((card.match(/function createUiV3\(/g)||[]).length!==1 || (card.match(/function createExportDialog\(/g)||[]).length!==1)throw new Error('Competing factories');
+if((card.match(/function createCardLayoutV1\(/g)||[]).length!==1)throw new Error('Competing card layout factories');
 for(const file of ['ha-automation-analyzer.js','custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js']) {
  const target=path.join(root,file);
  if(process.argv.includes('--write'))fs.writeFileSync(target,card);

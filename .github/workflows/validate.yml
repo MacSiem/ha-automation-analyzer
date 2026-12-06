@@ -41,6 +41,8 @@ jobs:
             fi
           done
           exit $miss
+      - name: Vendored shared modules (UI, export, card layout)
+        run: node scripts/sync-export-vendors.cjs
       - name: Runtime contract and smoke (jsdom)
         run: |
           npm ci

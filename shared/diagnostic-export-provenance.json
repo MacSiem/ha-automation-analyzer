@@ -9,5 +9,11 @@
       "sourceSha256": "bae4197cb254a7e24affbf90f029833127c5ba09b5b96f876a6fd8112f816a3d",
       "runtimeSha256": "a2e0c85f7fcf097d602bb37002a1ad14e968ddb69327b95b61c1c7899b0dedfb"
     }
+  },
+  "cardLayout": {
+    "path": "shared/ha-tools-card-layout.js",
+    "upstream": "ha-tools-shared b75c925 shared/ha-tools-card-layout.js",
+    "version": "1.0.0",
+    "sourceSha256": "63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617"
   }
 }
