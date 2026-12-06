@@ -2454,7 +2454,19 @@ const AA_LAYOUT = {
   summary: hass => aaSummary(hass),
 };
 const AA_SMALL_CSS = `:host{display:block;block-size:100%;font-family:var(--ha-font-family-body,var(--paper-font-body1_-_font-family,inherit))}
-[data-aa-small]{block-size:100%}`;
+[data-aa-small]{block-size:100%}
+.hat-l-line.aa-line{display:flex;align-items:baseline}
+.aa-line .hat-l-value{flex:0 1 auto;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aa-parts{display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden;min-inline-size:0}
+.hat-l-line .aa-parts{flex:1 1 0;block-size:16px}
+.hat-l-summary.aa-parts{block-size:20px}
+.hat-l-line .hat-l-secondary.aa-parts::before{content:none}
+.aa-part{flex:0 1 auto;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hat-l-line .aa-part::before,.aa-part+.aa-part::before{content:"·";padding-inline:.35em}
+.aa-v-short{display:none;align-items:center;gap:2px;font-weight:600;color:var(--hat-l-state);--mdc-icon-size:16px}
+.aa-v-short ha-icon{display:none}
+@container (max-width:140px){.hat-l-line .hat-l-value{display:none}.aa-v-short{display:inline-flex}}
+@container (max-width:90px){.aa-v-short ha-icon{display:inline-flex}}`;
 const aaLanguage = hass => String(hass?.language || hass?.locale?.language || '').startsWith('pl') ? 'pl' : 'en';
 const aaCount = state => {
   if (!state || typeof state.state !== 'string' || !/^\d+$/.test(state.state)) return null;
@@ -2488,17 +2500,19 @@ function aaEntities(hass) {
 
 // Counts every household member can read: the integration's sensors or,
 // without them, the automation entity states. Never a WebSocket call.
-// errors = automations with errors in 24 h + unavailable ones; warnings =
-// enabled automations not triggered for 30 days (the integration's rule).
+// Three separate meanings, each automation counted once in each:
+// errors = automations that ended with an error in 24 h (traces, so only the
+// integration knows it; null otherwise), unavailable = unavailable or unknown,
+// stale = enabled and not triggered for 30 days (information only).
 function aaSummaryData(hass, now = Date.now()) {
   const states = hass?.states || {};
   const index = aaEntities(hass);
   if (index) {
     const read = id => id ? aaCount(states[id]) : null;
-    const withErrors = read(index.withErrors), unavailable = read(index.unavailable);
-    if (withErrors !== null || unavailable !== null) {
-      return { source: 'entities', errors: (withErrors ?? 0) + (unavailable ?? 0), warnings: read(index.stale), total: read(index.total),
-        checked: index.lastAnalysis ? aaIsoTime(states[index.lastAnalysis]?.state) : null, problem: !!index.problem && states[index.problem]?.state === 'on' };
+    const errors = read(index.withErrors), unavailable = read(index.unavailable);
+    if (errors !== null || unavailable !== null) {
+      return { source: 'entities', errors, unavailable, stale: read(index.stale), total: read(index.total),
+        checked: index.lastAnalysis ? aaIsoTime(states[index.lastAnalysis]?.state) : null };
     }
   }
   let total = 0, unavailable = 0, stale = 0;
@@ -2511,7 +2525,7 @@ function aaSummaryData(hass, now = Date.now()) {
     const last = Date.parse(entity.attributes?.last_triggered || '');
     if (!Number.isFinite(last) || now - last > 30 * 86400000) stale += 1;
   }
-  return { source: 'states', errors: unavailable, warnings: stale, total, checked: null, problem: unavailable > 0 };
+  return { source: 'states', errors: null, unavailable, stale, total, checked: null };
 }
 function aaPlural(count, pl, forms) {
   if (!pl) return `${count} ${count === 1 ? forms[0] : forms[1]}`;
@@ -2535,23 +2549,81 @@ function aaClock(hass, stamp, now = Date.now()) {
   }
   return '';
 }
-// One summary for the button, tile and compact sizes.
+const AA_WORDS = {
+  en: { name: 'Automations', loading: 'Loading…', none: 'No automations', noData: 'No data',
+    withErrors: n => `${n} with errors`, noErrors: 'No errors', errors24: n => `${n} with errors in the last 24 h`,
+    noErrors24: 'no errors in the last 24 h', unknown24: 'no error data for the last 24 h',
+    unavailable: n => `${n} unavailable`, stale: n => `${n} not run in 30 days`, staleSpoken: n => `${n} not run in 30 days`,
+    total: n => aaPlural(n, false, ['automation', 'automations']), checked: 'checked' },
+  pl: { name: 'Automatyzacje', loading: 'Wczytywanie…', none: 'Brak automatyzacji', noData: 'Brak danych',
+    withErrors: n => `${n} z błędami`, noErrors: 'Bez błędów', errors24: n => `${n} z błędami w ostatnich 24 h`,
+    noErrors24: 'bez błędów w ostatnich 24 h', unknown24: 'brak danych o błędach z ostatnich 24 h',
+    unavailable: n => aaPlural(n, true, ['niedostępna', 'niedostępne', 'niedostępnych']),
+    stale: n => `${n} bez uruchomienia 30 dni`, staleSpoken: n => `${n} bez uruchomienia od 30 dni`,
+    total: n => aaPlural(n, true, ['automatyzacja', 'automatyzacje', 'automatyzacji']), checked: 'sprawdzono' },
+};
+// One summary for the button, tile and compact sizes. The value is the number
+// of automations with errors in 24 h, never added to the unavailable ones.
+// red = errors, amber = unavailable, not run in 30 days never changes the
+// state. `detail` is the full breakdown (aria-label and tooltip); `short` is
+// the narrow (<=140 px) value: the number in the state colour.
 function aaSummary(hass, options = {}) {
   const pl = aaLanguage(hass) === 'pl';
-  const name = pl ? 'Automatyzacje' : 'Automations';
+  const w = AA_WORDS[pl ? 'pl' : 'en'];
+  const name = w.name;
   const actions = Array.isArray(options.actions) ? options.actions : [];
-  if (!hass?.states) return { icon: 'mdi:robot-outline', name, value: pl ? 'Wczytywanie…' : 'Loading…', secondary: '', state: 'idle', actions: [] };
+  if (!hass?.states) return { icon: 'mdi:robot-outline', name, value: w.loading, secondary: '', state: 'idle', actions: [], detail: w.loading, short: { text: '…', icon: '' } };
   const data = aaSummaryData(hass);
-  if (data.source === 'states' && !data.total) return { icon: 'mdi:robot-off-outline', name, value: pl ? 'Brak automatyzacji' : 'No automations', secondary: '', state: 'idle', actions };
-  const errors = data.errors, warnings = data.warnings;
-  const value = errors > 0 ? aaPlural(errors, pl, pl ? ['błąd', 'błędy', 'błędów'] : ['error', 'errors']) : (pl ? 'Bez błędów' : 'No errors');
-  const parts = [];
-  if (Number.isSafeInteger(warnings)) parts.push(aaPlural(warnings, pl, pl ? ['ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń'] : ['warning', 'warnings']));
+  if (data.source === 'states' && !data.total) return { icon: 'mdi:robot-off-outline', name, value: w.none, secondary: '', state: 'idle', actions, detail: w.none, short: { text: '0', icon: '' } };
+  const count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
+  const errors = data.errors, unavailable = count(data.unavailable), stale = count(data.stale);
+  let value, valueIsUnavailable = false;
+  if (Number.isSafeInteger(errors)) value = errors > 0 ? w.withErrors(errors) : w.noErrors;
+  else if (unavailable > 0) { value = w.unavailable(unavailable); valueIsUnavailable = true; }
+  else if (Number.isSafeInteger(data.total)) value = w.total(data.total);
+  else value = w.noData;
   const clock = data.checked ? aaClock(hass, data.checked) : '';
-  if (clock) parts.push(`${pl ? 'sprawdzono' : 'checked'} ${clock}`);
-  const state = errors > 0 || data.problem ? 'error' : warnings > 0 ? 'warn' : 'ok';
-  const icon = state === 'error' ? 'mdi:robot-confused-outline' : state === 'warn' ? 'mdi:robot-outline' : 'mdi:robot-happy-outline';
-  return { icon, name, value, secondary: parts.join(' · '), state, actions };
+  const parts = [];
+  if (unavailable > 0 && !valueIsUnavailable) parts.push(w.unavailable(unavailable));
+  if (stale > 0) parts.push(w.stale(stale));
+  if (clock) parts.push(`${w.checked} ${clock}`);
+  const spokenParts = [Number.isSafeInteger(errors) ? (errors > 0 ? w.errors24(errors) : w.noErrors24) : w.unknown24];
+  if (unavailable > 0) spokenParts.push(w.unavailable(unavailable));
+  if (stale > 0) spokenParts.push(w.staleSpoken(stale));
+  if (clock) spokenParts.push(`${w.checked} ${clock}`);
+  const state = errors > 0 ? 'error' : unavailable > 0 ? 'warn' : value === w.noData ? 'idle' : 'ok';
+  const icon = state === 'error' ? 'mdi:robot-confused-outline' : state === 'warn' ? 'mdi:robot-outline' : state === 'idle' ? 'mdi:robot-off-outline' : 'mdi:robot-happy-outline';
+  const short = state === 'error' ? { text: String(errors), icon: 'mdi:alert-circle' }
+    : state === 'warn' ? { text: String(unavailable), icon: 'mdi:alert' }
+      : state === 'ok' ? { text: 'OK', icon: 'mdi:check-circle' } : { text: '—', icon: '' };
+  return { icon, name, value, secondary: parts.join(' · '), parts, state, actions, detail: spokenParts.join(', '), short };
+}
+// Decorates the module's summary markup: the full breakdown as aria-label and
+// tooltip, the secondary parts as separate items (a part that does not fit is
+// dropped whole, from the right) and the narrow value.
+function aaDecorateSmall(host, summary, name) {
+  const open = host.querySelector('[data-hat-open]');
+  const label = `${name || summary.name}: ${summary.detail}`;
+  if (open) { open.setAttribute('aria-label', label); open.setAttribute('title', label); }
+  const doc = host.ownerDocument;
+  const fill = (node, parts) => {
+    if (!node || !parts.length) return;
+    node.classList.add('aa-parts');
+    node.replaceChildren(...parts.map(part => { const span = doc.createElement('span'); span.className = 'aa-part'; span.textContent = part; return span; }));
+  };
+  const line = host.querySelector('.hat-l-line');
+  const secondary = line?.querySelector('.hat-l-secondary');
+  if (secondary) { line.classList.add('aa-line'); fill(secondary, summary.parts); }
+  fill(host.querySelector('.hat-l-summary'), summary.parts);
+  const valueNode = line?.querySelector('.hat-l-value');
+  if (valueNode && summary.short) {
+    const short = doc.createElement('span');
+    short.className = 'aa-v-short';
+    short.setAttribute('aria-hidden', 'true');
+    if (summary.short.icon) { const icon = doc.createElement('ha-icon'); icon.setAttribute('icon', summary.short.icon); short.append(icon); }
+    short.append(doc.createTextNode(summary.short.text));
+    valueNode.after(short);
+  }
 }
 
 class HAAutomationAnalyzer extends HTMLElement {
@@ -6175,14 +6247,17 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
       this._renderedMode = 'small'; this._lastSmallHtml = null;
     }
     const host = root.querySelector('[data-aa-small]');
-    const html = AA_LAYOUT_API.renderSummary(this._layout, aaSummary(this._hass, { actions: this._smallActions() }), _esc);
+    const summary = aaSummary(this._hass, { actions: this._smallActions() });
+    const markup = AA_LAYOUT_API.renderSummary(this._layout, summary, _esc);
+    const html = `${markup}\u0000${JSON.stringify([summary.detail, summary.parts, summary.short])}`;
     if (html === this._lastSmallHtml) return;
     const active = root.activeElement;
     const focusAction = active?.dataset?.hatAction || this._smallRefocus || null;
     const focusOpen = active?.hasAttribute?.('data-hat-open');
     this._unbindSmall?.();
     this._lastSmallHtml = html;
-    host.innerHTML = html;
+    host.innerHTML = markup;
+    aaDecorateSmall(host, summary, typeof this._layout?.name === 'string' && this._layout.name ? this._layout.name : '');
     const open = host.querySelector('[data-hat-open]');
     const gesture = which => AA_LAYOUT_API.tapAction(this._layout, which).kind !== 'none' ? () => this._smallGesture(which) : undefined;
     this._unbindSmall = open ? AA_LAYOUT_API.bindCardActions(open, { tap: () => this._smallGesture('tap'), hold: gesture('hold'), doubleTap: gesture('double_tap') }) : null;

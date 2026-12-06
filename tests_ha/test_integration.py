@@ -206,8 +206,18 @@ async def test_problem_binary_sensor_total_and_last_analysis(hass: HomeAssistant
 
 
 async def test_problem_binary_sensor_off_and_on_for_unavailable(hass: HomeAssistant, monkeypatch) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
     entry = await _setup_with_automations(hass, monkeypatch, error=False, unavailable=False)
     entity_id = _entity_id(hass, entry, "binary_sensor", "automation_problems")
+    assert hass.states.get(entity_id).state == "off"
+    # Not run in 30 days is information only and never a problem.
+    hass.states.async_set("automation.old", "on", {"id": "old", "last_triggered": dt_util.utcnow() - timedelta(days=40)})
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(_entity_id(hass, entry, "sensor", "stale_automations")).state == "1"
     assert hass.states.get(entity_id).state == "off"
     hass.states.async_set("automation.broken", "unavailable", {})
     await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)

@@ -119,7 +119,10 @@ test('legacy full card renders byte for byte like 5.2.1 without variant', async 
   assert.equal(rendered.split(listCss).join(''), readFileSync(LEGACY_GOLDEN, 'utf8'));
 });
 
-test('household member: entity summary, secondary line, state, no action and zero WS calls', async t => {
+const parts = root => [...root.querySelectorAll('.aa-part')].map(text);
+const label = root => root.querySelector('[data-hat-open]').getAttribute('aria-label');
+
+test('household member: entity summary, separate meanings, spoken breakdown, no action and zero WS calls', async t => {
   const shell = shellFor(t);
   const { entities, states } = contract({ withErrors: '2', unavailable: '1', stale: '3' });
   const { hass, calls } = smallHass({ entities, states, services: { ha_automation_analyzer: { refresh: {} } } });
@@ -128,53 +131,74 @@ test('household member: entity summary, secondary line, state, no action and zer
   const root = small(card);
   assert.equal(root.dataset.state, 'error');
   assert.equal(text(root.querySelector('.hat-l-name')), 'Automations');
-  assert.equal(text(root.querySelector('.hat-l-value')), '3 errors');
-  assert.equal(text(root.querySelector('.hat-l-secondary')), '3 warnings · checked 11:55');
+  assert.equal(text(root.querySelector('.hat-l-value')), '2 with errors', 'errors are never added to unavailable');
+  assert.deepEqual(parts(root.querySelector('.hat-l-secondary')), ['1 unavailable', '3 not run in 30 days', 'checked 11:55']);
+  const spoken = 'Automations: 2 with errors in the last 24 h, 1 unavailable, 3 not run in 30 days, checked 11:55';
+  assert.equal(label(root), spoken);
+  assert.equal(root.querySelector('[data-hat-open]').getAttribute('title'), spoken);
+  assert.equal(text(root.querySelector('.aa-v-short')), '2');
+  assert.equal(root.querySelector('.aa-v-short').getAttribute('aria-hidden'), 'true');
+  assert.equal(root.querySelector('.aa-v-short ha-icon').getAttribute('icon'), 'mdi:alert-circle');
   assert.equal(root.querySelector('ha-icon').getAttribute('icon'), 'mdi:robot-confused-outline');
   assert.equal(root.querySelectorAll('[data-hat-action]').length, 0, 'no administrator action for a household member');
   card.hass = { ...hass, states: { ...hass.states } };
   await flushTurns();
+  assert.equal(small(card), root, 'an unchanged summary is not re-rendered');
   assert.deepEqual(calls, { ws: [], api: [], services: [] });
   assert.deepEqual(shell.errors, []);
 });
 
-test('states: ok without problems, warn for stale automations, error on the problem sensor', async t => {
+test('state colours: red only for errors, amber only for unavailable, not run in 30 days is information', async t => {
   const shell = shellFor(t);
   const cases = [
-    [{}, 'ok', 'No errors', '0 warnings · checked 11:55', 'mdi:robot-happy-outline'],
-    [{ stale: '1' }, 'warn', 'No errors', '1 warning · checked 11:55', 'mdi:robot-outline'],
-    [{ problem: 'on' }, 'error', 'No errors', '0 warnings · checked 11:55', 'mdi:robot-confused-outline'],
-    [{ last: '2026-08-29T07:00:00.000Z' }, 'ok', 'No errors', /^0 warnings · checked (29 Aug|Aug 29),? 09:00$/, 'mdi:robot-happy-outline'],
+    [{}, 'ok', 'No errors', ['checked 11:55'], 'mdi:robot-happy-outline', 'OK'],
+    [{ stale: '158' }, 'ok', 'No errors', ['158 not run in 30 days', 'checked 11:55'], 'mdi:robot-happy-outline', 'OK'],
+    [{ unavailable: '3', stale: '1' }, 'warn', 'No errors', ['3 unavailable', '1 not run in 30 days', 'checked 11:55'], 'mdi:robot-outline', '3'],
+    [{ withErrors: '4', unavailable: '4' }, 'error', '4 with errors', ['4 unavailable', 'checked 11:55'], 'mdi:robot-confused-outline', '4'],
+    [{ problem: 'on' }, 'ok', 'No errors', ['checked 11:55'], 'mdi:robot-happy-outline', 'OK'],
+    [{ last: '2026-08-29T07:00:00.000Z' }, 'ok', 'No errors', [/^checked (29 Aug|Aug 29),? 09:00$/], 'mdi:robot-happy-outline', 'OK'],
   ];
-  for (const [values, state, value, secondary, icon] of cases) {
+  for (const [values, state, value, secondary, icon, short] of cases) {
     const { entities, states } = contract(values);
     const card = shell.mount(smallHass({ entities, states }).hass, { variant: 'tile' });
     await flushTurns();
-    assert.equal(small(card).dataset.state, state, JSON.stringify(values));
-    assert.equal(text(small(card).querySelector('.hat-l-value')), value);
-    if (secondary instanceof RegExp) assert.match(text(small(card).querySelector('.hat-l-secondary')), secondary);
-    else assert.equal(text(small(card).querySelector('.hat-l-secondary')), secondary);
-    assert.equal(small(card).querySelector('ha-icon').getAttribute('icon'), icon);
+    const root = small(card);
+    assert.equal(root.dataset.state, state, JSON.stringify(values));
+    assert.equal(text(root.querySelector('.hat-l-value')), value);
+    const got = parts(root.querySelector('.hat-l-secondary'));
+    assert.equal(got.length, secondary.length, JSON.stringify(got));
+    secondary.forEach((expected, i) => expected instanceof RegExp ? assert.match(got[i], expected) : assert.equal(got[i], expected));
+    assert.equal(root.querySelector('ha-icon').getAttribute('icon'), icon);
+    assert.equal(text(root.querySelector('.aa-v-short')), short);
     card.remove();
   }
 });
 
-test('without the integration the summary comes from automation states, with zero WS calls', async t => {
+test('without the integration the summary comes from automation states, each automation counted once, zero WS calls', async t => {
   const shell = shellFor(t);
   const states = Object.fromEntries([
     automation('recent', 'on', '2026-08-30T10:00:00.000Z'),
     automation('stale', 'on', '2026-07-01T10:00:00.000Z'),
     automation('never', 'on', null),
     automation('broken', 'unavailable', null),
+    automation('missing', 'unknown', '2026-07-01T10:00:00.000Z'),
     automation('disabled', 'off', null),
   ]);
   const { hass, calls } = smallHass({ states });
   const card = shell.mount(hass, { variant: 'compact' });
   await flushTurns();
-  assert.equal(small(card).dataset.state, 'error');
-  assert.equal(text(small(card).querySelector('.hat-l-value')), '1 error');
-  assert.equal(text(card.shadowRoot.querySelector('.hat-l-summary')), '2 warnings');
+  const root = small(card);
+  assert.equal(root.dataset.state, 'warn', 'unavailable is amber; errors cannot be read from states');
+  assert.equal(text(root.querySelector('.hat-l-value')), '2 unavailable');
+  assert.deepEqual(parts(card.shadowRoot.querySelector('.hat-l-summary')), ['2 not run in 30 days'], 'unavailable is not repeated, not counted as stale');
+  assert.equal(label(root), 'Automations: no error data for the last 24 h, 2 unavailable, 2 not run in 30 days');
   assert.deepEqual(calls, { ws: [], api: [], services: [] });
+
+  const healthy = shell.mount(smallHass({ language: 'pl', states: Object.fromEntries([automation('a', 'on', '2026-08-30T10:00:00.000Z'), automation('b', 'off', null)]) }).hass, { variant: 'button' });
+  await flushTurns();
+  assert.equal(small(healthy).dataset.state, 'ok');
+  assert.equal(text(small(healthy).querySelector('.hat-l-value')), '2 automatyzacje');
+  assert.equal(label(small(healthy)), 'Automatyzacje: brak danych o błędach z ostatnich 24 h');
 
   const empty = shell.mount(smallHass({ states: {} }).hass, { variant: 'button' });
   await flushTurns();
@@ -182,24 +206,43 @@ test('without the integration the summary comes from automation states, with zer
   assert.equal(text(small(empty).querySelector('.hat-l-value')), 'No automations');
 });
 
-test('Polish summary wording and plural forms', async t => {
+test('Polish summary wording, plural forms and spoken breakdown', async t => {
   const shell = shellFor(t);
   const cases = [
-    [{ withErrors: '3', stale: '5' }, '3 błędy', '5 ostrzeżeń · sprawdzono 11:55'],
-    [{ withErrors: '1', stale: '1' }, '1 błąd', '1 ostrzeżenie · sprawdzono 11:55'],
-    [{ withErrors: '22', stale: '12' }, '22 błędy', '12 ostrzeżeń · sprawdzono 11:55'],
-    [{ withErrors: '5', stale: '2' }, '5 błędów', '2 ostrzeżenia · sprawdzono 11:55'],
-    [{}, 'Bez błędów', '0 ostrzeżeń · sprawdzono 11:55'],
+    [{ withErrors: '44', unavailable: '3', stale: '158' }, '44 z błędami', ['3 niedostępne', '158 bez uruchomienia 30 dni', 'sprawdzono 11:55'],
+      'Automatyzacje: 44 z błędami w ostatnich 24 h, 3 niedostępne, 158 bez uruchomienia od 30 dni, sprawdzono 11:55'],
+    [{ withErrors: '1', unavailable: '1', stale: '1' }, '1 z błędami', ['1 niedostępna', '1 bez uruchomienia 30 dni', 'sprawdzono 11:55'],
+      'Automatyzacje: 1 z błędami w ostatnich 24 h, 1 niedostępna, 1 bez uruchomienia od 30 dni, sprawdzono 11:55'],
+    [{ unavailable: '5' }, 'Bez błędów', ['5 niedostępnych', 'sprawdzono 11:55'], 'Automatyzacje: bez błędów w ostatnich 24 h, 5 niedostępnych, sprawdzono 11:55'],
+    [{ unavailable: '22' }, 'Bez błędów', ['22 niedostępne', 'sprawdzono 11:55'], null],
+    [{ unavailable: '12' }, 'Bez błędów', ['12 niedostępnych', 'sprawdzono 11:55'], null],
+    [{}, 'Bez błędów', ['sprawdzono 11:55'], 'Automatyzacje: bez błędów w ostatnich 24 h, sprawdzono 11:55'],
   ];
-  for (const [values, value, secondary] of cases) {
+  for (const [values, value, secondary, spoken] of cases) {
     const { entities, states } = contract(values);
     const card = shell.mount(smallHass({ language: 'pl', entities, states }).hass, { variant: 'tile' });
     await flushTurns();
     assert.equal(text(small(card).querySelector('.hat-l-name')), 'Automatyzacje');
     assert.equal(text(small(card).querySelector('.hat-l-value')), value);
-    assert.equal(text(small(card).querySelector('.hat-l-secondary')), secondary);
+    assert.deepEqual(parts(small(card).querySelector('.hat-l-secondary')), secondary);
+    if (spoken) assert.equal(label(small(card)), spoken);
     card.remove();
   }
+});
+
+test('narrow sizes show the number in the state colour; the custom name leads the spoken label', async t => {
+  const shell = shellFor(t);
+  const { entities, states } = contract({ withErrors: '44', unavailable: '3', stale: '158' });
+  const card = shell.mount(smallHass({ entities, states }).hass, { variant: 'button', name: 'Robots' });
+  await flushTurns();
+  const root = small(card);
+  assert.equal(label(root), 'Robots: 44 with errors in the last 24 h, 3 unavailable, 158 not run in 30 days, checked 11:55');
+  const css = card.shadowRoot.querySelector('style').textContent;
+  assert.match(css, /@container \(max-width:140px\)\{\.hat-l-line \.hat-l-value\{display:none\}\.aa-v-short\{display:inline-flex\}\}/);
+  assert.match(css, /@container \(max-width:90px\)\{\.aa-v-short ha-icon\{display:inline-flex\}\}/);
+  assert.match(css, /\.aa-v-short\{display:none;[^}]*color:var\(--hat-l-state\)/);
+  assert.match(css, /\.hat-l-line \.aa-parts\{flex:1 1 0;block-size:16px\}/, 'a part that does not fit wraps out of the one-line box');
+  assert.match(css, /\.aa-parts\{display:flex;flex-wrap:wrap;[^}]*overflow:hidden/);
 });
 
 test('refresh: administrator only, only with ha_automation_analyzer.refresh, busy while running, never another service', async t => {

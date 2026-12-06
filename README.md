@@ -123,18 +123,27 @@ full analyzer in a dialog.
 
 | `variant` | Sections grid | Shows |
 |---|---|---|
-| `button` | 6 × 1 (min 3 columns) | Icon, name and errors (warnings when there is room); a round refresh button for administrators |
-| `tile` | 6 × 1 (min 3 columns) | Icon, name, errors · warnings · time of the last analysis |
-| `compact` | 12 columns, height to fit (min 2 rows) | Name and errors, a summary line, the refresh action |
+| `button` | 6 × 1 (min 3 columns) | Icon, name and automations with errors (the other counts when there is room); a round refresh button for administrators |
+| `tile` | 6 × 1 (min 3 columns) | Icon, name, automations with errors · unavailable · not run in 30 days · time of the last analysis |
+| `compact` | 12 columns, height to fit (min 2 rows) | Name and automations with errors, a summary line, the refresh action |
 | `full` | 12 columns | The full analyzer |
 
-The summary counts **errors** (automations with an error in the last 24 hours
-plus unavailable automations) and **warnings** (enabled automations not
-triggered in 30 days), with the time of the last analysis. It is read from the
-integration's sensors, so every household member sees it without any
-administrator request. Without the integration it is computed from the
-automation states (errors are then unavailable automations only, and no
-analysis time is shown). **Refresh analysis** appears only for administrators
+The value is the number of **automations with errors** in the last 24 hours.
+The summary line adds, only when they are not zero, the **unavailable**
+automations, the enabled automations **not run in 30 days** and the time of the
+last analysis; parts that do not fit are left out from the right. Each
+automation is counted once in each group, and the groups are never added
+together. The colour is red for errors, amber for unavailable automations and
+green otherwise; automations not run in 30 days are information only. The
+`Automation problems` binary sensor follows the same rule. On very narrow cards
+only the number is shown, in the state colour; the full breakdown is always in
+the tooltip and the screen reader label.
+
+The summary is read from the integration's sensors, so every household member
+sees it without any administrator request. Without the integration it is
+computed from the automation states: errors need the automation traces, so the
+value then shows the unavailable automations (or the number of automations),
+and no analysis time is shown. **Refresh analysis** appears only for administrators
 and only with the integration; it calls `ha_automation_analyzer.refresh` and
 changes nothing else, so it asks for no confirmation.
 
