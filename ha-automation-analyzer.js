@@ -2352,6 +2352,50 @@ const _AA_CONTROL_CSS = `
 .trace-notice-global > div { min-width:0;overflow-wrap:break-word; }
 `;
 
+// 5.3.0 (S1b): rows of the automation list keep their height inside the
+// scrolling list, names use the row width and, on narrow cards, the name and
+// every wrapped line of details start at the same edge after the state dot.
+const _AA_LIST_CSS_V53 = `
+.auto-list-full > .auto-item-full { flex-shrink:0; }
+.auto-item-full .auto-name { max-width:none; }
+@container (max-width: 500px) {
+  .auto-item-full { position:relative; row-gap:2px; padding-inline-start:calc(var(--aa-space-3) + 16px); }
+  .auto-item-full .auto-state-dot { position:absolute; inset-inline-start:var(--aa-space-3); top:14px; }
+  .auto-item-full .auto-name { flex-basis:100%; }
+}
+`;
+
+function _aaShapeNodesV53(nodes) {
+  return nodes.filter(node => node.nodeType === 3 || (node.nodeType === 1 && !node.classList.contains('aa-tab-picker')));
+}
+function _aaSameShapeV53(liveNodes, freshNodes, patches) {
+  const live = _aaShapeNodesV53(liveNodes), fresh = _aaShapeNodesV53(freshNodes);
+  if (live.length !== fresh.length) return false;
+  for (let index = 0; index < live.length; index += 1) {
+    const a = live[index], b = fresh[index];
+    if (a.nodeType !== b.nodeType) return false;
+    if (a.nodeType === 3) {
+      if (a.data !== b.data) patches.push([a, b.data]);
+      continue;
+    }
+    if (a.tagName !== b.tagName) return false;
+    if (a.tagName === 'CANVAS') {
+      if (a.id !== b.id) return false;
+      continue;
+    }
+    const ignoreHidden = a.classList.contains('tabs');
+    const names = element => element.getAttributeNames().filter(name => !(ignoreHidden && name === 'hidden'));
+    const aNames = names(a), bNames = names(b);
+    if (aNames.length !== bNames.length || bNames.some(name => a.getAttribute(name) !== b.getAttribute(name))) return false;
+    if (a.tagName === 'STYLE') {
+      if (a.textContent !== b.textContent) return false;
+      continue;
+    }
+    if (!_aaSameShapeV53(Array.from(a.childNodes), Array.from(b.childNodes), patches)) return false;
+  }
+  return true;
+}
+
 const _LOCAL_DONATE_HTML = '<div class="donate-section" data-source="own-card" style="margin:8px 0 0;padding:4px 0;background:none;border:0;box-shadow:none;min-height:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex-direction:row;justify-content:flex-start;text-align:left"><a href="https://buymeacoffee.com/macsiem" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:var(--secondary-text-color,#64748b);font-weight:400;text-decoration:underline">Optional support for HA Tools</a><button type="button" class="support-dismiss" aria-label="Dismiss support link" style="margin-left:auto;padding:2px 6px;min-height:0;line-height:1;border:0;background:none;color:var(--secondary-text-color,#64748b);cursor:pointer">×</button></div>';
 function _renderLocalSupport(lang = 'en') {
   return lang === 'pl' ? _LOCAL_DONATE_HTML.replace('Optional support for HA Tools', 'Opcjonalne wsparcie HA Tools').replace('Dismiss support link', 'Ukryj odnośnik wsparcia') : _LOCAL_DONATE_HTML;
@@ -4247,6 +4291,20 @@ class HAAutomationAnalyzer extends HTMLElement {
   // relative "last updated" text is patched in place instead.
   _renderIfChangedV52() { this.render({ onlyIfChanged: true }); }
 
+  // Patches only text nodes when the new markup has the same elements and
+  // attributes as the live DOM. Runtime additions (the narrow tab picker, the
+  // tab bar's hidden flag, chart canvases) are ignored. Returns false, and
+  // changes nothing, when anything else differs.
+  _aaPatchTextV53(markup, exportContainer) {
+    const fragment = this.ownerDocument.createElement('template');
+    fragment.innerHTML = markup;
+    const patches = [];
+    const live = Array.from(this.shadowRoot.childNodes).filter(node => node !== exportContainer);
+    if (!_aaSameShapeV53(live, Array.from(fragment.content.childNodes), patches)) return false;
+    for (const [node, text] of patches) node.data = text;
+    return true;
+  }
+
   render(options = {}) {
     if (!this._hass || !this.isConnected) return;
     const focusedControl = this.shadowRoot.activeElement;
@@ -5351,7 +5409,7 @@ ${styles}
           .page-size-select { font-size: 11px; padding: 4px 24px 4px 6px; }
         }
 
-${_AA_CONTROL_CSS}
+${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
 </style>
       ${_renderLocalIntro(this._lang)}
       ${_migrationNotice(this)}
@@ -5395,6 +5453,14 @@ ${_AA_CONTROL_CSS}
       return;
     }
     const markup = template.replace(_AA_LAST_UPDATED_MARK, () => lastUpdatedText);
+    // A background refresh whose result differs only in text (relative times,
+    // counts) patches those text nodes: no node is recreated, so nothing
+    // flickers, animations do not replay and focus, scroll and charts stay.
+    if (options.onlyIfChanged === true && this._aaPatchTextV53(markup, exportContainer)) {
+      this._aaRenderedTemplateV52 = template;
+      if (!this._isLoading) this._drawCharts();
+      return;
+    }
     // Keep each live chart's canvas container when the new markup has the same
     // canvas: the chart is then updated in place instead of being recreated.
     const liveCharts = new Map();
