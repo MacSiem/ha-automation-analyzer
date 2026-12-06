@@ -4,7 +4,12 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
-// Exercise both distributed copies through their registered, connected editor.
+// The visual editor is Home Assistant's own ha-form (5.3.0). Exercise both
+// distributed copies through their registered, connected editor. ha-form is not
+// defined in JSDOM, so the form element is driven through its documented
+// properties (data, schema, computeLabel) and its value-changed event.
+const plain = value => JSON.parse(JSON.stringify(value));
+
 for (const source of [
   'ha-automation-analyzer.js',
   'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js',
@@ -22,81 +27,53 @@ for (const source of [
     editor.setConfig(config);
     dom.window.document.body.append(editor);
     const root = editor.shadowRoot;
-    return { dom, editor, root, title: root.querySelector('#cf_title'), config };
+    const form = root.querySelector('ha-form');
+    const emit = value => form.dispatchEvent(new dom.window.CustomEvent('value-changed', { detail: { value } }));
+    return { dom, editor, root, form, emit, config };
   }
 
-  test(`${source}: language updates labels without replacing the active input or changing config`, () => {
+  test(`${source}: language updates labels without replacing the form or changing config`, () => {
     const f = fixture();
     try {
       let events = 0;
       f.editor.addEventListener('config-changed', () => events++);
-      f.title.focus(); f.title.setSelectionRange(1, 4, 'backward');
       f.editor.hass = { language: 'pl-PL' };
-      assert.equal(f.title.labels[0].textContent.trim(), 'Tytuł');
-      assert.match(f.root.querySelector('#cf_auto_refresh').labels[0].textContent, /Automatycznie odświeżaj/);
-      assert.match(f.root.querySelector('#cf_show_disabled').labels[0].textContent, /Uwzględniaj wyłączone/);
-      assert.equal(f.root.activeElement, f.title);
-      assert.equal(f.title.selectionStart, 1); assert.equal(f.title.selectionEnd, 4);
-      assert.equal(f.title.selectionDirection, 'backward');
+      assert.equal(f.root.querySelector('ha-form'), f.form);
+      assert.equal(f.form.computeLabel({ name: 'title' }), 'Tytuł');
+      assert.match(f.form.computeLabel({ name: 'auto_refresh' }), /Automatycznie odświeżaj/);
+      assert.match(f.form.computeLabel({ name: 'show_disabled' }), /Uwzględniaj wyłączone/);
+      assert.equal(f.form.computeLabel({ name: 'variant' }), 'Rozmiar karty');
       f.editor.hass = { language: 'en' };
-      assert.equal(f.title.labels[0].textContent.trim(), 'Title');
-      assert.equal(f.root.activeElement, f.title);
+      assert.equal(f.root.querySelector('ha-form'), f.form);
+      assert.equal(f.form.computeLabel({ name: 'title' }), 'Title');
       assert.equal(events, 0);
-      assert.deepEqual(JSON.parse(JSON.stringify(f.editor._config.future_setting)), { enabled: true, names: ['retained'] });
+      assert.deepEqual(plain(f.editor._config.future_setting), { enabled: true, names: ['retained'] });
     } finally { f.dom.window.close(); }
   });
 
-  // Replacing innerHTML during the real input callback detaches the active node;
-  // writing an equal value again can also reset selection in the native input.
-  for (const selection of [
-    { start: 3, end: 3, direction: 'none' },
-    { start: 1, end: 6, direction: 'forward' },
-    { start: 1, end: 6, direction: 'backward' },
-  ]) {
-    test(`${source}: synchronous config echo preserves node, focus and ${selection.direction} selection`, () => {
-      const f = fixture();
-      try {
-        const events = [];
-        const echoed = [];
-        f.dom.window.document.body.addEventListener('config-changed', event => {
-          events.push(event);
-          f.editor.setConfig({ ...event.detail.config });
-          // Capture inside the synchronous host callback; assert outside it so
-          // DOM event dispatch cannot swallow assertion failures.
-          echoed.push({
-            node: f.root.querySelector('#cf_title'), active: f.root.activeElement,
-            start: f.title.selectionStart, end: f.title.selectionEnd,
-            direction: f.title.selectionDirection,
-          });
-        });
-        for (const value of ['Edited title', '<title> & "quoted"', 'Zażółć title']) {
-          f.title.value = value;
-          f.title.focus();
-          f.title.setSelectionRange(selection.start, selection.end, selection.direction);
-          f.title.dispatchEvent(new f.dom.window.Event('input', { bubbles: true, composed: true }));
-          const snapshot = echoed[echoed.length - 1];
-          assert.ok(snapshot, 'input must emit config-changed to the connected host');
-          assert.equal(snapshot.node, f.title);
-          assert.equal(snapshot.active, f.title);
-          assert.equal(snapshot.start, selection.start);
-          assert.equal(snapshot.end, selection.end);
-          assert.equal(snapshot.direction, selection.direction);
-          assert.equal(f.root.querySelector('#cf_title'), f.title);
-          assert.equal(f.root.activeElement, f.title);
-          assert.equal(f.dom.window.document.activeElement, f.editor);
-          assert.equal(f.title.value, value);
-          assert.equal(events[events.length - 1].detail.config.title, value);
-        }
-        assert.equal(events.length, 3, 'one event per input despite repeated host echoes');
-        assert.equal(events[0].bubbles, true);
-        assert.equal(events[0].composed, true);
-        assert.equal(events[0].detail.config.title, 'Edited title', 'later edits must not mutate prior payloads');
-        assert.equal(f.root.querySelectorAll('img,script').length, 0);
-      } finally { f.dom.window.close(); }
-    });
-  }
+  test(`${source}: synchronous config echo keeps the form and emits one fresh payload per change`, () => {
+    const f = fixture();
+    try {
+      const events = [];
+      f.dom.window.document.body.addEventListener('config-changed', event => {
+        events.push(event);
+        f.editor.setConfig({ ...event.detail.config });
+      });
+      for (const value of ['Edited title', '<title> & "quoted"', 'Zażółć title']) {
+        f.emit({ ...f.form.data, title: value });
+        assert.equal(f.root.querySelector('ha-form'), f.form);
+        assert.equal(f.form.data.title, value);
+        assert.equal(events.at(-1).detail.config.title, value);
+      }
+      assert.equal(events.length, 3, 'one event per change despite repeated host echoes');
+      assert.equal(events[0].bubbles, true);
+      assert.equal(events[0].composed, true);
+      assert.equal(events[0].detail.config.title, 'Edited title', 'later edits must not mutate prior payloads');
+      assert.equal(f.root.querySelectorAll('img,script').length, 0);
+    } finally { f.dom.window.close(); }
+  });
 
-  test(`${source}: clearing and retyping survives synchronous echoes and retains unknown config`, () => {
+  test(`${source}: clearing the title leaves the field empty and retains unknown config`, () => {
     const original = Object.freeze({
       type: 'custom:ha-automation-analyzer', title: 'Before', show_support: false,
       future_setting: Object.freeze({ enabled: true, names: Object.freeze(['retained']) }),
@@ -108,80 +85,66 @@ for (const source of [
         payloads.push(event.detail.config);
         f.editor.setConfig({ ...event.detail.config });
       });
-      f.title.focus();
-      for (const value of ['', 'New title']) {
-        f.title.value = value;
-        f.title.setSelectionRange(value.length, value.length);
-        f.title.dispatchEvent(new f.dom.window.Event('input', { bubbles: true }));
-        assert.equal(f.root.querySelector('#cf_title'), f.title);
-        assert.equal(f.root.activeElement, f.title);
-        assert.equal(f.title.value, value, 'empty authored title must not turn into the default');
-        assert.equal(f.title.selectionStart, value.length);
-        assert.equal(f.title.selectionEnd, value.length);
-      }
+      f.emit({ ...f.form.data, title: '' });
+      assert.equal(f.form.data.title, undefined, 'an empty title is not refilled with the default');
+      f.emit({ ...f.form.data, title: 'New title' });
       assert.equal(payloads.length, 2);
-      assert.equal(payloads[0].title, '');
+      assert.equal(Object.hasOwn(payloads[0], 'title'), false);
       assert.equal(payloads[1].title, 'New title');
       for (const payload of payloads) {
         assert.notEqual(payload, original);
         assert.equal(payload.type, 'custom:ha-automation-analyzer');
         assert.equal(payload.show_support, false);
-        assert.deepEqual(JSON.parse(JSON.stringify(payload.future_setting)), { enabled: true, names: ['retained'] });
+        assert.deepEqual(plain(payload.future_setting), { enabled: true, names: ['retained'] });
       }
       assert.equal(original.title, 'Before');
     } finally { f.dom.window.close(); }
   });
 
-  test(`${source}: external config updates the existing field even while focused without emitting changes`, () => {
+  test(`${source}: external config updates the form data without emitting changes`, () => {
     const f = fixture();
     try {
       let events = 0;
       f.editor.addEventListener('config-changed', () => events++);
-      f.title.focus();
-      f.title.setSelectionRange(1, 4, 'backward');
       f.editor.setConfig({ ...f.config, title: 'External <title> & "literal"' });
-      assert.equal(f.root.querySelector('#cf_title'), f.title);
-      assert.equal(f.root.activeElement, f.title);
-      assert.equal(f.title.value, 'External <title> & "literal"');
-      f.editor.setConfig({ ...f.config, title: '' });
-      assert.equal(f.title.value, '');
+      assert.equal(f.root.querySelector('ha-form'), f.form);
+      assert.equal(f.form.data.title, 'External <title> & "literal"');
       f.editor.setConfig({ type: f.config.type });
-      assert.equal(f.title.value, 'Automation Analyzer');
+      assert.equal(f.form.data.title, undefined);
+      assert.equal(f.form.data.auto_refresh, true, 'defaults are shown as values');
+      assert.equal(f.form.data.show_disabled, true);
       assert.equal(events, 0, 'programmatic updates must not create echo loops');
       assert.equal(f.root.querySelectorAll('img,script').length, 0);
     } finally { f.dom.window.close(); }
   });
 
-  test(`${source}: external updates never steal focus and next edit uses the latest complete config`, () => {
+  test(`${source}: external updates never steal focus and the next edit uses the latest complete config`, () => {
     const f = fixture();
     try {
       const outside = f.dom.window.document.getElementById('outside');
       outside.focus();
       const replacement = {
         type: 'custom:ha-automation-analyzer', title: 'From HA', show_support: true,
-        another_unknown: { version: 2 }, auto_refresh:true, show_disabled:true,
+        another_unknown: { version: 2 }, auto_refresh: true, show_disabled: true,
       };
       f.editor.setConfig(replacement);
       f.editor.setConfig({ ...replacement });
       assert.equal(f.dom.window.document.activeElement, outside);
       assert.equal(f.root.activeElement, null);
-      assert.equal(f.root.querySelector('#cf_title'), f.title);
-      assert.equal(f.title.value, 'From HA');
       const payloads = [];
       f.editor.addEventListener('config-changed', event => payloads.push(event.detail.config));
-      f.title.value = 'After external update';
-      f.title.dispatchEvent(new f.dom.window.Event('input', { bubbles: true }));
+      f.emit({ ...f.form.data, title: 'After external update' });
       assert.equal(payloads.length, 1);
-      assert.deepEqual(JSON.parse(JSON.stringify(payloads[0])), {
+      assert.deepEqual(plain(payloads[0]), {
         type: 'custom:ha-automation-analyzer', title: 'After external update', show_support: true,
-        another_unknown: { version: 2 }, auto_refresh:true, show_disabled:true,
+        another_unknown: { version: 2 }, auto_refresh: true, show_disabled: true,
       });
       assert.equal(replacement.title, 'From HA');
       assert.equal(f.dom.window.document.activeElement, outside);
     } finally { f.dom.window.close(); }
   });
 
-  test(`${source}: repeated config and reconnects leave one listener per input`, () => {
+  test(`${source}: repeated config and reconnects keep one form and one listener`, () => {
     const f = fixture();
     try {
       const payloads = [];
@@ -195,33 +158,34 @@ for (const source of [
         f.dom.window.document.body.append(f.editor);
       }
       assert.equal(payloads.length, 0);
-      const title = f.root.querySelector('#cf_title');
-      title.focus();
+      assert.equal(f.root.querySelectorAll('ha-form').length, 1);
+      const form = f.root.querySelector('ha-form');
       for (const value of ['First input', 'Second input']) {
-        title.value = value;
-        title.dispatchEvent(new f.dom.window.Event('input', { bubbles: true }));
-        assert.equal(f.root.querySelector('#cf_title'), title);
-        assert.equal(f.root.activeElement, title);
+        form.dispatchEvent(new f.dom.window.CustomEvent('value-changed', { detail: { value: { ...form.data, title: value } } }));
       }
       assert.deepEqual(payloads.map(config => config.title), ['First input', 'Second input']);
     } finally { f.dom.window.close(); }
   });
-}
 
-for (const file of ['ha-automation-analyzer.js','custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js']) {
-  test(`${file}: checkbox echoes keep focus, preserve unknown options and accept external values`, () => {
-    const dom = new JSDOM('<body><button id="outside">Outside</button></body>', {runScripts:'dangerously',url:'http://qa.invalid/',pretendToBeVisual:true,virtualConsole:new VirtualConsole()});
+  test(`${source}: analyzer options are booleans, minimal and accept external values`, () => {
+    const f = fixture({ type: 'custom:ha-automation-analyzer', title: 'Title', show_support: false, future: { keep: 1 } });
     try {
-      dom.window.eval(readFileSync(path.join(__dirname,'..',file),'utf8'));
-      const editor=dom.window.document.createElement('ha-automation-analyzer-editor');
-      editor.setConfig({title:'Title',auto_refresh:true,show_disabled:true,show_support:false,future:{keep:1}});dom.window.document.body.append(editor);
-      let count=0;editor.addEventListener('config-changed',event=>{count++;editor.setConfig(event.detail.config);});
-      for(const key of ['auto_refresh','show_disabled']){
-        const input=editor.shadowRoot.querySelector('#cf_'+key);input.focus();input.checked=false;input.dispatchEvent(new dom.window.Event('change'));
-        assert.equal(editor.shadowRoot.querySelector('#cf_'+key),input);assert.equal(editor.shadowRoot.activeElement,input);assert.equal(editor._config[key],false);assert.equal(editor._config.show_support,false);assert.equal(editor._config.future.keep,1);
-        editor.setConfig({...editor._config,[key]:true});assert.equal(input.checked,true);assert.equal(editor.shadowRoot.activeElement,input);
+      const payloads = [];
+      f.editor.addEventListener('config-changed', event => { payloads.push(event.detail.config); f.editor.setConfig(event.detail.config); });
+      for (const key of ['auto_refresh', 'show_disabled']) {
+        f.emit({ ...f.form.data, [key]: false });
+        assert.equal(payloads.at(-1)[key], false);
+        assert.equal(payloads.at(-1).show_support, false);
+        assert.equal(payloads.at(-1).future.keep, 1);
+        f.emit({ ...f.form.data, [key]: true });
+        assert.equal(Object.hasOwn(payloads.at(-1), key), false, `${key}: true is the default and is not written`);
       }
-      assert.equal(count,2);editor.setConfig({auto_refresh:'false',show_disabled:null,title:{bad:true},future:3});assert.equal(editor.shadowRoot.querySelector('#cf_title').value,'Automation Analyzer');assert.equal(editor.shadowRoot.querySelector('#cf_auto_refresh').checked,true);assert.equal(editor.shadowRoot.querySelector('#cf_show_disabled').checked,true);assert.equal(editor._config.future,3);
-    }finally{dom.window.close();}
+      assert.equal(payloads.length, 4);
+      f.editor.setConfig({ auto_refresh: 'false', show_disabled: null, title: { bad: true }, future: 3 });
+      assert.equal(f.form.data.title, undefined);
+      assert.equal(f.form.data.auto_refresh, true);
+      assert.equal(f.form.data.show_disabled, true);
+      assert.equal(f.editor._config.future, 3);
+    } finally { f.dom.window.close(); }
   });
 }

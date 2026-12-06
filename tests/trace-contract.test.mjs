@@ -1439,23 +1439,28 @@ test('card editor and README expose the local boolean auto_refresh and accurate 
     show_disabled: false,
     unknown_private_option: 'PRIVATE_MESSAGE',
   });
-  const autoRefreshCheckbox = editor.shadowRoot.getElementById('cf_auto_refresh');
-  const showDisabledCheckbox = editor.shadowRoot.getElementById('cf_show_disabled');
-  assert.ok(autoRefreshCheckbox);
-  assert.ok(showDisabledCheckbox);
-  assert.equal(autoRefreshCheckbox.checked, false);
-  assert.equal(showDisabledCheckbox.checked, false);
+  const form = editor.shadowRoot.querySelector('ha-form');
+  assert.ok(form, 'the editor is Home Assistant\'s own form');
+  const names = [];
+  const walk = list => list.forEach(item => item.schema ? walk(item.schema) : names.push(item.name));
+  walk(form.schema);
+  assert.ok(names.includes('auto_refresh'));
+  assert.ok(names.includes('show_disabled'));
+  assert.equal(form.data.auto_refresh, false);
+  assert.equal(form.data.show_disabled, false);
   assert.equal(editor._config.unknown_private_option, 'PRIVATE_MESSAGE', 'opening the visual editor preserves unrecognized YAML options');
   let changed = null;
   editor.addEventListener('config-changed', event => { changed = event.detail.config; });
-  autoRefreshCheckbox.checked = true;
-  autoRefreshCheckbox.dispatchEvent(new shell.window.Event('change', { bubbles: true }));
-  assert.equal(changed.auto_refresh, true);
+  const emit = value => form.dispatchEvent(new shell.window.CustomEvent('value-changed', { detail: { value } }));
+  // true is the default, so turning an option back on removes it from the YAML.
+  emit({ ...form.data, auto_refresh: true });
+  assert.equal(Object.hasOwn(changed, 'auto_refresh'), false);
+  emit({ ...form.data, show_disabled: true });
+  assert.equal(Object.hasOwn(changed, 'show_disabled'), false);
+  editor.setConfig(changed);
+  emit({ ...form.data, auto_refresh: false });
+  assert.equal(changed.auto_refresh, false);
   assert.equal(typeof changed.auto_refresh, 'boolean');
-  showDisabledCheckbox.checked = true;
-  showDisabledCheckbox.dispatchEvent(new shell.window.Event('change', { bubbles: true }));
-  assert.equal(changed.show_disabled, true);
-  assert.equal(typeof changed.show_disabled, 'boolean');
   assert.equal(changed.unknown_private_option, 'PRIVATE_MESSAGE', 'changing a known field preserves unrecognized YAML options');
 
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');

@@ -2430,6 +2430,130 @@ function _bindLocalIntroDismiss(root) {
 const _AA_CONFIG_CONCURRENCY = 6;
 const _AA_CONFIG_CACHE_TTL_MS = 10 * 60 * 1000;
 
+// ===== Card sizes (5.3.0) =====
+// button / tile / compact / full from the shared layout module. Without
+// `variant` the full card renders exactly as in 5.2.
+const AA_LAYOUT_API = createCardLayoutV1();
+const AA_TAG = 'ha-automation-analyzer';
+const AA_DOMAIN = 'ha_automation_analyzer';
+const AA_TABS = ['overview', 'performance', 'optimization', 'timeline'];
+const AA_FULL_GRID = { columns: 12, min_columns: 6 };
+const AA_SMALL_VARIANTS = ['button', 'tile', 'compact'];
+const AA_LAYOUT_KEYS = ['variant', 'tabs', 'default_tab', 'show_header', 'show_help', 'show_support', 'show_icon', 'show_name', 'show_state',
+  'appearance', 'accent', 'icon', 'name', 'tap_target', 'tap_entity', 'navigation_path', 'hold_action', 'double_tap_action', 'quick_actions'];
+const AA_LAYOUT = {
+  tabs: AA_TABS, defaultTab: 'overview',
+  tabLabels: { overview: { en: 'Automations', pl: 'Automatyzacje' }, performance: { en: 'Performance', pl: 'Wydajność' },
+    optimization: { en: 'Optimization', pl: 'Optymalizacja' }, timeline: { en: 'Timeline', pl: 'Oś czasu' } },
+  quickActions: [{ id: 'refresh', label: { en: 'Refresh analysis', pl: 'Odśwież analizę' }, default: true }],
+  // Keys read before 5.3 keep their tolerant fallbacks and never throw.
+  lenientKeys: ['title', 'show_disabled', 'auto_refresh', 'default_tab', 'show_support', 'compact'],
+  // compact was never an Automation Analyzer option: compact: true without a size keeps the full card.
+  legacyCompact: { grid: { ...AA_FULL_GRID }, cardSize: 8 },
+  fullGrid: AA_FULL_GRID, fullCardSize: 8, compactCardSize: 3,
+  summary: hass => aaSummary(hass),
+};
+const AA_SMALL_CSS = `:host{display:block;block-size:100%;font-family:var(--ha-font-family-body,var(--paper-font-body1_-_font-family,inherit))}
+[data-aa-small]{block-size:100%}`;
+const aaLanguage = hass => String(hass?.language || hass?.locale?.language || '').startsWith('pl') ? 'pl' : 'en';
+const aaCount = state => {
+  if (!state || typeof state.state !== 'string' || !/^\d+$/.test(state.state)) return null;
+  const value = Number(state.state);
+  return Number.isSafeInteger(value) ? value : null;
+};
+const aaIsoTime = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? value : null;
+
+// Automation Analyzer entities, found by platform and translation_key (never
+// by entity_id). Cached per entity registry object.
+const AA_ENTITY_KEYS = {
+  withErrors: ['sensor', 'automations_with_errors'], stale: ['sensor', 'stale_automations'],
+  unavailable: ['sensor', 'unavailable_automations'], total: ['sensor', 'total_automations'],
+  lastAnalysis: ['sensor', 'last_analysis'], problem: ['binary_sensor', 'automation_problems'],
+};
+const aaEntityIndex = new WeakMap();
+function aaEntities(hass) {
+  const registry = hass?.entities;
+  if (!registry || typeof registry !== 'object') return null;
+  let index = aaEntityIndex.get(registry);
+  if (!index) {
+    const own = Object.values(registry).filter(item => item && item.platform === AA_DOMAIN && typeof item.entity_id === 'string');
+    index = {};
+    for (const [name, [domain, key]] of Object.entries(AA_ENTITY_KEYS)) {
+      index[name] = own.find(item => item.translation_key === key && item.entity_id.startsWith(domain + '.'))?.entity_id || null;
+    }
+    aaEntityIndex.set(registry, index);
+  }
+  return index;
+}
+
+// Counts every household member can read: the integration's sensors or,
+// without them, the automation entity states. Never a WebSocket call.
+// errors = automations with errors in 24 h + unavailable ones; warnings =
+// enabled automations not triggered for 30 days (the integration's rule).
+function aaSummaryData(hass, now = Date.now()) {
+  const states = hass?.states || {};
+  const index = aaEntities(hass);
+  if (index) {
+    const read = id => id ? aaCount(states[id]) : null;
+    const withErrors = read(index.withErrors), unavailable = read(index.unavailable);
+    if (withErrors !== null || unavailable !== null) {
+      return { source: 'entities', errors: (withErrors ?? 0) + (unavailable ?? 0), warnings: read(index.stale), total: read(index.total),
+        checked: index.lastAnalysis ? aaIsoTime(states[index.lastAnalysis]?.state) : null, problem: !!index.problem && states[index.problem]?.state === 'on' };
+    }
+  }
+  let total = 0, unavailable = 0, stale = 0;
+  for (const entityId in states) {
+    if (!entityId.startsWith('automation.')) continue;
+    const entity = states[entityId];
+    total += 1;
+    if (entity?.state === 'unavailable' || entity?.state === 'unknown') { unavailable += 1; continue; }
+    if (entity?.state !== 'on') continue;
+    const last = Date.parse(entity.attributes?.last_triggered || '');
+    if (!Number.isFinite(last) || now - last > 30 * 86400000) stale += 1;
+  }
+  return { source: 'states', errors: unavailable, warnings: stale, total, checked: null, problem: unavailable > 0 };
+}
+function aaPlural(count, pl, forms) {
+  if (!pl) return `${count} ${count === 1 ? forms[0] : forms[1]}`;
+  const few = count % 10 >= 2 && count % 10 <= 4 && !(count % 100 >= 12 && count % 100 <= 14);
+  return `${count} ${count === 1 ? forms[0] : few ? forms[1] : forms[2]}`;
+}
+// Clock of the last analysis in the user's HA time settings; a date is added
+// when it is more than 20 hours away.
+function aaClock(hass, stamp, now = Date.now()) {
+  const date = new Date(stamp);
+  if (!Number.isFinite(date.getTime())) return '';
+  const options = { hour: '2-digit', minute: '2-digit' };
+  const format = hass?.locale?.time_format;
+  if (format === '12') options.hourCycle = 'h12';
+  else if (format === '24') options.hourCycle = 'h23';
+  if (Math.abs(now - date.getTime()) > 20 * 3600000) { options.day = 'numeric'; options.month = 'short'; }
+  const zone = hass?.locale?.time_zone === 'local' ? null : hass?.config?.time_zone;
+  const language = hass?.locale?.language || hass?.language || 'en';
+  for (const attempt of [{ ...options, ...(zone ? { timeZone: zone } : {}) }, options]) {
+    try { return new Intl.DateTimeFormat(language, attempt).format(date); } catch (_) { /* next attempt */ }
+  }
+  return '';
+}
+// One summary for the button, tile and compact sizes.
+function aaSummary(hass, options = {}) {
+  const pl = aaLanguage(hass) === 'pl';
+  const name = pl ? 'Automatyzacje' : 'Automations';
+  const actions = Array.isArray(options.actions) ? options.actions : [];
+  if (!hass?.states) return { icon: 'mdi:robot-outline', name, value: pl ? 'Wczytywanie…' : 'Loading…', secondary: '', state: 'idle', actions: [] };
+  const data = aaSummaryData(hass);
+  if (data.source === 'states' && !data.total) return { icon: 'mdi:robot-off-outline', name, value: pl ? 'Brak automatyzacji' : 'No automations', secondary: '', state: 'idle', actions };
+  const errors = data.errors, warnings = data.warnings;
+  const value = errors > 0 ? aaPlural(errors, pl, pl ? ['błąd', 'błędy', 'błędów'] : ['error', 'errors']) : (pl ? 'Bez błędów' : 'No errors');
+  const parts = [];
+  if (Number.isSafeInteger(warnings)) parts.push(aaPlural(warnings, pl, pl ? ['ostrzeżenie', 'ostrzeżenia', 'ostrzeżeń'] : ['warning', 'warnings']));
+  const clock = data.checked ? aaClock(hass, data.checked) : '';
+  if (clock) parts.push(`${pl ? 'sprawdzono' : 'checked'} ${clock}`);
+  const state = errors > 0 || data.problem ? 'error' : warnings > 0 ? 'warn' : 'ok';
+  const icon = state === 'error' ? 'mdi:robot-confused-outline' : state === 'warn' ? 'mdi:robot-outline' : 'mdi:robot-happy-outline';
+  return { icon, name, value, secondary: parts.join(' · '), state, actions };
+}
+
 class HAAutomationAnalyzer extends HTMLElement {
   constructor() {
     super();
@@ -2524,18 +2648,39 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   setConfig(config) {
+    // DB1 keys (variant, appearance, tabs, ...) are validated by the shared
+    // layout module and may throw; keys read before 5.3 never throw.
+    const safeConfig = config && typeof config === 'object' && !Array.isArray(config) ? config : {};
+    const layout = AA_LAYOUT_API.normalizeCardLayoutConfig(safeConfig, AA_LAYOUT);
+    const wasSmall = this._isSmall();
     const wasAutoRefreshEnabled = this.config?.auto_refresh !== false;
     const previousShowDisabled = this.config?.show_disabled;
     const previousDefaultTab = this.config?.default_tab;
-    const safeConfig = config && typeof config === 'object' ? config : {};
+    this._raw = safeConfig;
+    this._layout = layout;
+    // Runtime config: the analyzer options plus the card layout keys given in
+    // YAML. Unknown keys stay only in the raw config.
     this.config = {
+      ...Object.fromEntries(AA_LAYOUT_KEYS.filter(key => safeConfig[key] !== undefined).map(key => [key, safeConfig[key]])),
       title: typeof safeConfig.title === 'string' ? safeConfig.title : "Automation Analyzer",
       show_disabled: typeof safeConfig.show_disabled === 'boolean' ? safeConfig.show_disabled : true,
       auto_refresh: typeof safeConfig.auto_refresh === 'boolean' ? safeConfig.auto_refresh : true,
-      default_tab: ["overview", "performance", "optimization", "timeline"].includes(safeConfig.default_tab) ? safeConfig.default_tab : "overview",
+      default_tab: layout.default_tab,
       show_support: safeConfig.show_support !== false
     };
-    if (previousDefaultTab !== this.config.default_tab) this.currentTab = this.config.default_tab;
+    if (previousDefaultTab !== this.config.default_tab || !layout.tabs.includes(this.currentTab)) this.currentTab = this.config.default_tab;
+    if (wasSmall !== this._isSmall() && this.isConnected) {
+      // A size change between the small summary and the full card restarts the card.
+      this.disconnectedCallback();
+      this._renderedMode = null;
+      this.connectedCallback();
+      if (this._hass) this.render();
+      return;
+    }
+    if (this._isSmall()) {
+      if (this._hass) this.render();
+      return;
+    }
     if (((!wasAutoRefreshEnabled && this.config.auto_refresh) ||
          (previousShowDisabled !== undefined && previousShowDisabled !== this.config.show_disabled)) && this.isConnected && this._hass) {
       if (this._renderTimer) clearTimeout(this._renderTimer);
@@ -2561,6 +2706,14 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   set hass(hass) {
+    if (this._isSmall()) {
+      // Small sizes read entity states only: no analysis and no WebSocket call.
+      this._hass = hass;
+      if (hass?.language) this._lang = hass.language.startsWith('pl') ? 'pl' : 'en';
+      if (this._fullDialog?.isConnected) this._fullDialog.hass = hass; else this._fullDialog = null;
+      if (hass && this.isConnected) this._renderSmall();
+      return;
+    }
     // Theme luminance reads computed CSS. Only a new HA themes object (or a
     // first connection, see connectedCallback) can change it; ordinary state
     // pushes reuse the same themes reference and must not force style reads.
@@ -2737,6 +2890,10 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   connectedCallback() {
+    if (this._isSmall()) {
+      if (this._hass) this._renderSmall();
+      return;
+    }
     if (this._hass) this._applyThemeV52(this._hass);
     window.addEventListener('offline', this._diagnosticNetworkHandlerV3);
     window.addEventListener('online', this._diagnosticNetworkHandlerV3);
@@ -3055,7 +3212,7 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   async _loadAndRender(options = {}) {
-    if (this._loadingInProgress || !this.isConnected || !this._hass) return;
+    if (this._isSmall() || this._loadingInProgress || !this.isConnected || !this._hass) return;
     const token = { epoch: this._lifecycleEpoch, hass: this._hass, generation: this._sessionGeneration };
     this._activeLoadToken = token;
     this._pendingLoad = false;
@@ -3855,7 +4012,7 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   _scheduleTraceStatistics(delay = 60000) {
-    if (this._traceStatsTimer || !this.isConnected || !this._isAutoRefreshEnabled()
+    if (this._traceStatsTimer || this._isSmall() || !this.isConnected || !this._isAutoRefreshEnabled()
       || this._hass?.user?.is_admin !== true
       || !this._hass?.config?.components?.includes('ha_automation_analyzer')) return;
     this._traceStatsTimer = setTimeout(async () => {
@@ -4291,6 +4448,15 @@ class HAAutomationAnalyzer extends HTMLElement {
   // relative "last updated" text is patched in place instead.
   _renderIfChangedV52() { this.render({ onlyIfChanged: true }); }
 
+  // Visible tab buttons; all four produce the 5.2 markup exactly.
+  _aaTabButtonsV53(count) {
+    const labels = {
+      overview: `${this._lang === 'pl' ? 'Automatyzacje' : 'Automations'} (${count})`,
+      performance: this._t.tabPerformance, optimization: this._t.tabOptimization, timeline: this._t.tabTimeline,
+    };
+    return this._visibleTabs().map(tab => `<button class="tab-btn ${this.currentTab === tab ? "active" : ""}" data-tab="${tab}">${labels[tab]}</button>`).join('\n          ');
+  }
+
   // Patches only text nodes when the new markup has the same elements and
   // attributes as the live DOM. Runtime additions (the narrow tab picker, the
   // tab bar's hidden flag, chart canvases) are ignored. Returns false, and
@@ -4306,6 +4472,10 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   render(options = {}) {
+    if (this._isSmall()) {
+      if (this._hass && this.isConnected) this._renderSmall();
+      return;
+    }
     if (!this._hass || !this.isConnected) return;
     const focusedControl = this.shadowRoot.activeElement;
     const stableControlId = focusedControl?.matches('#aa-filter-input,#aa-sort-select,#aa-sort-dir,#aa-time-range,#aa-unavailable-toggle') ? focusedControl.id : null;
@@ -5411,11 +5581,11 @@ ${styles}
 
 ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
 </style>
-      ${_renderLocalIntro(this._lang)}
+      ${this._layout?.show_help === false ? '' : _renderLocalIntro(this._lang)}
       ${_migrationNotice(this)}
       <div class="card">
         ${this._fetchError ? `<div style="margin-bottom:12px;padding:10px 14px;background:var(--bento-error-light,rgba(239,68,68,0.08));color:var(--bento-error,#EF4444);border:1px solid var(--bento-error-border,rgba(239,68,68,0.25));border-radius:var(--bento-radius-sm,10px);font-size:13px;font-weight:500">⚠ ${_esc(this._fetchError)}</div>` : ''}
-        <div class="header">
+        ${this._layout?.show_header === false ? '' : `<div class="header">
           <div class="header-left">
             <h1>${_esc(this.config.title || '')}</h1>
             <p class="subtitle">
@@ -5425,8 +5595,8 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
             </p>
           </div>
         
-        </div>
-        ${!this._traceNoticeDismissed ? `
+        </div>`}
+        ${!this._traceNoticeDismissed && this._layout?.show_help !== false ? `
         <div class="trace-notice-global" id="trace-storage-notice">
           <span class="trace-notice-icon">\u{1f4a1}</span>
           <div>
@@ -5437,10 +5607,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
         </div>
         ` : ""}
         <div class="tabs">
-          <button class="tab-btn ${this.currentTab === "overview" ? "active" : ""}" data-tab="overview">${this._lang === 'pl' ? 'Automatyzacje' : 'Automations'} (${allAutos.length})</button>
-          <button class="tab-btn ${this.currentTab === "performance" ? "active" : ""}" data-tab="performance">${this._t.tabPerformance}</button>
-          <button class="tab-btn ${this.currentTab === "optimization" ? "active" : ""}" data-tab="optimization">${this._t.tabOptimization}</button>
-          <button class="tab-btn ${this.currentTab === "timeline" ? "active" : ""}" data-tab="timeline">${this._t.tabTimeline}</button>
+          ${this._aaTabButtonsV53(allAutos.length)}
         </div>
         ${mainContent}
       </div>
@@ -5973,12 +6140,77 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
     return document.createElement("ha-automation-analyzer-editor");
   }
 
-  getCardSize() {
-    return 8;
+  getCardSize() { return AA_LAYOUT_API.cardSize(this._layout || { variant: null }, AA_LAYOUT); }
+
+  getGridOptions() { return AA_LAYOUT_API.cardGridOptions(this._layout || { variant: null }, AA_LAYOUT); }
+
+  _visibleTabs() { return this._layout?.tabs || AA_TABS; }
+
+  _isSmall() { return AA_SMALL_VARIANTS.includes(this._layout?.variant); }
+
+  // Administrator only, and only when ha_automation_analyzer.refresh exists.
+  // A refresh re-reads counts; it changes nothing, so it needs no confirmation.
+  _smallActions() {
+    const hass = this._hass;
+    if (hass?.user?.is_admin !== true || !hass.services?.[AA_DOMAIN]?.refresh) return [];
+    const pl = this._lang === 'pl';
+    return [{ id: 'refresh', label: pl ? 'Odśwież analizę' : 'Refresh analysis', icon: 'mdi:refresh', disabled: !!this._smallRefreshBusy }];
   }
 
-  getGridOptions() {
-    return { columns: 12, min_columns: 6 };
+  _smallGesture(which) {
+    const descriptor = AA_LAYOUT_API.tapAction(this._layout, which);
+    if (descriptor.kind === 'open-full') {
+      const title = typeof this._raw?.title === 'string' && this._raw.title.trim() ? this._raw.title : 'Automation Analyzer';
+      this._fullDialog = AA_LAYOUT_API.openFullCardDialog(this, AA_TAG, AA_LAYOUT_API.fullConfigFor(this._raw), { hass: this._hass, title, language: this._lang });
+      return true;
+    }
+    return AA_LAYOUT_API.fireTapAction(this, descriptor, null);
+  }
+
+  _renderSmall() {
+    const root = this.shadowRoot;
+    if (this._renderedMode !== 'small' || !root.querySelector('[data-aa-small]')) {
+      this._unbindSmall?.(); this._unbindSmall = null;
+      root.innerHTML = `<style>${AA_LAYOUT_API.layoutCss}${AA_SMALL_CSS}</style><div data-aa-small></div>`;
+      this._renderedMode = 'small'; this._lastSmallHtml = null;
+    }
+    const host = root.querySelector('[data-aa-small]');
+    const html = AA_LAYOUT_API.renderSummary(this._layout, aaSummary(this._hass, { actions: this._smallActions() }), _esc);
+    if (html === this._lastSmallHtml) return;
+    const active = root.activeElement;
+    const focusAction = active?.dataset?.hatAction || this._smallRefocus || null;
+    const focusOpen = active?.hasAttribute?.('data-hat-open');
+    this._unbindSmall?.();
+    this._lastSmallHtml = html;
+    host.innerHTML = html;
+    const open = host.querySelector('[data-hat-open]');
+    const gesture = which => AA_LAYOUT_API.tapAction(this._layout, which).kind !== 'none' ? () => this._smallGesture(which) : undefined;
+    this._unbindSmall = open ? AA_LAYOUT_API.bindCardActions(open, { tap: () => this._smallGesture('tap'), hold: gesture('hold'), doubleTap: gesture('double_tap') }) : null;
+    host.querySelectorAll('[data-hat-action]').forEach(button => button.addEventListener('click', event => {
+      event.stopPropagation();
+      if (button.dataset.hatAction === 'refresh') this._smallRefresh();
+    }));
+    const action = focusAction ? host.querySelector(`[data-hat-action="${focusAction.replace(/[^a-z0-9_]/g, '')}"]`) : null;
+    // A busy (disabled) action cannot hold focus; it gets it back when enabled.
+    this._smallRefocus = action?.disabled ? focusAction : null;
+    const refocus = action && !action.disabled ? action : focusOpen ? open : null;
+    refocus?.focus({ preventScroll: true });
+  }
+
+  async _smallRefresh() {
+    const hass = this._hass;
+    if (this._smallRefreshBusy || hass?.user?.is_admin !== true || !hass.services?.[AA_DOMAIN]?.refresh) return;
+    const pl = this._lang === 'pl';
+    this._smallRefreshBusy = true;
+    this._renderSmall();
+    let ok = false;
+    try { await hass.callService(AA_DOMAIN, 'refresh', {}); ok = true; } catch (_) { ok = false; }
+    this._smallRefreshBusy = false;
+    if (!this.isConnected || !this._isSmall()) return;
+    this._renderSmall();
+    this.dispatchEvent(new CustomEvent('hass-notification', { bubbles: true, composed: true, detail: {
+      message: ok ? (pl ? 'Analiza automatyzacji odświeżona.' : 'Automation analysis refreshed.')
+        : (pl ? 'Nie udało się odświeżyć analizy automatyzacji.' : 'The automation analysis could not be refreshed.') } }));
   }
 
   static getStubConfig() {
@@ -5992,6 +6224,9 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
   }
 
   disconnectedCallback() {
+    this._unbindSmall?.();
+    this._unbindSmall = null;
+    this._lastSmallHtml = null;
     this._aaNavObserver?.disconnect();
     this._aaNavObserver = null;
     this._diagnosticDialogV3?.destroy();
@@ -6040,6 +6275,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
   }
 
   setActiveTab(tabId) {
+    if (!this._visibleTabs().includes(tabId)) return;
     this.currentTab = tabId;
     this.render();
   }
@@ -6052,7 +6288,10 @@ Object.defineProperty(HAAutomationAnalyzer, 'traceContract', {
   writable: false
 });
 
-if (!customElements.get('ha-automation-analyzer')) customElements.define("ha-automation-analyzer", HAAutomationAnalyzer);
+AA_LAYOUT_API.registerCardOnce(window, 'ha-automation-analyzer', HAAutomationAnalyzer, {
+  type: 'ha-automation-analyzer', name: 'Automation Analyzer', description: 'Analyze automation performance, find issues and optimize',
+  preview: false, documentationURL: 'https://github.com/MacSiem/ha-automation-analyzer',
+});
 
 // The integration panel must use this bundle even when an older HACS card
 // already owns the dashboard element name. Keep that existing card intact.
@@ -6060,108 +6299,80 @@ if (!customElements.get('ha-automation-analyzer-panel')) {
   customElements.define('ha-automation-analyzer-panel', class extends HAAutomationAnalyzer {});
 }
 
+// Visual editor: Home Assistant's own form with the shared layout schema
+// (size, title, tabs, appearance, interactions) plus the analyzer options.
+// The saved YAML stays minimal; keys the form does not own are kept.
+const AA_FORM_DEFAULTS = ['show_header', 'show_help', 'show_support', 'show_icon', 'show_name', 'show_state', 'appearance', 'accent', 'tabs', 'default_tab', 'quick_actions'];
+const AA_OPTION_KEYS = ['show_disabled', 'auto_refresh'];
+const aaSameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 class HaAutomationAnalyzerEditor extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
     this._config = {};
-    this._lang = (navigator.language || '').startsWith('pl') ? 'pl' : 'en';
-  }
-  set hass(hass) {
-    const language = String(hass?.language || hass?.locale?.language || 'en').startsWith('pl') ? 'pl' : 'en';
-    if (language === this._lang) return;
-    this._lang = language;
-    this._render();
   }
   setConfig(config) {
-    const safeConfig = config && typeof config === 'object' ? config : {};
-    this._config = {
-      ...safeConfig,
-      title: typeof safeConfig.title === 'string' ? safeConfig.title : 'Automation Analyzer',
-      show_disabled: typeof safeConfig.show_disabled === 'boolean' ? safeConfig.show_disabled : true,
-      auto_refresh: typeof safeConfig.auto_refresh === 'boolean' ? safeConfig.auto_refresh : true
-    };
+    this._config = config && typeof config === 'object' && !Array.isArray(config) ? { ...config } : {};
     this._render();
   }
-  _dispatch() {
-    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._config }, bubbles: true, composed: true }));
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+  _language() { return String(this._hass?.language || this._hass?.locale?.language || navigator.language || '').startsWith('pl') ? 'pl' : 'en'; }
+  _schema(language) {
+    return AA_LAYOUT_API.editorSchema(AA_LAYOUT, { language, config: this._config }).map(item => item.name === 'content_group'
+      ? { ...item, schema: [...item.schema, ...AA_OPTION_KEYS.map(name => ({ name, selector: { boolean: {} } }))] } : item);
+  }
+  // Defaults are shown as values so toggles and lists start in their real state.
+  _formData() {
+    let normalized = {};
+    try { normalized = AA_LAYOUT_API.normalizeCardLayoutConfig(this._config, AA_LAYOUT); } catch (_) { /* invalid YAML keeps its own message */ }
+    const data = { ...this._config };
+    if (typeof data.title !== 'string') delete data.title;
+    for (const key of AA_FORM_DEFAULTS) if (data[key] === undefined && normalized[key] !== undefined) data[key] = normalized[key];
+    for (const key of ['tap_target', 'hold_action', 'double_tap_action']) if (data[key] === undefined && typeof normalized[key] === 'string') data[key] = normalized[key];
+    for (const key of AA_OPTION_KEYS) if (typeof data[key] !== 'boolean') data[key] = true;
+    return data;
+  }
+  _merge(value) {
+    const previous = this._config;
+    const config = AA_LAYOUT_API.mergeEditorValue(previous, value, AA_LAYOUT);
+    // Keys already in the YAML stay when the form did not change them, so
+    // choosing a size and clearing it again restores the YAML exactly.
+    for (const [key, item] of Object.entries(previous)) {
+      if (!Object.prototype.hasOwnProperty.call(config, key) && aaSameValue(value[key], item)) config[key] = item;
+    }
+    // Analyzer options default to true: true is written only when the YAML already had it.
+    for (const key of AA_OPTION_KEYS) if (config[key] === true && previous[key] !== true) delete config[key];
+    return config;
   }
   _render() {
-    const pl = this._lang === 'pl';
-    const labels = {
-      title: pl ? 'Tytuł' : 'Title',
-      refresh: pl ? 'Automatycznie odświeżaj kartę po zmianie stanów Home Assistanta' : 'Automatically refresh this card when Home Assistant state changes',
-      disabled: pl ? 'Uwzględniaj wyłączone automatyzacje w analizie' : 'Include disabled automations in the analysis',
-      defaultTab: pl ? 'Domyślna zakładka' : 'Default tab',
-      tabs: pl ? ['Przegląd', 'Wydajność', 'Optymalizacja', 'Oś czasu'] : ['Overview', 'Performance', 'Optimization', 'Timeline']
-    };
-    const title = this.shadowRoot.querySelector('#cf_title');
-    const value = this._config.title ?? 'Automation Analyzer';
-    if (title) {
-      // HA echoes config-changed synchronously; keep the active field and selection.
-      if (title.value !== value) title.value = value;
-      this.shadowRoot.querySelector('#cf_auto_refresh').checked = this._config.auto_refresh !== false;
-      this.shadowRoot.querySelector('#cf_show_disabled').checked = this._config.show_disabled !== false;
-      this.shadowRoot.querySelector('label[for="cf_title"]').textContent = labels.title;
-      this.shadowRoot.querySelector('#cf_refresh_label').textContent = labels.refresh;
-      this.shadowRoot.querySelector('#cf_disabled_label').textContent = labels.disabled;
-      this.shadowRoot.querySelector('label[for=cf_default_tab]').textContent = labels.defaultTab;
-      const tabSelect = this.shadowRoot.querySelector('#cf_default_tab');
-      tabSelect.value = ['overview','performance','optimization','timeline'].includes(this._config.default_tab) ? this._config.default_tab : 'overview';
-      Array.from(tabSelect.options).forEach((option, index) => option.textContent = labels.tabs[index]);
-      return;
+    const language = this._language();
+    let form = this.shadowRoot.querySelector('ha-form');
+    if (!form) {
+      this.shadowRoot.innerHTML = '<style>:host{display:block}</style>';
+      form = document.createElement('ha-form');
+      form.addEventListener('value-changed', event => {
+        event.stopPropagation();
+        const config = this._merge(event.detail?.value || {});
+        this._config = config;
+        this._render();
+        this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: { ...config } }, bubbles: true, composed: true }));
+      });
+      this.shadowRoot.append(form);
     }
-    this.shadowRoot.innerHTML = `
-      <style>${_AA_CONTROL_CSS}
-            :host { display:block; padding:16px; }
-            h3 { margin:0 0 16px; font-size:15px; font-weight:600; color:var(--bento-text, var(--primary-text-color,#1e293b)); }
-            input { outline:none; transition:border-color .2s; }
-            input:focus { border-color:var(--bento-primary, var(--primary-color,#3b82f6)); }
-        </style>
-      <h3>Automation Analyzer</h3>
-            <div style="margin-bottom:12px;">
-              <label for="cf_title" style="display:block;font-weight:500;margin-bottom:4px;font-size:13px;">${labels.title}</label>
-              <input type="text" id="cf_title" value="${_esc(value)}"
-                style="width:100%;padding:8px 12px;border:1px solid var(--divider-color,#e2e8f0);border-radius:8px;background:var(--card-background-color,#fff);color:var(--primary-text-color,#1e293b);font-size:14px;box-sizing:border-box;">
-            </div>
-            <label for="cf_default_tab">${labels.defaultTab}</label>
-            <select id="cf_default_tab">${['overview','performance','optimization','timeline'].map((tab, index) => `<option value="${tab}" ${(this._config.default_tab || 'overview') === tab ? 'selected' : ''}>${labels.tabs[index]}</option>`).join('')}</select>
-            <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;">
-              <input type="checkbox" id="cf_auto_refresh" ${this._config?.auto_refresh === false ? '' : 'checked'}>
-              <span id="cf_refresh_label">${labels.refresh}</span>
-            </label>
-            <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.4;margin-top:10px;">
-              <input type="checkbox" id="cf_show_disabled" ${this._config?.show_disabled === false ? '' : 'checked'}>
-              <span id="cf_disabled_label">${labels.disabled}</span>
-            </label>
-    `;
-        this.shadowRoot.querySelector('#cf_default_tab').addEventListener('change', e => {
-          this._config = { ...this._config, default_tab: e.target.value };
-          this._dispatch();
-        });
-        const f_title = this.shadowRoot.querySelector('#cf_title');
-        if (f_title) f_title.addEventListener('input', (e) => {
-          this._config = { ...this._config, title: e.target.value };
-          this._dispatch();
-        });
-        const f_autoRefresh = this.shadowRoot.querySelector('#cf_auto_refresh');
-        if (f_autoRefresh) f_autoRefresh.addEventListener('change', (e) => {
-          this._config = { ...this._config, auto_refresh: e.target.checked === true };
-          this._dispatch();
-        });
-        const f_showDisabled = this.shadowRoot.querySelector('#cf_show_disabled');
-        if (f_showDisabled) f_showDisabled.addEventListener('change', (e) => {
-          this._config = { ...this._config, show_disabled: e.target.checked === true };
-          this._dispatch();
-        });
+    const pl = language === 'pl';
+    const labels = { ...AA_LAYOUT_API.editorLabels(language),
+      show_disabled: pl ? 'Uwzględniaj wyłączone automatyzacje w analizie' : 'Include disabled automations in the analysis',
+      auto_refresh: pl ? 'Automatycznie odświeżaj kartę po zmianie stanów Home Assistanta' : 'Automatically refresh this card when Home Assistant state changes' };
+    form.hass = this._hass;
+    form.data = this._formData();
+    form.schema = this._schema(language);
+    form.computeLabel = item => labels[item.name] ?? item.name;
   }
   connectedCallback() { this._render(); }
 }
-if (!customElements.get('ha-automation-analyzer-editor')) { customElements.define('ha-automation-analyzer-editor', HaAutomationAnalyzerEditor); }
+AA_LAYOUT_API.registerCardOnce(window, 'ha-automation-analyzer-editor', HaAutomationAnalyzerEditor, null);
 
 })();
-
-window.customCards = window.customCards || [];
-if (!window.customCards.some(card => card.type === 'ha-automation-analyzer')) {
-  window.customCards.push({ type: 'ha-automation-analyzer', name: 'Automation Analyzer', description: 'Analyze automation performance, find issues and optimize', preview: false });
-}
