@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
@@ -23,7 +25,7 @@ async def _setup(hass: HomeAssistant) -> MockConfigEntry:
 async def test_setup_registers_card_resource_and_admin_panel(hass: HomeAssistant) -> None:
     await _setup(hass)
     urls = [item["url"] for item in hass.data["lovelace"].resources.async_items()]
-    assert urls == [f"{CARD_URL}?v={VERSION}"]
+    assert len(urls) == 1 and re.fullmatch(rf"{re.escape(CARD_URL)}\?v={re.escape(VERSION)}&h=[0-9a-f]{{12}}", urls[0]), urls
     panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
     assert panel.require_admin is True
     assert panel.config["_panel_custom"]["name"] == "ha-automation-analyzer-panel"
@@ -149,3 +151,126 @@ async def test_refresh_service_requires_a_loaded_entry(hass: HomeAssistant) -> N
     await hass.async_block_till_done()
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True, return_response=True)
+
+
+def _entity_id(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key: str) -> str:
+    from homeassistant.helpers import entity_registry as er
+
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.entry_id}_{key}")
+    assert entity_id is not None, (platform, key)
+    return entity_id
+
+
+async def _setup_with_automations(hass: HomeAssistant, monkeypatch, *, error: bool, unavailable: bool) -> MockConfigEntry:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    now = dt_util.utcnow()
+    hass.states.async_set("automation.fresh", "on", {"id": "fresh", "friendly_name": "PRIVATE NAME", "last_triggered": now - timedelta(hours=1)})
+    if unavailable:
+        hass.states.async_set("automation.broken", "unavailable", {})
+    traces = [{"domain": "automation", "item_id": "fresh", "run_id": "PRIVATE-RUN", "script_execution": "error",
+               "timestamp": {"start": now - timedelta(hours=1), "finish": None}}] if error else []
+
+    async def trace_list(_hass, domain, item_id):
+        return traces
+
+    monkeypatch.setattr("custom_components.ha_automation_analyzer.coordinator.async_list_traces", trace_list)
+    return await _setup(hass)
+
+
+async def test_problem_binary_sensor_total_and_last_analysis(hass: HomeAssistant, monkeypatch) -> None:
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.util import dt as dt_util
+
+    before = dt_util.utcnow()
+    entry = await _setup_with_automations(hass, monkeypatch, error=True, unavailable=False)
+    registry = er.async_get(hass)
+    problem = hass.states.get(_entity_id(hass, entry, "binary_sensor", "automation_problems"))
+    assert problem.state == "on"
+    assert problem.attributes["device_class"] == "problem"
+    assert problem.attributes["friendly_name"] == "Automation Analyzer Automation problems"
+    assert "PRIVATE" not in repr(problem.attributes)
+    total = hass.states.get(_entity_id(hass, entry, "sensor", "total_automations"))
+    assert total.state == "1" and total.attributes["state_class"] == "measurement"
+    last_id = _entity_id(hass, entry, "sensor", "last_analysis")
+    last = hass.states.get(last_id)
+    assert last.attributes["device_class"] == "timestamp"
+    assert dt_util.parse_datetime(last.state) >= before.replace(microsecond=0)
+    assert registry.async_get(last_id).entity_category == "diagnostic"
+    assert registry.async_get(_entity_id(hass, entry, "button", "refresh")).entity_category == "config"
+    for key in ("automations_with_errors", "stale_automations", "unavailable_automations", "disabled_automations"):
+        assert registry.async_get(_entity_id(hass, entry, "sensor", key)).entity_category is None, key
+    assert registry.async_get(problem.entity_id).translation_key == "automation_problems"
+
+
+async def test_problem_binary_sensor_off_and_on_for_unavailable(hass: HomeAssistant, monkeypatch) -> None:
+    entry = await _setup_with_automations(hass, monkeypatch, error=False, unavailable=False)
+    entity_id = _entity_id(hass, entry, "binary_sensor", "automation_problems")
+    assert hass.states.get(entity_id).state == "off"
+    hass.states.async_set("automation.broken", "unavailable", {})
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(entity_id).state == "on"
+
+
+async def test_refresh_button_runs_the_action_as_the_presser(hass: HomeAssistant, monkeypatch, hass_admin_user, hass_read_only_user) -> None:
+    import pytest
+    from homeassistant.core import Context
+    from homeassistant.exceptions import Unauthorized
+    from homeassistant.util import dt as dt_util
+
+    entry = await _setup_with_automations(hass, monkeypatch, error=False, unavailable=False)
+    button = _entity_id(hass, entry, "button", "refresh")
+    last_id = _entity_id(hass, entry, "sensor", "last_analysis")
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True,
+                                       context=Context(user_id=hass_read_only_user.id))
+    coordinator = entry.runtime_data.coordinator
+    stamp = coordinator.last_analysis
+    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True,
+                                   context=Context(user_id=hass_admin_user.id))
+    await hass.async_block_till_done()
+    assert coordinator.last_analysis > stamp
+    assert dt_util.parse_datetime(hass.states.get(last_id).state) >= stamp.replace(microsecond=0)
+
+
+async def test_diagnostics_hold_counts_only(hass: HomeAssistant, monkeypatch) -> None:
+    from custom_components.ha_automation_analyzer.diagnostics import async_get_config_entry_diagnostics
+
+    entry = await _setup_with_automations(hass, monkeypatch, error=True, unavailable=True)
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["version"] == VERSION
+    assert result["counts"] == {"automations": 2, "with_errors_24h": 1, "not_triggered_30d": 0, "unavailable": 1, "disabled": 0}
+    assert result["options"] == {"show_panel": True}
+    assert result["last_update_success"] is True and isinstance(result["last_analysis"], str)
+    text = repr(result)
+    for secret in ("PRIVATE", "fresh", "broken", "automation.", entry.entry_id, "/"):
+        assert secret not in text.replace(result["last_analysis"], ""), secret
+
+
+async def test_static_card_path_is_cacheable_and_hash_versioned(hass: HomeAssistant) -> None:
+    import hashlib
+    from pathlib import Path
+    from unittest.mock import patch
+
+    from custom_components.ha_automation_analyzer import frontend as card
+
+    assert await async_setup_component(hass, "http", {})
+    seen = []
+    original = hass.http.async_register_static_paths
+
+    async def capture(configs):
+        seen.extend(configs)
+        return await original(configs)
+
+    with patch.object(hass.http, "async_register_static_paths", capture):
+        await _setup(hass)
+    ours = [(item.url_path, item.cache_headers) for item in seen if item.url_path.startswith("/ha_automation_analyzer")]
+    assert ours == [("/ha_automation_analyzer", True)]
+    bundle = Path(card.__file__).parent / "www" / "ha-automation-analyzer.js"
+    digest = hashlib.sha256(bundle.read_bytes()).hexdigest()[:12]
+    assert card.versioned_card_url() == f"{CARD_URL}?v={VERSION}&h={digest}"
+    panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+    assert panel.config["_panel_custom"]["module_url"] == card.versioned_card_url()

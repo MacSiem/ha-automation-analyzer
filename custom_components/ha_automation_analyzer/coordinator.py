@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -27,6 +27,8 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=UPDATE_INTERVAL,
         )
         self._published: dict[str, Any] | None = None
+        # When the counts were last computed; read by the last analysis sensor.
+        self.last_analysis: datetime | None = None
 
     async def _async_update_data(self) -> dict[str, Any]:
         try:
@@ -34,9 +36,9 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except Exception:  # noqa: BLE001 - state counts stay useful without traces
             _LOGGER.debug("Automation trace summaries unavailable")
             traces = None
-        counts = summarize_automations(
-            self.hass.states.async_all("automation"), traces, dt_util.utcnow(),
-        )
+        now = dt_util.utcnow()
+        counts = summarize_automations(self.hass.states.async_all("automation"), traces, now)
+        self.last_analysis = now
         # Before startup completes automations are still loading; only compare
         # counts observed while Home Assistant is running.
         if self.hass.is_running:

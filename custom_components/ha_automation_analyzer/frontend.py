@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 from copy import deepcopy
 from pathlib import Path
@@ -95,9 +96,36 @@ async def _delete_owned(
     owned[:] = remaining
 
 
+_CARD_PATH = Path(__file__).parent / "www" / CARD_FILENAME
+# Content hash of the bundled card, read once per Home Assistant run (the file
+# only changes with an update, which needs a restart).
+_card_revision: str | None = None
+
+
+def _read_card_revision() -> str:
+    return hashlib.sha256(_CARD_PATH.read_bytes()).hexdigest()[:12]
+
+
+async def async_card_revision(hass: HomeAssistant) -> str | None:
+    """Hash the bundled card once, in the executor."""
+    global _card_revision  # noqa: PLW0603 - process-wide cache of an immutable file
+    if _card_revision is None:
+        try:
+            _card_revision = await hass.async_add_executor_job(_read_card_revision)
+        except OSError:
+            return None
+    return _card_revision
+
+
 def versioned_card_url() -> str:
-    """Return the cache-busting URL of the bundled card."""
-    return f"{CARD_URL}?v={VERSION}"
+    """Return the cache-busting URL of the bundled card.
+
+    The served files carry long cache headers, so the URL changes with the
+    version and with the card bytes (``h``), never only with one of them.
+    """
+    if _card_revision is None:
+        return f"{CARD_URL}?v={VERSION}"
+    return f"{CARD_URL}?v={VERSION}&h={_card_revision}"
 
 
 async def async_register_static(hass: HomeAssistant) -> None:
@@ -107,8 +135,10 @@ async def async_register_static(hass: HomeAssistant) -> None:
     www = Path(__file__).parent / "www"
     if not await hass.async_add_executor_job((www / CARD_FILENAME).is_file):
         raise FileNotFoundError(f"Bundled Automation Analyzer card missing: {CARD_FILENAME}")
+    await async_card_revision(hass)
+    # Cacheable: every URL that loads these files carries ?v=<version>&h=<hash>.
     await hass.http.async_register_static_paths(
-        [StaticPathConfig(STATIC_URL_BASE, str(www), cache_headers=False)]
+        [StaticPathConfig(STATIC_URL_BASE, str(www), cache_headers=True)]
     )
     hass.data[DATA_STATIC] = True
 
@@ -145,6 +175,7 @@ def _is_foreign_copy(url: str) -> bool:
 async def async_register_card(hass: HomeAssistant) -> str:
     """Register a card without adopting any resource by its URL."""
     state = _ownership(hass)
+    await async_card_revision(hass)
     async with state.lock:
         url = versioned_card_url()
         resources = _resources(hass)
@@ -234,6 +265,7 @@ async def async_register_panel(hass: HomeAssistant) -> bool:
     if PANEL_URL_PATH in panels:
         _LOGGER.info("Sidebar path /%s is already in use; not adding the Automation Analyzer panel", PANEL_URL_PATH)
         return False
+    await async_card_revision(hass)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,

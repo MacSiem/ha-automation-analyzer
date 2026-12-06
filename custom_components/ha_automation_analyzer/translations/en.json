@@ -1,12 +1,52 @@
 {
-  "config": {"step": {"user": {"title": "Automation Analyzer", "description": "Add the read-only Automation Analyzer panel and dashboard card."}}},
-  "options": {"step": {"init": {"title": "Automation Analyzer options", "data": {"show_panel": "Show sidebar panel"}}}},
+  "config": {
+    "step": {
+      "user": {
+        "title": "Automation Analyzer",
+        "description": "Add the read-only Automation Analyzer panel and dashboard card."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Automation Analyzer options",
+        "data": {
+          "show_panel": "Show sidebar panel"
+        }
+      }
+    }
+  },
   "entity": {
+    "binary_sensor": {
+      "automation_problems": {
+        "name": "Automation problems"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Refresh analysis"
+      }
+    },
     "sensor": {
-      "automations_with_errors": {"name": "Automations with errors (24 h)"},
-      "stale_automations": {"name": "Automations not triggered in 30 days"},
-      "unavailable_automations": {"name": "Unavailable automations"},
-      "disabled_automations": {"name": "Disabled automations"}
+      "automations_with_errors": {
+        "name": "Automations with errors (24 h)"
+      },
+      "stale_automations": {
+        "name": "Automations not triggered in 30 days"
+      },
+      "unavailable_automations": {
+        "name": "Unavailable automations"
+      },
+      "disabled_automations": {
+        "name": "Disabled automations"
+      },
+      "total_automations": {
+        "name": "Automations"
+      },
+      "last_analysis": {
+        "name": "Last analysis"
+      }
     }
   },
   "services": {
@@ -16,7 +56,11 @@
     }
   },
   "exceptions": {
-    "not_loaded": {"message": "Automation Analyzer is not set up."},
-    "refresh_failed": {"message": "The automation summary could not be refreshed."}
+    "not_loaded": {
+      "message": "Automation Analyzer is not set up."
+    },
+    "refresh_failed": {
+      "message": "The automation summary could not be refreshed."
+    }
   }
 }

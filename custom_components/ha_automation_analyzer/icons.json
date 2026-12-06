@@ -1,13 +1,42 @@
 {
   "entity": {
+    "binary_sensor": {
+      "automation_problems": {
+        "default": "mdi:robot-happy-outline",
+        "state": {
+          "on": "mdi:robot-confused-outline"
+        }
+      }
+    },
+    "button": {
+      "refresh": {
+        "default": "mdi:refresh"
+      }
+    },
     "sensor": {
-      "automations_with_errors": {"default": "mdi:alert-circle-outline"},
-      "stale_automations": {"default": "mdi:sleep"},
-      "unavailable_automations": {"default": "mdi:robot-off"},
-      "disabled_automations": {"default": "mdi:toggle-switch-off-outline"}
+      "automations_with_errors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "stale_automations": {
+        "default": "mdi:sleep"
+      },
+      "unavailable_automations": {
+        "default": "mdi:robot-off"
+      },
+      "disabled_automations": {
+        "default": "mdi:toggle-switch-off-outline"
+      },
+      "total_automations": {
+        "default": "mdi:robot-outline"
+      },
+      "last_analysis": {
+        "default": "mdi:clock-check-outline"
+      }
     }
   },
   "services": {
-    "refresh": {"service": "mdi:refresh"}
+    "refresh": {
+      "service": "mdi:refresh"
+    }
   }
 }

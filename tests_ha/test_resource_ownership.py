@@ -56,9 +56,10 @@ async def test_owned_id_survives_runtime_restart_and_version_upgrade(hass):
     hass.data.pop(RUNTIME_KEY, None)
     with patch.object(card, "VERSION", "next-version"):
         assert await card.async_register_card(hass) == "resource"
-    updated = list(resources.async_items())[0]
+        updated = list(resources.async_items())[0]
+        assert updated["url"] == card.versioned_card_url()
     assert updated["id"] == original["id"]
-    assert updated["url"] == f"{CARD_URL}?v=next-version"
+    assert updated["url"].startswith(f"{CARD_URL}?v=next-version&h=")
     assert await _owned(hass) == [updated]
     await card.async_unregister_card(hass)
     assert list(resources.async_items()) == []
