@@ -1,6 +1,6 @@
 # Changelog — Automation Analyzer
 
-## 5.3.0 (Unreleased)
+## 5.3.0 (2026-12-07)
 
 - New card sizes for dashboards: `variant: button`, `tile`, `compact` or `full`. The small sizes show the automations with errors in the last 24 hours and, when not zero, the unavailable ones, the ones not run in 30 days and the time of the last analysis, and fit next to bubble and Mushroom buttons (56 px high). A tap opens the full analyzer in a dialog; hold and double tap can open entity details or another view. Without `variant` the card looks exactly as before.
 - The small sizes read the integration's sensors, so household members see the summary with no administrator request. Without the integration they count from automation states. Administrators get a **Refresh analysis** button.
