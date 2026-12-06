@@ -75,7 +75,7 @@ For the standalone Dashboard package:
 2. Add `https://github.com/MacSiem/ha-automation-analyzer` as category **Dashboard**.
 3. Install **HA Automation Analyzer** and reload your browser.
 
-Version 5.1.0 also includes an optional integration. For a manual installation,
+Version 5.3.0 includes the optional integration (first shipped in 5.1.0). For a manual installation,
 copy `custom_components/ha_automation_analyzer` from the release archive into
 `<config>/custom_components/`, restart Home Assistant, and add **Automation Analyzer**
 under Settings → Devices & services. It serves the same card and registers a
@@ -115,6 +115,72 @@ It is not inherited from another panel and is not stored in browser storage.
 invalid values fall back to `overview`. `show_disabled` controls whether disabled
 automations are included in the analysis.
 
+## Card sizes
+
+Without `variant` the card is the full analyzer shown above, exactly as before.
+For a dashboard row of small buttons choose a smaller size; a tap opens the
+full analyzer in a dialog.
+
+| `variant` | Sections grid | Shows |
+|---|---|---|
+| `button` | 6 × 1 (min 3 columns) | Icon, name and errors (warnings when there is room); a round refresh button for administrators |
+| `tile` | 6 × 1 (min 3 columns) | Icon, name, errors · warnings · time of the last analysis |
+| `compact` | 12 columns, height to fit (min 2 rows) | Name and errors, a summary line, the refresh action |
+| `full` | 12 columns | The full analyzer |
+
+The summary counts **errors** (automations with an error in the last 24 hours
+plus unavailable automations) and **warnings** (enabled automations not
+triggered in 30 days), with the time of the last analysis. It is read from the
+integration's sensors, so every household member sees it without any
+administrator request. Without the integration it is computed from the
+automation states (errors are then unavailable automations only, and no
+analysis time is shown). **Refresh analysis** appears only for administrators
+and only with the integration; it calls `ha_automation_analyzer.refresh` and
+changes nothing else, so it asks for no confirmation.
+
+A small button next to bubble or Mushroom buttons:
+
+```yaml
+type: custom:ha-automation-analyzer
+variant: button
+appearance: pill
+grid_options:
+  columns: 3
+  rows: 1
+```
+
+A tile that opens the Timeline tab first:
+
+```yaml
+type: custom:ha-automation-analyzer
+variant: tile
+tabs: [overview, timeline]
+default_tab: timeline
+```
+
+Layout options (all optional, also in the visual editor):
+
+| Option | Values | Default |
+|---|---|---|
+| `variant` | `button`, `tile`, `compact`, `full` | full card |
+| `tabs` | list of `overview`, `performance`, `optimization`, `timeline` | all four |
+| `default_tab` | one of the visible tabs | `overview` |
+| `show_header` / `show_help` / `show_support` | `true` / `false` | `true` |
+| `appearance` | `card`, `flat`, `pill` | `card` |
+| `accent` | `state` (green / amber / red), `theme` | `state` |
+| `icon`, `name` | an `mdi:` icon, text | robot icon, "Automations" |
+| `show_icon` / `show_name` / `show_state` | `true` / `false` | `true` |
+| `tap_target` | `full`, `more-info` (with `tap_entity`), `navigate` (with `navigation_path`) | `full` |
+| `hold_action` / `double_tap_action` | `none`, `full`, `more-info`, `navigate` | `none` |
+| `quick_actions` | `[refresh]` or `[]` | `[refresh]` |
+
+`show_help: false` hides the first-run tips and the traces notice;
+`show_header: false` hides the title row. Small sizes use Home Assistant theme
+variables; `--ha-tools-card-background`, `--ha-tools-card-radius`,
+`--ha-tools-accent` and `--ha-tools-pill-height` override them per card or theme.
+An invalid layout option shows Home Assistant's configuration error for the
+card; the options that existed before 5.3.0 keep falling back to their defaults.
+
 ## Tabs
 
 - **Overview** — health score from entity state and available evidence, totals,
@@ -128,18 +194,28 @@ automations are included in the analysis.
 - **Timeline** — an admin-only, locally paged list of retained runs, one full trace
   at a time, optional run comparison and redacted diagnostic export.
 
-## Automations
+## Entities and services
 
-With the optional integration installed, Home Assistant gets four sensors on an
+With the optional integration installed, Home Assistant gets these entities on an
 **Automation Analyzer** service device. They contain counts only, refresh every
 5 minutes and after the `ha_automation_analyzer.refresh` action:
 
-| Sensor | Counts |
+| Entity | Value |
 |---|---|
+| Automations (sensor) | Number of automations. |
 | Automations with errors (24 h) | Automations whose retained traces include a run that ended with an error in the last 24 hours. Home Assistant keeps only the last few traces per automation (`stored_traces`, default 5), so older errors can drop out sooner. |
 | Automations not triggered in 30 days | Enabled automations whose `last_triggered` is empty or older than 30 days. |
 | Unavailable automations | Automations in the `unavailable` or `unknown` state (for example an invalid configuration). |
 | Disabled automations | Automations that are turned off. |
+| Last analysis (sensor, diagnostic) | When the counts were last computed. |
+| Automation problems (binary sensor) | On when an automation had an error in the last 24 hours or is unavailable. |
+| Refresh analysis (button, configuration) | Runs `ha_automation_analyzer.refresh` as the user who pressed it; only administrators can. |
+
+The count sensors have a measurement state class, so Home Assistant keeps
+long-term statistics for them. Entities created by 5.2 keep their entity and
+unique IDs. The integration's diagnostics download contains the version, the
+options, the counts and the time of the last analysis, with no automation names
+or IDs.
 
 The `ha_automation_analyzer.refresh` action recounts immediately and returns the
 counts (`automations`, `with_errors_24h`, `not_triggered_30d`, `unavailable`,

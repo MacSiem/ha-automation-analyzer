@@ -1,5 +1,16 @@
 # Changelog — Automation Analyzer
 
+## 5.3.0 (Unreleased)
+
+- New card sizes for dashboards: `variant: button`, `tile`, `compact` or `full`. The small sizes show the number of automation errors, warnings and the time of the last analysis, and fit next to bubble and Mushroom buttons (56 px high). A tap opens the full analyzer in a dialog; hold and double tap can open entity details or another view. Without `variant` the card looks exactly as before.
+- The small sizes read the integration's sensors, so household members see the summary with no administrator request. Without the integration they count from automation states. Administrators get a **Refresh analysis** button.
+- New card options `tabs`, `show_header`, `show_help`, `appearance` (card, flat, pill), `accent`, `icon`, `name` and `quick_actions`; a `default_tab` outside the visible tabs falls back to the first visible tab.
+- The visual editor is Home Assistant's own form with all card options and writes only the options you change.
+- Background refreshes no longer flicker: when only times or counts change, the text is updated in place and the first-run tips no longer replay their animation.
+- On narrow cards the automation list keeps each row's height, and run details wrap under the automation name instead of spilling over the row border.
+- Integration: new entities "Automations" (total), "Last analysis" (diagnostic), the "Automation problems" binary sensor and the "Refresh analysis" button, which runs the administrator-only refresh as the user who pressed it. Count sensors keep long-term statistics; existing entities keep their IDs. Diagnostics contain counts and settings only.
+- The card file is served with browser caching and a content hash in its URL, so an update reaches browsers without a stale copy.
+
 ## 5.2.1 (2026-12-06)
 
 - Large installations with more than 5000 retained automation runs no longer lose trace statistics. The integration now summarizes the 5000 most recent runs and the card says so ("Home Assistant keeps N runs; statistics cover the 5000 most recent"), instead of failing with an unavailable summary.

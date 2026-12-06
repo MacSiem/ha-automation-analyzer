@@ -1,4 +1,4 @@
-/* HA Tools split — ha-automation-analyzer v5.2.1 — single-tool standalone repo */
+/* HA Tools split — ha-automation-analyzer v5.3.0 — single-tool standalone repo */
 (function() {
 'use strict';
 const _migrationKey = 'ha-automation-analyzer-migration-notice-v1-dismissed';
