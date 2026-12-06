@@ -3521,7 +3521,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     else if (capability?.status === 'available') {
       message = `${this._t.traceStatsLoaded}: ${capability.evidence.run_count}`;
       if (capability.evidence.truncated === true) {
-        message += ` ${this._t.traceStatsTruncated.replace('{total}', capability.evidence.total_run_count).replace('{shown}', capability.evidence.run_count)}`;
+        message += `. ${this._t.traceStatsTruncated.replace('{total}', capability.evidence.total_run_count).replace('{shown}', capability.evidence.run_count)}`;
       }
     } else if (capability?.status === 'no_data') message = this._t.traceStatsNoData;
     else if (capability) message = this._timelineMessage(capability.status);

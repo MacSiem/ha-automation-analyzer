@@ -859,8 +859,8 @@ test('integration summary supplies statistics without fetching global raw traces
 
 test('a truncated integration summary shows a bilingual notice instead of an error', { concurrency: false }, async t => {
   for (const [language, expected] of [
-    ['en', /Home Assistant keeps 5025 runs; statistics cover the 5000 most recent\./],
-    ['pl', /Przechowywanych jest 5025 tras; statystyki obejmują 5000 najnowszych\./],
+    ['en', /: 5000\. Home Assistant keeps 5025 runs; statistics cover the 5000 most recent\./],
+    ['pl', /: 5000\. Przechowywanych jest 5025 tras; statystyki obejmują 5000 najnowszych\./],
   ]) {
     const shell = createShell();
     t.after(() => shell.dispose());
