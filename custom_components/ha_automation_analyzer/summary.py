@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import heapq
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
 MAX_RUNS = 5000
 MAX_DURATION_MS = 300_000
+_OLDEST = datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _timestamp(value: Any) -> datetime:
@@ -25,10 +27,33 @@ def _timestamp(value: Any) -> datetime:
     return parsed
 
 
+def _recency_key(row: Any) -> tuple[datetime, str, str]:
+    """Sort key, newest run last. Unreadable rows sort oldest so they are dropped first."""
+    try:
+        start = _timestamp(row["timestamp"]["start"]).astimezone(timezone.utc)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        start = _OLDEST
+    item_id = row.get("item_id") if isinstance(row, dict) else None
+    run_id = row.get("run_id") if isinstance(row, dict) else None
+    return (start, item_id if isinstance(item_id, str) else "", run_id if isinstance(run_id, str) else "")
+
+
 def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str) -> dict[str, Any]:
-    """Return only counts/durations needed by the card, never raw trace fields."""
-    if not isinstance(rows, list) or len(rows) > MAX_RUNS or now.tzinfo is None:
+    """Return only counts/durations needed by the card, never raw trace fields.
+
+    With more than MAX_RUNS retained runs the summary covers only the MAX_RUNS
+    most recent ones (by start time; ties broken by item id and run id so the
+    result does not depend on source order) and reports ``truncated: true``
+    with ``total_run_count`` and ``run_limit``. Selection keeps just MAX_RUNS
+    row references, never a sorted copy of the whole list.
+    """
+    if not isinstance(rows, list) or now.tzinfo is None:
         raise ValueError("trace_summary_limit_or_time")
+    total_runs = len(rows)
+    truncated = total_runs > MAX_RUNS
+    if truncated:
+        rows = [rows[index] for index in heapq.nlargest(
+            MAX_RUNS, range(total_runs), key=lambda index: _recency_key(rows[index]))]
     zone = ZoneInfo(time_zone)
     today = now.astimezone(zone).date()
     days = [(today - timedelta(days=13 - index)).isoformat() for index in range(14)]
@@ -81,6 +106,9 @@ def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str) 
     return {
         "schema": "aa-trace-summary-v1",
         "run_count": len(rows),
+        "total_run_count": total_runs,
+        "run_limit": MAX_RUNS,
+        "truncated": truncated,
         "execution_count": execution_count,
         "by_automation": dict(sorted(totals.items())),
         "daily_counts": [{"date": day, "count": count} for day, count in daily.items()],

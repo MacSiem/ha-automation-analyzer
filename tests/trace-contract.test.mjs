@@ -857,6 +857,40 @@ test('integration summary supplies statistics without fetching global raw traces
   card.remove();
 });
 
+test('a truncated integration summary shows a bilingual notice instead of an error', { concurrency: false }, async t => {
+  for (const [language, expected] of [
+    ['en', /Home Assistant keeps 5025 runs; statistics cover the 5000 most recent\./],
+    ['pl', /Przechowywanych jest 5025 tras; statystyki obejmują 5000 najnowszych\./],
+  ]) {
+    const shell = createShell();
+    t.after(() => shell.dispose());
+    shell.startCase();
+    const hass = createHassFixture({ label: 'server-truncated' });
+    hass.language = language;
+    hass.config.components = ['ha_automation_analyzer'];
+    const nativeCallWS = hass.callWS.bind(hass);
+    hass.callWS = async message => {
+      if (message.type !== 'ha_automation_analyzer/summary') return nativeCallWS(message);
+      return {
+        schema: 'aa-trace-summary-v1', run_count: 5000, total_run_count: 5025, run_limit: 5000, truncated: true,
+        execution_count: 5000,
+        by_automation: { 'server-truncated': { trace_count: 5000, today_count: 0, error_count: 0, avg_execution_ms: 10 } },
+        daily_counts: Array.from({ length: 14 }, (_, index) => ({ date: `2026-09-${String(index + 14).padStart(2, '0')}`, count: 0 })),
+        durations_ms: [10],
+      };
+    };
+    const card = shell.mount(hass);
+    await waitFor(() => !card._loadingInProgress && card.automationStats.size === 1, 'truncated base load');
+    await card._loadTraceStatistics();
+    assert.equal(card._traceStatsCapability.status, 'available');
+    assert.equal(card._traceStatsCapability.evidence.truncated, true);
+    card.setActiveTab('performance');
+    await flushTurns();
+    assert.match(card.shadowRoot.querySelector('.trace-stats-copy').textContent, expected);
+    card.remove();
+  }
+});
+
 test('automatic integration summaries retain the last result and reject stale responses', { concurrency: false }, async t => {
   const shell = createShell();
   t.after(() => shell.dispose());

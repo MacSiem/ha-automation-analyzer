@@ -1,5 +1,9 @@
 # Changelog — Automation Analyzer
 
+## 5.2.1 (unreleased)
+
+- Large installations with more than 5000 retained automation runs no longer lose trace statistics. The integration now summarizes the 5000 most recent runs and the card says so ("Home Assistant keeps N runs; statistics cover the 5000 most recent"), instead of failing with an unavailable summary.
+
 ## 5.2.0 (2026-12-05)
 
 - In a narrow dashboard column the traces notice puts its text on its own row, so it no longer

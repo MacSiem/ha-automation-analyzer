@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import importlib.util
 from pathlib import Path
@@ -47,8 +47,38 @@ class SummaryTests(unittest.TestCase):
         now = datetime.fromisoformat("2026-09-27T08:00:00+02:00")
         with self.assertRaises(ValueError):
             summary.summarize_traces([{"domain": "automation", "item_id": "x", "timestamp": {"start": "bad"}}], now, "Europe/Warsaw")
+
+    def test_over_limit_returns_bounded_most_recent_subset_marked_truncated(self) -> None:
+        now = datetime.fromisoformat("2026-10-25T12:00:00+01:00")
+        total = summary.MAX_RUNS + 25
+        base = datetime.fromisoformat("2026-10-25T00:00:00+01:00")
+        rows = [
+            {"domain": "automation", "item_id": "old" if index < 25 else "new",
+             "timestamp": {"start": base.replace(second=0) + timedelta(seconds=index),
+                           "finish": base + timedelta(seconds=index, milliseconds=500)}}
+            for index in range(total)
+        ]
+        result = summary.summarize_traces(rows, now, "Europe/Warsaw")
+        self.assertIs(result["truncated"], True)
+        self.assertEqual(result["total_run_count"], total)
+        self.assertEqual(result["run_limit"], summary.MAX_RUNS)
+        self.assertEqual(result["run_count"], summary.MAX_RUNS)
+        self.assertNotIn("old", result["by_automation"])  # the 25 oldest are dropped
+        self.assertEqual(result["by_automation"]["new"]["trace_count"], summary.MAX_RUNS)
+        # Deterministic: independent of source order.
+        self.assertEqual(result, summary.summarize_traces(list(reversed(rows)), now, "Europe/Warsaw"))
+
+    def test_at_limit_is_not_truncated(self) -> None:
+        now = datetime.fromisoformat("2026-10-25T12:00:00+01:00")
+        row = {"domain": "automation", "item_id": "x", "timestamp": {"start": "2026-10-25T09:00:00+01:00", "finish": None}}
+        result = summary.summarize_traces([row] * summary.MAX_RUNS, now, "Europe/Warsaw")
+        self.assertIs(result["truncated"], False)
+        self.assertEqual(result["total_run_count"], summary.MAX_RUNS)
+        self.assertEqual(result["run_count"], summary.MAX_RUNS)
+
+    def test_non_list_input_still_fails_closed(self) -> None:
         with self.assertRaises(ValueError):
-            summary.summarize_traces([{}] * (summary.MAX_RUNS + 1), now, "Europe/Warsaw")
+            summary.summarize_traces(None, datetime.fromisoformat("2026-09-27T08:00:00+02:00"), "Europe/Warsaw")  # type: ignore[arg-type]
 
 
     def test_fall_back_fold_records_three_seconds_not_negative_wall_time(self) -> None:

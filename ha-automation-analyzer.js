@@ -1,4 +1,4 @@
-/* HA Tools split — ha-automation-analyzer v5.2.0 — single-tool standalone repo */
+/* HA Tools split — ha-automation-analyzer v5.2.1 — single-tool standalone repo */
 (function() {
 'use strict';
 const _migrationKey = 'ha-automation-analyzer-migration-notice-v1-dismissed';
@@ -877,6 +877,15 @@ async function _aaRequestServerSummary(options = {}) {
     const byAutomation = result?.by_automation;
     const daily = result?.daily_counts;
     const durations = result?.durations_ms;
+    const truncated = result?.truncated === true;
+    if (result?.truncated !== undefined && typeof result.truncated !== 'boolean') {
+      return _aaTraceCapability('malformed', options.observedAt, { endpoint, error_code: 'malformed' });
+    }
+    const totalRuns = truncated ? result.total_run_count : result?.run_count;
+    if (truncated && !(Number.isInteger(totalRuns) && totalRuns > result.run_count
+      && Number.isInteger(result.run_limit) && result.run_limit >= result.run_count)) {
+      return _aaTraceCapability('malformed', options.observedAt, { endpoint, error_code: 'malformed' });
+    }
     if (result?.schema !== 'aa-trace-summary-v1' || !count(result.run_count)
       || !count(result.execution_count) || result.execution_count > result.run_count
       || !_aaIsPlainObject(byAutomation) || Object.keys(byAutomation).length > AA_TRACE_MAX_GLOBAL_RUNS
@@ -894,7 +903,7 @@ async function _aaRequestServerSummary(options = {}) {
       status: result.execution_count ? 'available' : 'no_data',
       source: 'home_assistant.aa_trace_summary_v1',
       observed_at: _aaTraceObservedAt(options.observedAt),
-      evidence: { endpoint, schema: result.schema, run_count: result.run_count },
+      evidence: { endpoint, schema: result.schema, run_count: result.run_count, truncated, total_run_count: totalRuns, run_limit: truncated ? result.run_limit : null },
       data: { summary: result }
     };
   } catch (error) {
@@ -2273,6 +2282,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         traceStatsLoading: 'Wczytywanie statystyk tras…',
         traceStatsHint: 'Po zainstalowaniu integracji statystyki tras są odświeżane automatycznie dla administratora, gdy odświeżanie jest włączone.',
         traceStatsLoaded: 'Wczytano podsumowania tras',
+        traceStatsTruncated: 'Przechowywanych jest {total} tras; statystyki obejmują {shown} najnowszych.',
         traceStatsNoData: 'Home Assistant nie przechowuje obecnie żadnych podsumowań tras.',
         traceStatsAdmin: 'Statystyki tras wymagają konta administratora Home Assistanta.',
       },
@@ -2407,6 +2417,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         traceStatsLoading: 'Loading trace statistics…',
         traceStatsHint: 'With the integration installed, trace statistics refresh automatically for administrators when auto refresh is enabled.',
         traceStatsLoaded: 'Trace summaries loaded',
+        traceStatsTruncated: 'Home Assistant keeps {total} runs; statistics cover the {shown} most recent.',
         traceStatsNoData: 'Home Assistant does not currently retain any trace summaries.',
         traceStatsAdmin: 'Trace statistics require a Home Assistant administrator account.',
       },
@@ -3509,6 +3520,9 @@ class HAAutomationAnalyzer extends HTMLElement {
     else if (this._traceStatsLoading) message = this._t.traceStatsLoading;
     else if (capability?.status === 'available') {
       message = `${this._t.traceStatsLoaded}: ${capability.evidence.run_count}`;
+      if (capability.evidence.truncated === true) {
+        message += ` ${this._t.traceStatsTruncated.replace('{total}', capability.evidence.total_run_count).replace('{shown}', capability.evidence.run_count)}`;
+      }
     } else if (capability?.status === 'no_data') message = this._t.traceStatsNoData;
     else if (capability) message = this._timelineMessage(capability.status);
     const label = capability?.status === 'available' ? this._t.traceStatsReload : this._t.traceStatsLoad;
