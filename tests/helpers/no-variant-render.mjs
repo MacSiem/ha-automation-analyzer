@@ -11,8 +11,9 @@ import { pathToFileURL } from 'node:url';
 import { createShell, createHassFixture, flushTurns, waitFor } from './ha-shell.mjs';
 
 // 5.3.0 reads the v1 key; 5.3.1 reads v2 (new notice text); 5.3.2 reads v3
-// (Repairs text) and, without the integration, the card-only key. Dismiss all:
-// the notices have their own tests (migration-notice.test.cjs).
+// (Repairs text) and, without the integration, the card-only key. Dismiss all,
+// so earlier sources render without them; 5.3.3 has no notices at all
+// (migration-notice.test.cjs).
 const MIGRATION_DISMISSED = ['ha-automation-analyzer-migration-notice-v1-dismissed', 'ha-automation-analyzer-migration-notice-v2-dismissed', 'ha-automation-analyzer-migration-notice-v3-dismissed', 'ha-automation-analyzer-card-only-notice-v1-dismissed'];
 
 function hassFor({ admin = true, language = 'en', label, friendlyName, lastTriggered }) {
