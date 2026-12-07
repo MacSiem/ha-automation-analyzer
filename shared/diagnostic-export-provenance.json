@@ -12,8 +12,8 @@
   },
   "cardLayout": {
     "path": "shared/ha-tools-card-layout.js",
-    "upstream": "ha-tools-shared b75c925 shared/ha-tools-card-layout.js",
-    "version": "1.0.0",
-    "sourceSha256": "63c748d9cce9dd07af85b92c508cb720ab616bd8aff2348e3fa59c0c72299617"
+    "upstream": "ha-tools-shared d057bff shared/ha-tools-card-layout.js",
+    "version": "1.0.3",
+    "sourceSha256": "23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5"
   }
 }
