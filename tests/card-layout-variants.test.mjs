@@ -99,6 +99,9 @@ for (const source of SOURCES) {
 const LEGACY_GOLDEN = new URL('./fixtures/aa-5.2.1-full.html', import.meta.url);
 // "Last updated" mixes the real and the test clock in both versions; its text is not compared.
 const normalizeUpdated = html => html.replace(/(<span data-aa-last-updated="">)[^<]*(<\/span>)/g, '$1…$2');
+// 5.3.1: the migration notice is shown only while a copy of the card loads from
+// outside the integration; this shell has none, so the 5.2.1 notice is left out.
+const MIGRATION_NOTICE = /<div class="migration-notice"[^>]*>[^<]*<button[^>]*class="migration-dismiss"[^>]*>×<\/button><\/div>/;
 test('legacy full card renders byte for byte like 5.2.1 without variant', async t => {
   const html = async code => {
     const shell = createShell({ source: code });
@@ -116,7 +119,10 @@ test('legacy full card renders byte for byte like 5.2.1 without variant', async 
   const listCss = current.match(/const _AA_LIST_CSS_V53 = `([\s\S]*?)`;/)[1];
   const rendered = await html(current);
   assert.ok(rendered.includes(listCss), 'the 5.3.0 list CSS is part of the full card');
-  assert.equal(rendered.split(listCss).join(''), readFileSync(LEGACY_GOLDEN, 'utf8'));
+  const golden = readFileSync(LEGACY_GOLDEN, 'utf8');
+  assert.match(golden, MIGRATION_NOTICE, 'the 5.2.1 render had the notice');
+  assert.equal(rendered.includes('migration-notice'), false);
+  assert.equal(rendered.split(listCss).join(''), golden.replace(MIGRATION_NOTICE, ''));
 });
 
 const parts = root => [...root.querySelectorAll('.aa-part')].map(text);

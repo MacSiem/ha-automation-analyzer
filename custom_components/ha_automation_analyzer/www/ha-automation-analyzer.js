@@ -3,10 +3,30 @@
 'use strict';
 const _migrationKey = 'ha-automation-analyzer-migration-notice-v1-dismissed';
 function _migrationDismissed() { try { return localStorage.getItem(_migrationKey) === '1'; } catch (_) { return false; } }
+// 5.3.1: the notice is for administrators only, and only while a copy of the
+// card still loads from outside the integration: a Dashboard (HACS plugin)
+// resource under /hacsfiles or /local/community, a manual /local copy, or a
+// wrapper module that loads one. The integration serves its own copy at
+// /ha_automation_analyzer/ha-automation-analyzer.js. Loaded scripts and the
+// browser's resource timing entries are read; no request is made.
+const _AA_CARD_FILE = 'ha-automation-analyzer.js';
+const _AA_OWN_CARD_PATH = '/ha_automation_analyzer/' + _AA_CARD_FILE;
+function _aaForeignCardCopy(doc) {
+  const urls = [];
+  try { for (const script of doc.querySelectorAll('script[src]')) urls.push(script.src); } catch (_) {}
+  try { for (const entry of doc.defaultView.performance.getEntriesByType('resource')) urls.push(entry.name); } catch (_) {}
+  return urls.some(url => {
+    let path = '';
+    try { path = decodeURIComponent(new URL(url, doc.baseURI).pathname); } catch (_) { return false; }
+    return path.split('/').pop() === _AA_CARD_FILE && path !== _AA_OWN_CARD_PATH;
+  });
+}
 function _migrationNotice(card) {
   if (card._hass?.user?.is_admin !== true || card._hass.user.is_active === false || card._migrationDismissed || _migrationDismissed()) return '';
+  if (!_aaForeignCardCopy(card.ownerDocument || document)) return '';
   const pl = card._lang === 'pl';
-  return `<div class="migration-notice" role="status" style="padding:12px 16px;margin:8px;border-radius:8px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)">${pl ? 'Obecny wpis Automation Analyzer w HACS ma typ Dashboard (plugin). Po publikacji tej aktualizacji rozpocznie się okres przejściowy trwający co najmniej 30 pełnych dni kalendarzowych od wydania tej wersji; po jego zakończeniu i oficjalnym procesie wpis ma przejść na typ Integracja. Korzystaj z obecnej karty i poczekaj na instrukcję migracji oraz ogłoszenie terminu.' : 'The current Automation Analyzer HACS listing is a Dashboard (plugin). Once this update is published, a transition period begins for at least 30 full calendar days from this version’s release; after that period and the official process, the listing is planned to move to Integration. Continue using the current card and wait for migration instructions and the announced date.'} <button type="button" class="migration-dismiss" aria-label="${pl ? 'Ukryj informację o migracji' : 'Dismiss migration notice'}" style="min-width:44px;min-height:44px;border:0;background:transparent;color:inherit;cursor:pointer">×</button></div>`;
+  // The close button sits in the top corner; the text keeps clear of it.
+  return `<div class="migration-notice" role="status" style="position:relative;padding:12px 16px;padding-inline-end:52px;margin:8px;border-radius:8px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)">${pl ? 'Obecny wpis Automation Analyzer w HACS ma typ Dashboard (plugin). Po publikacji tej aktualizacji rozpocznie się okres przejściowy trwający co najmniej 30 pełnych dni kalendarzowych od wydania tej wersji; po jego zakończeniu i oficjalnym procesie wpis ma przejść na typ Integracja. Korzystaj z obecnej karty i poczekaj na instrukcję migracji oraz ogłoszenie terminu.' : 'The current Automation Analyzer HACS listing is a Dashboard (plugin). Once this update is published, a transition period begins for at least 30 full calendar days from this version’s release; after that period and the official process, the listing is planned to move to Integration. Continue using the current card and wait for migration instructions and the announced date.'}<button type="button" class="migration-dismiss" aria-label="${pl ? 'Ukryj informację o migracji' : 'Dismiss migration notice'}" style="position:absolute;top:2px;inset-inline-end:2px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:20px;line-height:1;cursor:pointer">×</button></div>`;
 }
 function _bindMigrationNotice(card) { card.shadowRoot.querySelector('.migration-dismiss')?.addEventListener('click', () => { card._migrationDismissed = true; try { localStorage.setItem(_migrationKey, '1'); } catch (_) {} card.shadowRoot.querySelector('.migration-notice')?.remove(); }); }
 
