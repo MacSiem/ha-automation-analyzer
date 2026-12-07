@@ -1,5 +1,11 @@
 # Changelog — Automation Analyzer
 
+## 5.3.2 (2026-12-07)
+
+- Moving from the Dashboard install to the Integration has no downtime: the repair **Switch the Automation Analyzer resource** in Settings → Repairs points the existing HACS resource (`/hacsfiles/ha-automation-analyzer/…` or `/local/community/ha-automation-analyzer/…`) at the integration's copy in place, so cards never lose their module, and afterwards removing the Dashboard entry in HACS deletes only its files. Nothing changes until you submit the repair. Copies at other paths and YAML-managed resources are left to the administrator, an outdated `?v=` on the integration's resource is updated at start-up, and removing the integration also removes its resource.
+- The migration notice for administrators: with the integration installed and a copy of the card still loading from outside it, it names that copy and points to the repair in Settings → Repairs; it is shown once more to administrators who closed the 5.3.1 notice, because its steps changed. Without the integration, a separate notice says that HACS installed only the card, that the card keeps working, and links to the README migration steps. Each notice is in English or Polish, has a × in its corner and is closed separately, remembered in that browser. Household members (non-admin users) see neither.
+- The README explains how to migrate from the Dashboard install with no downtime, or through HACS only with a short break until the integration is added; card settings and the card's preferences in the browser carry over.
+
 ## 5.3.1 (2026-12-07)
 
 - Tapping the button, tile or compact card always opens the full analyzer in a window and never enlarges the card in place. The window shows the title once, in its header; keyboard focus stays inside it, the dashboard behind it cannot be reached, and Esc returns focus to the card you tapped.

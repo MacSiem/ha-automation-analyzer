@@ -12,13 +12,17 @@ every `automation.*` entity in your instance.
 
 HACS lists Automation Analyzer today as a Dashboard (plugin), so updating it in HACS
 updates only the card. Install the Integration as described in
-[Installing the Integration today](#installing-the-integration-today). The HACS category
+[Installing the Integration today](#installing-the-integration-today), or, with the
+card already installed, follow
+[Migrating from the Dashboard (card-only) install – no downtime](#migrating-from-the-dashboard-card-only-install--no-downtime). The HACS category
 changes once the listing is moved in the HACS catalog.
 
 HACS ma dziś Automation Analyzer jako Dashboard (plugin), więc aktualizacja w HACS
 odświeża tylko kartę. Integrację zainstaluj wg
-[Instalacja integracji dziś](#instalacja-integracji-dziś). Kategoria w HACS zmieni się
-po przeniesieniu wpisu w katalogu HACS.
+[Instalacja integracji dziś](#instalacja-integracji-dziś), a przy już zainstalowanej
+karcie wg
+[Migracja z instalacji Dashboard (sama karta) – bez przerwy](#migracja-z-instalacji-dashboard-sama-karta--bez-przerwy). Kategoria w HACS
+zmieni się po przeniesieniu wpisu w katalogu HACS.
 
 ## How it works
 
@@ -75,7 +79,7 @@ Dark mode follows your Home Assistant theme automatically.*
 
 ## Installation
 
-Current version: **5.3.1**.
+Current version: **5.3.2**.
 
 For the standalone Dashboard package:
 
@@ -83,7 +87,7 @@ For the standalone Dashboard package:
 2. Add `https://github.com/MacSiem/ha-automation-analyzer` as category **Dashboard**.
 3. Install **HA Automation Analyzer** and reload your browser.
 
-Version 5.3.1 includes the optional integration (first shipped in 5.1.0). It serves the
+Version 5.3.2 includes the optional integration (first shipped in 5.1.0). It serves the
 same card, provides the sensors that the small card sizes read (so household members
 see the summary without administrator requests) and registers a sidebar panel for
 administrators. Install it as described in *Installing the Integration today* below.
@@ -91,10 +95,10 @@ The default HACS catalog stays in the Dashboard category until its separate
 migration is accepted and verified; a custom installation does not complete that
 migration.
 
-Until you finish *Moving from Dashboard to Integration*, the Dashboard card can stay
-installed: while its resource exists the integration does not add a second one, and
-the sidebar panel uses the bundled integration code even if the Dashboard card loaded
-first.
+Until you finish *Migrating from the Dashboard (card-only) install – no downtime*, the
+Dashboard card can stay installed: while its resource exists the integration does not
+add a second one, and the sidebar panel uses the bundled integration code even if the
+Dashboard card loaded first.
 
 ### Installing the Integration today
 
@@ -109,12 +113,12 @@ HACS listing moves to **Integration**, install the Integration manually:
 3. Copy the folder `custom_components/ha_automation_analyzer` from the archive to
    `/config/custom_components/` (create `custom_components` if it does not exist).
 4. Restart Home Assistant and add **Automation Analyzer** in Settings → Devices & services.
-5. Follow *Moving from Dashboard to Integration* below, so that only one copy of
-   the card is loaded.
+5. If the Dashboard card was installed before, follow
+   [Migrating from the Dashboard (card-only) install – no downtime](#migrating-from-the-dashboard-card-only-install--no-downtime)
+   instead, so that only one copy of the card is loaded. Otherwise refresh the browser
+   and add `custom:ha-automation-analyzer` to a dashboard.
 
-For a later version repeat steps 2–4. If HACS updates the Dashboard entry, its
-resource loads the Dashboard copy of the card again; remove that resource as in
-step 3 of the move.
+For a later version repeat steps 2–4.
 
 ### Instalacja integracji dziś
 
@@ -130,46 +134,106 @@ kartę, ale nie instaluje integracji. Dopóki wpis w HACS nie zmieni się na
    `/config/custom_components/` (utwórz `custom_components`, jeśli go nie ma).
 4. Uruchom Home Assistant ponownie i dodaj **Automation Analyzer** w Ustawienia →
    Urządzenia oraz usługi.
-5. Wykonaj kroki z „Migracja z Dashboard do Integration” poniżej, aby ładowała się
-   tylko jedna kopia karty.
+5. Jeśli wcześniej była zainstalowana karta Dashboard, wykonaj zamiast tego
+   [Migracja z instalacji Dashboard (sama karta) – bez przerwy](#migracja-z-instalacji-dashboard-sama-karta--bez-przerwy),
+   aby ładowała się tylko jedna kopia karty. W przeciwnym razie odśwież przeglądarkę
+   i dodaj `custom:ha-automation-analyzer` do dashboardu.
 
-Przy kolejnej wersji powtórz kroki 2–4. Jeśli HACS zaktualizuje wpis Dashboard, jego
-zasób znów wczyta kopię karty z Dashboard; usuń ten zasób jak w kroku 3 migracji.
+Przy kolejnej wersji powtórz kroki 2–4.
 
-### Moving from Dashboard to Integration
+### Migrating from the Dashboard (card-only) install – no downtime
 
-1. Back up Home Assistant and your dashboard configuration.
-2. Install and add the Integration as described above.
-3. In Settings → Dashboards → ⋮ → Resources delete only the old Automation Analyzer
-   resource: `/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js` (HACS) or
-   `/local/…/ha-automation-analyzer.js` (manual installation). In YAML mode remove
-   that URL from `resources:` instead. Keep your cards: `custom:ha-automation-analyzer`
-   and all card options stay the same.
-4. Restart Home Assistant (or reload the integration). It adds its own resource,
-   `/ha_automation_analyzer/ha-automation-analyzer.js?v=…`; in YAML mode it loads the
-   card without a resource entry. Reload the browser.
-5. You can then remove the Dashboard download in HACS; the Integration's copy is not
-   affected.
+Your cards keep working at every step, and their settings carry over: the card
+configuration lives in your dashboards and the card's own preferences (closed hints)
+in the browser, and neither depends on how the card is installed. Your dashboard
+cards are not edited at any step.
 
-While a copy of the card still loads from outside the integration, administrators see
-a notice at the top of the full card. The × in its corner hides it in this browser.
+1. Back up Home Assistant. Download `ha-automation-analyzer-<version>.zip` from the
+   latest [GitHub release](https://github.com/MacSiem/ha-automation-analyzer/releases/latest)
+   and copy the folder `custom_components/ha_automation_analyzer` to
+   `/config/custom_components/`. Do not touch the Dashboard entry in HACS yet.
+2. Restart Home Assistant and add **Automation Analyzer** in Settings → Devices &
+   services → Add integration. Your cards keep working from the old resource: the
+   integration leaves it in place, does not add a second copy and opens a repair.
+3. Open Settings → System → Repairs, select **Switch the Automation Analyzer
+   resource** and submit it. The same resource entry now points to the integration's
+   copy (`/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.2…`) in one step, so
+   there is no moment without the card. Refresh the browser.
+4. Remove the Automation Analyzer **Dashboard** entry in HACS. It now deletes only its
+   own files; the resource stays with the integration.
+5. Restart Home Assistant. Once HACS lists Automation Analyzer as an **Integration**,
+   download it there to get updates through HACS.
 
-### Migracja z Dashboard do Integration
+The repair switches only a resource at
+`/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js` or
+`/local/community/ha-automation-analyzer/ha-automation-analyzer.js`. A copy at another
+path (for example a manual `/local` copy) is left to you: remove that entry on the
+Resources screen and add exactly `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.2`
+as a **JavaScript module**. For YAML-managed resources, remove the old Automation
+Analyzer entry from `lovelace.resources`, restart Home Assistant and refresh the
+browser: in YAML mode the integration loads the card itself, without a resource entry.
+Keep all other entries; the integration never changes a resource of another card.
 
-1. Zrób kopię zapasową Home Assistant i konfiguracji pulpitów.
-2. Zainstaluj i dodaj integrację wg „Instalacja integracji dziś”.
-3. W Ustawienia → Pulpity → ⋮ → Zasoby usuń wyłącznie stary zasób Automation Analyzer:
-   `/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js` (HACS) albo
-   `/local/…/ha-automation-analyzer.js` (instalacja ręczna). W trybie YAML usuń ten
-   adres z `resources:`. Zachowaj karty: `custom:ha-automation-analyzer` i wszystkie
-   opcje karty pozostają bez zmian.
-4. Uruchom Home Assistant ponownie (albo przeładuj integrację). Doda ona własny zasób
-   `/ha_automation_analyzer/ha-automation-analyzer.js?v=…`; w trybie YAML wczyta kartę
-   bez wpisu w zasobach. Odśwież przeglądarkę.
-5. Następnie możesz usunąć pobrany wpis Dashboard w HACS; kopia integracji pozostaje.
+**HACS only (with a short break).** Remove the Dashboard entry in HACS, restart,
+download Automation Analyzer as an Integration in HACS, restart and add the
+integration. Between removing the Dashboard entry and adding the integration your
+Automation Analyzer cards show an error ("Custom element doesn't exist"); they work
+again once the integration is added and the browser is refreshed.
 
-Dopóki kopia karty ładuje się spoza integracji, administratorzy widzą komunikat na
-górze pełnej karty. Przycisk × w jego rogu ukrywa go w tej przeglądarce.
+To go back, remove the Integration (this also removes its resource), reinstall the
+Dashboard card in HACS and refresh the browser.
+
+Administrators see a notice at the top of the full card while the migration is not
+finished: without the integration it says that HACS installed only the card and links
+here; with the integration and a copy still loading from outside it, it names that
+copy and points to Settings → Repairs. The × in its corner hides it in this browser.
+Household members (non-admin users) never see it.
+
+### Migracja z instalacji Dashboard (sama karta) – bez przerwy
+
+Karty działają na każdym kroku, a ustawienia przechodzą bez zmian: konfiguracja karty
+jest w dashboardach, a preferencje karty (zamknięte podpowiedzi) w przeglądarce i żadne
+z nich nie zależy od sposobu instalacji. Karty nie są edytowane.
+
+1. Zrób kopię zapasową HA. Pobierz `ha-automation-analyzer-<wersja>.zip` z najnowszego
+   [wydania na GitHubie](https://github.com/MacSiem/ha-automation-analyzer/releases/latest)
+   i skopiuj folder `custom_components/ha_automation_analyzer` do
+   `/config/custom_components/`. Wpisu Dashboard w HACS jeszcze nie ruszaj.
+2. Uruchom HA ponownie i dodaj **Automation Analyzer** w Ustawienia → Urządzenia oraz
+   usługi → Dodaj integrację. Karty działają dalej ze starego zasobu: integracja go
+   zostawia, nie dodaje drugiej kopii i otwiera naprawę.
+3. Otwórz Ustawienia → System → Naprawy, wybierz **Przełącz zasób Automation
+   Analyzer** i zatwierdź. Ten sam wpis zasobu wskazuje teraz kopię integracji
+   (`/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.2…`) w jednym kroku, więc
+   karta nie znika ani na chwilę. Odśwież przeglądarkę.
+4. Usuń wpis Automation Analyzer **Dashboard** w HACS. Usuwa on już tylko własne
+   pliki; zasób zostaje przy integracji.
+5. Uruchom HA ponownie. Gdy HACS pokaże Automation Analyzer jako **Integration**,
+   pobierz ją tam, żeby dostawać aktualizacje przez HACS.
+
+Naprawa przełącza tylko zasób pod
+`/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js` albo
+`/local/community/ha-automation-analyzer/ha-automation-analyzer.js`. Kopię pod inną
+ścieżką (np. ręczną kopię w `/local`) usuń sam na ekranie Zasoby i dodaj jako
+**moduł JavaScript** dokładnie `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.2`.
+Dla zasobów YAML usuń stary wpis Automation Analyzer z `lovelace.resources`, uruchom
+HA ponownie i odśwież przeglądarkę: w trybie YAML integracja wczytuje kartę sama, bez
+wpisu w zasobach. Pozostałe wpisy zostaw; integracja nie zmienia zasobów innych kart.
+
+**Tylko przez HACS (z krótką przerwą).** Usuń wpis Dashboard w HACS, uruchom HA
+ponownie, pobierz Automation Analyzer w HACS jako Integration, uruchom ponownie i dodaj
+integrację. Od usunięcia wpisu Dashboard do dodania integracji karty Automation
+Analyzer pokazują błąd („Custom element doesn't exist”); działają znowu po dodaniu
+integracji i odświeżeniu przeglądarki.
+
+Aby wrócić, usuń integrację (usuwa też swój zasób), zainstaluj ponownie kartę
+Dashboard w HACS i odśwież przeglądarkę.
+
+Dopóki migracja nie jest skończona, administratorzy widzą na górze pełnej karty
+komunikat: bez integracji, że HACS zainstalował tylko kartę, z odnośnikiem do tej
+sekcji; z integracją i kopią karty ładowaną spoza niej – ścieżkę tej kopii i wskazanie
+na Ustawienia → Naprawy. Przycisk × w jego rogu ukrywa go w tej przeglądarce.
+Domownicy (użytkownicy bez uprawnień administratora) go nie widzą.
 
 ## Quick start
 
