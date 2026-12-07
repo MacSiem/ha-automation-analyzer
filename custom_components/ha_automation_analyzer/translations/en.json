@@ -62,5 +62,22 @@
     "refresh_failed": {
       "message": "The automation summary could not be refreshed."
     }
+  },
+  "issues": {
+    "legacy_card_resource": {
+      "title": "Switch the Automation Analyzer resource",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch the Automation Analyzer resource",
+            "description": "Your dashboards still load the Automation Analyzer card from the HACS Dashboard download: {resources}. Select Submit to point that resource at the card served by the integration. The resource keeps its place and only its address changes, so your cards keep working and keep their settings. Then remove the Automation Analyzer Dashboard entry in HACS: it now only deletes its own files. Refresh the browser afterwards. A copy at another path, or resources managed in YAML, must be changed by hand as described in the README."
+          }
+        },
+        "error": {
+          "legacy_resource_remains": "An Automation Analyzer copy at a path this repair does not change is still listed in Settings → Dashboards → Resources. Remove that entry or point it at /ha_automation_analyzer/ha-automation-analyzer.js, then try again.",
+          "resources_unavailable": "Resources are unavailable or managed in YAML. Change the Automation Analyzer resource by hand as described in the README."
+        }
+      }
+    }
   }
 }

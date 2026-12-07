@@ -38,14 +38,17 @@ async def test_manual_same_url_duplicates_survive_setup_reload_and_unload(hass):
     resources = await _resources(hass)
     for url in (CARD_URL, f"{CARD_URL}?v=manual"):
         await resources.async_create_item({"res_type": "module", "url": url})
-    before = deepcopy(list(resources.async_items()))
+    ids = [item["id"] for item in resources.async_items()]
     entry = await _setup(hass)
-    assert list(resources.async_items()) == before
+    # 5.3.2: a resource on the integration's own path keeps its ID and gets the
+    # current ?v= at start-up; nothing is added, removed or adopted.
+    expected = [{"id": item_id, "type": "module", "url": card.versioned_card_url()} for item_id in ids]
+    assert list(resources.async_items()) == expected
     assert await _owned(hass) == []
     assert await hass.config_entries.async_reload(entry.entry_id)
-    assert list(resources.async_items()) == before
+    assert list(resources.async_items()) == expected
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert list(resources.async_items()) == before
+    assert list(resources.async_items()) == expected
 
 
 async def test_owned_id_survives_runtime_restart_and_version_upgrade(hass):
@@ -76,7 +79,12 @@ async def test_hacs_and_manual_duplicates_are_preserved(hass, existing_first):
     for url in ("/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js?hacstag=1", CARD_URL, f"{CARD_URL}?manual=2"):
         await resources.async_create_item({"res_type": "module", "url": url})
     foreign = deepcopy([item for item in resources.async_items() if item["url"] != card.versioned_card_url()])
-    assert await card.async_register_card(hass) == "existing_resource"
+    assert await card.async_register_card(hass) == "migration_required"
+    # The HACS copy stays as it is; resources on the integration's path keep
+    # their IDs and get the current ?v= (5.3.2).
+    for item in foreign:
+        if item["url"].startswith(CARD_URL):
+            item["url"] = card.versioned_card_url()
     assert list(resources.async_items()) == foreign
     await card.async_unregister_card(hass)
     assert list(resources.async_items()) == foreign

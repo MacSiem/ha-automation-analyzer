@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import re
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -166,6 +167,23 @@ def _is_ours(url: str) -> bool:
     return url.split("?", 1)[0] == CARD_URL
 
 
+# The two places HACS puts a Dashboard (plugin) download of this card. Only a
+# resource at exactly one of these paths is switched in place by the repair;
+# any other copy (another folder or file name) is left for the administrator.
+_SWITCHABLE_LEGACY_PATH = re.compile(
+    r"^/(?:hacsfiles|local/community)/ha-automation-analyzer/" + re.escape(CARD_FILENAME) + r"$"
+)
+
+
+def _path(url: str) -> str:
+    return url.split("?", 1)[0]
+
+
+def is_switchable_legacy(url: str) -> bool:
+    """Whether the repair may point this resource at the integration's copy."""
+    return bool(_SWITCHABLE_LEGACY_PATH.match(_path(url)))
+
+
 def _is_foreign_copy(url: str) -> bool:
     path = url.split("?", 1)[0]
     filename = path.rsplit("/", 1)[-1]
@@ -204,7 +222,15 @@ async def async_register_card(hass: HomeAssistant) -> str:
         if foreign:
             for record in list(owned):
                 await _delete_owned(state, resources, owned, record)
+            # A resource on the integration's own path (added by hand or switched
+            # by the repair) gets the current ?v= on every start, so browsers
+            # fetch the card of the installed version.
+            for item in foreign:
+                if _is_ours(item.get("url", "")) and item.get("url") != url:
+                    await resources.async_update_item(item["id"], {"url": url})
             _LOGGER.info("Automation Analyzer card already loaded from %s", foreign[0].get("url"))
+            if any(_is_foreign_copy(item.get("url", "")) for item in foreign):
+                return "migration_required"
             return "existing_resource"
         if owned:
             first, *rest = owned
@@ -229,6 +255,70 @@ async def async_register_card(hass: HomeAssistant) -> str:
                 await resources.async_delete_item(record["id"])
             raise
         return "resource"
+
+
+def legacy_resource_urls(hass: HomeAssistant) -> list[str]:
+    """URLs of Automation Analyzer copies outside the integration (for the repair text)."""
+    resources = _resources(hass)
+    if resources is None or not hasattr(resources, "async_items"):
+        return []
+    return [item.get("url", "") for item in resources.async_items()
+            if _is_foreign_copy(item.get("url", ""))]
+
+
+async def async_switch_legacy_resource(hass: HomeAssistant) -> str:
+    """Point the HACS Dashboard resource at the integration's copy, in place.
+
+    Called from the repair after the administrator confirms. The resource keeps
+    its ID and only its URL changes, so dashboards never lose the card. Only a
+    resource at exactly /hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js
+    or /local/community/ha-automation-analyzer/ha-automation-analyzer.js is
+    changed; when the integration's copy is already loaded, such a duplicate is
+    removed instead. YAML resources and copies at other paths are left to the
+    administrator.
+    """
+    state = _ownership(hass)
+    await async_card_revision(hass)
+    async with state.lock:
+        resources = _resources(hass)
+        if (resources is None or not hasattr(resources, "async_update_item")
+                or _lovelace_mode(hass) == "yaml"):
+            return "manual_required"
+        if not getattr(resources, "loaded", True):
+            await resources.async_load()
+            resources.loaded = True
+        url = versioned_card_url()
+        items = list(resources.async_items())
+        legacy = [item for item in items if is_switchable_legacy(item.get("url", ""))]
+        has_own = any(_is_ours(item.get("url", "")) for item in items)
+        for item in legacy:
+            if not has_own:
+                await resources.async_update_item(item["id"], {"url": url})
+                has_own = True
+            else:
+                await resources.async_delete_item(item["id"])
+    result = await async_register_card(hass)
+    if result != "migration_required" and legacy:
+        return "switched"
+    return result
+
+
+async def async_remove_card_resources(hass: HomeAssistant) -> None:
+    """When the integration is removed, drop every resource on its own path.
+
+    Its static path is gone after the next restart, so such a resource would
+    only leave dashboards with an error. Other resources are not touched.
+    """
+    resources = _resources(hass)
+    if (resources is None or not hasattr(resources, "async_delete_item")
+            or _lovelace_mode(hass) == "yaml"):
+        return
+    if not getattr(resources, "loaded", True):
+        await resources.async_load()
+        resources.loaded = True
+    for item in list(resources.async_items()):
+        if _is_ours(item.get("url", "")):
+            await resources.async_delete_item(item["id"])
 
 
 def _remove_extra_module(hass: HomeAssistant) -> None:
