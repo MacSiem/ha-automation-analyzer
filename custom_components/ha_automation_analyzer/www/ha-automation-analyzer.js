@@ -1,43 +1,75 @@
-/* HA Tools split — ha-automation-analyzer v5.3.1 — single-tool standalone repo */
+/* HA Tools split — ha-automation-analyzer v5.3.2 — single-tool standalone repo */
 (function() {
 'use strict';
-const _migrationKey = 'ha-automation-analyzer-migration-notice-v2-dismissed';
-function _migrationDismissed() { try { return localStorage.getItem(_migrationKey) === '1'; } catch (_) { return false; } }
-// 5.3.1: the notice is for administrators only, with the integration installed,
-// and only while a copy of the card still loads from outside the integration: a Dashboard (HACS plugin)
-// resource under /hacsfiles or /local/community, a manual /local copy, or a
-// wrapper module that loads one. The integration serves its own copy at
-// /ha_automation_analyzer/ha-automation-analyzer.js. Loaded scripts and the
-// browser's resource timing entries are read; no request is made.
+// 5.3.2: new text (Repairs instead of removing the resource first), so a notice
+// closed in 5.3.1 (v2) is shown once more while a second copy still loads.
+const _migrationKey = 'ha-automation-analyzer-migration-notice-v3-dismissed';
+// 5.3.2: the card-only notice is closed separately from the double-load notice.
+const _cardOnlyKey = 'ha-automation-analyzer-card-only-notice-v1-dismissed';
+function _noticeDismissed(key) { try { return localStorage.getItem(key) === '1'; } catch (_) { return false; } }
+// 5.3.2: the notices are for administrators only. With the integration installed,
+// the double-load notice shows while a copy of the card still loads from outside the
+// integration: a Dashboard (HACS plugin) resource under /hacsfiles or
+// /local/community, a manual /local copy, or a wrapper module that loads one. The
+// integration serves its own copy at /ha_automation_analyzer/ha-automation-analyzer.js.
+// Loaded scripts and the browser's resource timing entries are read; no request is
+// made. Without the integration the card-only notice points to the migration steps.
 const _AA_CARD_FILE = 'ha-automation-analyzer.js';
 const _AA_OWN_CARD_PATH = '/ha_automation_analyzer/' + _AA_CARD_FILE;
-const _AA_README_MOVE_EN = 'https://github.com/MacSiem/ha-automation-analyzer#moving-from-dashboard-to-integration';
-const _AA_README_MOVE_PL = 'https://github.com/MacSiem/ha-automation-analyzer#migracja-z-dashboard-do-integration';
+const _AA_README_MIGRATE_EN = 'https://github.com/MacSiem/ha-automation-analyzer#migrating-from-the-dashboard-card-only-install--no-downtime';
+const _AA_README_MIGRATE_PL = 'https://github.com/MacSiem/ha-automation-analyzer#migracja-z-instalacji-dashboard-sama-karta--bez-przerwy';
+// Returns the path of the first copy loaded from outside the integration, or ''.
 function _aaForeignCardCopy(doc) {
   const urls = [];
   try { for (const script of doc.querySelectorAll('script[src]')) urls.push(script.src); } catch (_) {}
   try { for (const entry of doc.defaultView.performance.getEntriesByType('resource')) urls.push(entry.name); } catch (_) {}
-  return urls.some(url => {
+  for (const url of urls) {
     let path = '';
-    try { path = decodeURIComponent(new URL(url, doc.baseURI).pathname); } catch (_) { return false; }
-    return path.split('/').pop() === _AA_CARD_FILE && path !== _AA_OWN_CARD_PATH;
-  });
+    try { path = decodeURIComponent(new URL(url, doc.baseURI).pathname); } catch (_) { continue; }
+    if (path.split('/').pop() === _AA_CARD_FILE && path !== _AA_OWN_CARD_PATH) return path;
+  }
+  return '';
+}
+function _aaNoticeBox(kind, text, label) {
+  // The close button sits in the top corner; the text keeps clear of it.
+  return `<div class="migration-notice" data-notice="${kind}" role="status" style="position:relative;padding:12px 16px;padding-inline-end:52px;margin:8px;border-radius:8px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)">${text}<button type="button" class="migration-dismiss" data-notice="${kind}" aria-label="${label}" style="position:absolute;top:2px;inset-inline-end:2px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:20px;line-height:1;cursor:pointer">×</button></div>`;
+}
+// A link inside running text: inline, exempt from the 44 px control size so the lines keep their spacing.
+function _aaNoticeLink(href, text, external) {
+  return `<a class="migration-link" href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''} style="display:inline;min-height:0 !important;min-width:0 !important;color:var(--primary-color,#03a9f4)">${text}</a>`;
 }
 function _migrationNotice(card) {
-  if (card._hass?.user?.is_admin !== true || card._hass.user.is_active === false || card._migrationDismissed || _migrationDismissed()) return '';
-  // Only with the integration installed: it serves the card itself, so a second copy is the one to remove.
-  if (!(card._hass.config?.components || []).includes('ha_automation_analyzer')) return '';
-  if (!_aaForeignCardCopy(card.ownerDocument || document)) return '';
+  const hass = card._hass;
+  if (hass?.user?.is_admin !== true || hass.user.is_active === false) return '';
   const pl = card._lang === 'pl';
-  // A link inside running text: inline, exempt from the 44 px control size so the lines keep their spacing.
-  const link = `<a class="migration-link" href="${pl ? _AA_README_MOVE_PL : _AA_README_MOVE_EN}" target="_blank" rel="noopener" style="display:inline;min-height:0 !important;min-width:0 !important;color:var(--primary-color,#03a9f4)">${pl ? 'Migracja z Dashboard do Integration' : 'Moving from Dashboard to Integration'}</a>`;
+  const components = hass.config?.components;
+  if (Array.isArray(components) && !components.includes('ha_automation_analyzer')) {
+    if (card._cardOnlyDismissed || _noticeDismissed(_cardOnlyKey)) return '';
+    const link = _aaNoticeLink(pl ? _AA_README_MIGRATE_PL : _AA_README_MIGRATE_EN, pl ? 'Migracja z instalacji Dashboard bez przerwy' : 'Migrating from the Dashboard install with no downtime', true);
+    const text = pl
+      ? `Integracja Automation Analyzer nie jest zainstalowana – HACS zainstalował tylko kartę. Karta działa dalej; kroki są w README: „${link}”.`
+      : `The Automation Analyzer integration is not installed – HACS installed only the card. The card keeps working; see “${link}” in the README.`;
+    return _aaNoticeBox('card-only', text, pl ? 'Ukryj informację o instalacji' : 'Dismiss installation notice');
+  }
+  // Only with the integration installed: it serves the card itself, so a second copy is the one to switch.
+  if (!Array.isArray(components) || card._migrationDismissed || _noticeDismissed(_migrationKey)) return '';
+  const path = _aaForeignCardCopy(card.ownerDocument || document);
+  if (!path) return '';
+  const code = `<code style="overflow-wrap:anywhere">${_esc(path)}</code>`;
+  const repairs = _aaNoticeLink('/config/repairs', pl ? 'Ustawienia → Naprawy' : 'Settings → Repairs', false);
   const text = pl
-    ? `Karta Automation Analyzer ładuje się też ze starego zasobu HACS (Dashboard). Integracja dostarcza kartę sama — wykonaj kroki „${link}” z README, żeby karta ładowała się raz.`
-    : `The Automation Analyzer card also loads from the old HACS (Dashboard) resource. The integration provides the card itself — follow “${link}” in the README so the card loads once.`;
-  // The close button sits in the top corner; the text keeps clear of it.
-  return `<div class="migration-notice" role="status" style="position:relative;padding:12px 16px;padding-inline-end:52px;margin:8px;border-radius:8px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)">${text}<button type="button" class="migration-dismiss" aria-label="${pl ? 'Ukryj informację o migracji' : 'Dismiss migration notice'}" style="position:absolute;top:2px;inset-inline-end:2px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:20px;line-height:1;cursor:pointer">×</button></div>`;
+    ? `Karta Automation Analyzer ładuje się też z ${code}. Otwórz ${repairs} i wybierz „Przełącz zasób Automation Analyzer” – karty działają dalej. Potem usuń wpis Dashboard w HACS.`
+    : `The Automation Analyzer card also loads from ${code}. Open ${repairs} and select “Switch the Automation Analyzer resource” – your cards keep working. Then remove the Dashboard entry in HACS.`;
+  return _aaNoticeBox('double-load', text, pl ? 'Ukryj informację o migracji' : 'Dismiss migration notice');
 }
-function _bindMigrationNotice(card) { card.shadowRoot.querySelector('.migration-dismiss')?.addEventListener('click', () => { card._migrationDismissed = true; try { localStorage.setItem(_migrationKey, '1'); } catch (_) {} card.shadowRoot.querySelector('.migration-notice')?.remove(); }); }
+function _bindMigrationNotice(card) {
+  card.shadowRoot.querySelector('.migration-dismiss')?.addEventListener('click', event => {
+    const cardOnly = event.currentTarget.dataset.notice === 'card-only';
+    if (cardOnly) card._cardOnlyDismissed = true; else card._migrationDismissed = true;
+    try { localStorage.setItem(cardOnly ? _cardOnlyKey : _migrationKey, '1'); } catch (_) {}
+    card.shadowRoot.querySelector('.migration-notice')?.remove();
+  });
+}
 
 
 // BEGIN HA TOOLS UI V3 source-sha256=029c06206e55abad9aa09dfcf65bb13027ec24ce6a0bfacc45a938891b27254e
