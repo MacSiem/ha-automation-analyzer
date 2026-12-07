@@ -69,28 +69,101 @@ Dark mode follows your Home Assistant theme automatically.*
 
 ## Installation
 
+Current version: **5.3.1**.
+
 For the standalone Dashboard package:
 
 1. Open HACS → Custom repositories.
 2. Add `https://github.com/MacSiem/ha-automation-analyzer` as category **Dashboard**.
 3. Install **HA Automation Analyzer** and reload your browser.
 
-Version 5.3.0 includes the optional integration (first shipped in 5.1.0). For a manual installation,
-copy `custom_components/ha_automation_analyzer` from the release archive into
-`<config>/custom_components/`, restart Home Assistant, and add **Automation Analyzer**
-under Settings → Devices & services. It serves the same card and registers a
-sidebar panel for administrators. HACS custom integration installation requires a published integration package.
+Version 5.3.1 includes the optional integration (first shipped in 5.1.0). It serves the
+same card, provides the sensors that the small card sizes read (so household members
+see the summary without administrator requests) and registers a sidebar panel for
+administrators. Install it as described in *Installing the Integration today* below.
 The default HACS catalog stays in the Dashboard category until its separate
 migration is accepted and verified; a custom installation does not complete that
 migration.
 
-Keep your working Dashboard plugin, its resources, and existing card configuration
-while trying the integration. In storage mode the integration leaves existing
-card resources unchanged. The sidebar panel uses the bundled integration code
-even if an older Dashboard card loaded first. Check that your dashboards still work and the integration is loaded
-before retiring the plugin. The public plugin remains available until the
-integration release and migration have been verified. A category change alone
-is not a verified migration.
+Until you finish *Moving from Dashboard to Integration*, the Dashboard card can stay
+installed: while its resource exists the integration does not add a second one, and
+the sidebar panel uses the bundled integration code even if the Dashboard card loaded
+first.
+
+### Installing the Integration today
+
+HACS lists Automation Analyzer in the **Dashboard** category, and HACS keeps a
+repository in one category only. Installing or updating Automation Analyzer through
+HACS therefore updates the card but does not install the Integration. Until the
+HACS listing moves to **Integration**, install the Integration manually:
+
+1. Back up Home Assistant.
+2. Download `ha-automation-analyzer-<version>.zip` from the latest
+   [GitHub release](https://github.com/MacSiem/ha-automation-analyzer/releases/latest).
+3. Copy the folder `custom_components/ha_automation_analyzer` from the archive to
+   `/config/custom_components/` (create `custom_components` if it does not exist).
+4. Restart Home Assistant and add **Automation Analyzer** in Settings → Devices & services.
+5. Follow *Moving from Dashboard to Integration* below, so that only one copy of
+   the card is loaded.
+
+For a later version repeat steps 2–4. If HACS updates the Dashboard entry, its
+resource loads the Dashboard copy of the card again; remove that resource as in
+step 3 of the move.
+
+### Instalacja integracji dziś
+
+HACS ma Automation Analyzer w kategorii **Dashboard**, a jedno repozytorium może mieć
+w HACS tylko jedną kategorię. Instalacja lub aktualizacja przez HACS odświeża więc
+kartę, ale nie instaluje integracji. Dopóki wpis w HACS nie zmieni się na
+**Integration**, zainstaluj integrację ręcznie:
+
+1. Zrób kopię zapasową Home Assistant.
+2. Pobierz `ha-automation-analyzer-<wersja>.zip` z najnowszego
+   [wydania na GitHubie](https://github.com/MacSiem/ha-automation-analyzer/releases/latest).
+3. Skopiuj folder `custom_components/ha_automation_analyzer` z archiwum do
+   `/config/custom_components/` (utwórz `custom_components`, jeśli go nie ma).
+4. Uruchom Home Assistant ponownie i dodaj **Automation Analyzer** w Ustawienia →
+   Urządzenia oraz usługi.
+5. Wykonaj kroki z „Migracja z Dashboard do Integration” poniżej, aby ładowała się
+   tylko jedna kopia karty.
+
+Przy kolejnej wersji powtórz kroki 2–4. Jeśli HACS zaktualizuje wpis Dashboard, jego
+zasób znów wczyta kopię karty z Dashboard; usuń ten zasób jak w kroku 3 migracji.
+
+### Moving from Dashboard to Integration
+
+1. Back up Home Assistant and your dashboard configuration.
+2. Install and add the Integration as described above.
+3. In Settings → Dashboards → ⋮ → Resources delete only the old Automation Analyzer
+   resource: `/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js` (HACS) or
+   `/local/…/ha-automation-analyzer.js` (manual installation). In YAML mode remove
+   that URL from `resources:` instead. Keep your cards: `custom:ha-automation-analyzer`
+   and all card options stay the same.
+4. Restart Home Assistant (or reload the integration). It adds its own resource,
+   `/ha_automation_analyzer/ha-automation-analyzer.js?v=…`; in YAML mode it loads the
+   card without a resource entry. Reload the browser.
+5. You can then remove the Dashboard download in HACS; the Integration's copy is not
+   affected.
+
+While a copy of the card still loads from outside the integration, administrators see
+a notice at the top of the full card. The × in its corner hides it in this browser.
+
+### Migracja z Dashboard do Integration
+
+1. Zrób kopię zapasową Home Assistant i konfiguracji pulpitów.
+2. Zainstaluj i dodaj integrację wg „Instalacja integracji dziś”.
+3. W Ustawienia → Pulpity → ⋮ → Zasoby usuń wyłącznie stary zasób Automation Analyzer:
+   `/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js` (HACS) albo
+   `/local/…/ha-automation-analyzer.js` (instalacja ręczna). W trybie YAML usuń ten
+   adres z `resources:`. Zachowaj karty: `custom:ha-automation-analyzer` i wszystkie
+   opcje karty pozostają bez zmian.
+4. Uruchom Home Assistant ponownie (albo przeładuj integrację). Doda ona własny zasób
+   `/ha_automation_analyzer/ha-automation-analyzer.js?v=…`; w trybie YAML wczyta kartę
+   bez wpisu w zasobach. Odśwież przeglądarkę.
+5. Następnie możesz usunąć pobrany wpis Dashboard w HACS; kopia integracji pozostaje.
+
+Dopóki kopia karty ładuje się spoza integracji, administratorzy widzą komunikat na
+górze pełnej karty. Przycisk × w jego rogu ukrywa go w tej przeglądarce.
 
 ## Quick start
 
@@ -202,6 +275,11 @@ card; the options that existed before 5.3.0 keep falling back to their defaults.
   after that same explicit admin-only load.
 - **Timeline** — an admin-only, locally paged list of retained runs, one full trace
   at a time, optional run comparison and redacted diagnostic export.
+
+Household members (non-admin users) see the tabs built from automation states. The
+administrator actions (loading trace statistics, **Refresh analysis**) are not shown
+to them, the Timeline explains that traces need an administrator account, and the
+card sends no administrator request.
 
 ## Entities and services
 

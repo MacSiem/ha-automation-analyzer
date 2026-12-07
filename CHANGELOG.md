@@ -1,5 +1,16 @@
 # Changelog — Automation Analyzer
 
+## 5.3.1 (2026-12-07)
+
+- Tapping the button, tile or compact card always opens the full analyzer in a window and never enlarges the card in place. The window shows the title once, in its header; keyboard focus stays inside it, the dashboard behind it cannot be reached, and Esc returns focus to the card you tapped.
+- The button and tile sizes match bubble buttons: 42 px circle with a 24 px icon, name and value in the dashboard font, the theme's shadow. A very narrow tile shows only the value.
+- The sidebar panel on a phone, or with the sidebar hidden, uses Home Assistant's toolbar with the menu button and the title, so the title is no longer shown twice.
+- The HACS migration notice is shown only to administrators and only while a copy of the card still loads from outside the integration (for example from HACS Dashboard). Its close button is a × in the corner, and closing it is remembered in that browser.
+- Run times read the way people say them, in the Home Assistant number format: "38.1 s" or "2 min 5 s" instead of "38068ms"; milliseconds are used only below one second.
+- On a phone the automation search field takes its own row, so its placeholder is no longer cut.
+- Household members (non-admin users) get the summary from the integration's sensors without any administrator request. Administrator actions are hidden instead of disabled, and the Timeline explains that traces need an administrator account.
+- The README explains how to install the Integration while HACS lists Automation Analyzer as a Dashboard, and how to move from the Dashboard card to the Integration so the card loads only once.
+
 ## 5.3.0 (2026-12-07)
 
 - New card sizes for dashboards: `variant: button`, `tile`, `compact` or `full`. The small sizes show the automations with errors in the last 24 hours and, when not zero, the unavailable ones, the ones not run in 30 days and the time of the last analysis, and fit next to bubble and Mushroom buttons (56 px high). A tap opens the full analyzer in a dialog; hold and double tap can open entity details or another view. Without `variant` the card looks exactly as before.
