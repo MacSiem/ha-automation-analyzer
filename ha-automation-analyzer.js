@@ -2794,6 +2794,52 @@ function aaDecorateSmall(host, summary, name) {
   }
 }
 
+// HA_PANEL_TOOLBAR_START
+// HA Tools panel toolbar 1.0.0: self-contained, no dependencies; copy as is.
+// A sidebar panel registered with panel_custom (embed_iframe: false) receives
+// hass, narrow and panel from Home Assistant but no header of its own. On a
+// phone (narrow) or with the sidebar hidden, Home Assistant's own panels show
+// a toolbar with ha-menu-button and the title; this adds the same toolbar and
+// leaves the wide layout untouched. Usage in the panel element:
+//   this._toolbar = createPanelToolbar();
+//   set panel(v) / set narrow(v) / set hass(v): store the value, then sync;
+//   after every render that replaces the shadow root's content: sync again.
+//   sync: this._toolbar.sync(this.shadowRoot, { hass, narrow, panel, title })
+// Cards (no panel property) never get a toolbar.
+const createPanelToolbar = () => {
+  const CSS = '.hat-panel-toolbar{display:flex;align-items:center;box-sizing:border-box;' +
+    'height:calc(var(--header-height,56px) + var(--safe-area-inset-top,0px));padding:var(--safe-area-inset-top,0px) 12px 0;' +
+    'position:sticky;top:0;z-index:4;font-size:20px;font-weight:400;' +
+    'background:var(--app-header-background-color,var(--primary-color));color:var(--app-header-text-color,var(--text-primary-color,#fff));' +
+    'border-bottom:var(--app-header-border-bottom,none)}' +
+    '.hat-panel-toolbar .hat-panel-title{margin-inline-start:24px;flex:1;min-width:0;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
+  let bar = null, menu = null, heading = null;
+  return {
+    sync(root, { hass, narrow, panel, title } = {}) {
+      const wanted = !!root && !!panel && !!hass && (narrow === true || hass.dockedSidebar === 'always_hidden');
+      if (!wanted) { if (bar?.parentNode) bar.remove(); return false; }
+      if (!bar) {
+        const doc = root.ownerDocument || document;
+        bar = doc.createElement('div');
+        bar.className = 'hat-panel-toolbar';
+        const style = doc.createElement('style');
+        style.textContent = CSS;
+        menu = doc.createElement('ha-menu-button');
+        heading = doc.createElement('div');
+        heading.className = 'hat-panel-title';
+        bar.append(style, menu, heading);
+      }
+      menu.hass = hass;
+      menu.narrow = narrow === true;
+      const text = String(title || panel.title || '');
+      if (heading.textContent !== text) heading.textContent = text;
+      if (root.firstChild !== bar) root.prepend(bar);
+      return true;
+    },
+  };
+};
+// HA_PANEL_TOOLBAR_END
+
 class HAAutomationAnalyzer extends HTMLElement {
   constructor() {
     super();
@@ -4705,7 +4751,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     const fragment = this.ownerDocument.createElement('template');
     fragment.innerHTML = markup;
     const patches = [];
-    const live = Array.from(this.shadowRoot.childNodes).filter(node => node !== exportContainer);
+    const live = Array.from(this.shadowRoot.childNodes).filter(node => node !== exportContainer && !node.classList?.contains('hat-panel-toolbar'));
     if (!_aaSameShapeV53(live, Array.from(fragment.content.childNodes), patches)) return false;
     for (const [node, text] of patches) node.data = text;
     return true;
@@ -5886,6 +5932,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
       this.shadowRoot.insertBefore(fragment.content, exportContainer);
     } else this.shadowRoot.innerHTML = markup;
     this._aaRenderedTemplateV52 = template;
+    this._syncPanelToolbarV531();
     for (const [key, { canvas, wrap }] of liveCharts) {
       const fresh = this.shadowRoot.getElementById(canvas.id);
       const freshWrap = fresh?.parentNode;
@@ -6391,7 +6438,22 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
   // Card layout show_title: false (set by the full-card window, whose header
   // carries the title) hides only the title text; the last update and the
   // number of automations stay in the header.
-  _aaShowTitleV531() { return AA_LAYOUT_API.showTitle(this._raw); }
+  // The sidebar panel's toolbar (narrow screen) carries the title as well.
+  _aaShowTitleV531() { return AA_LAYOUT_API.showTitle(this._raw) && this._panelToolbarShown !== true; }
+
+  // Sidebar panel only (Home Assistant sets panel and narrow on the panel
+  // element; cards get neither): on a phone or with the sidebar hidden the
+  // panel gets Home Assistant's toolbar with the menu button and the title.
+  _syncPanelToolbarV531() {
+    if (!this._panel && !this._panelToolbar) return;
+    if (!this._panelToolbar) this._panelToolbar = createPanelToolbar();
+    const shown = this._panelToolbar.sync(this.shadowRoot, { hass: this._hass, narrow: this._narrow, panel: this._panel,
+      title: this._panel?.title || this.config?.title });
+    if (this._panelToolbarShown === shown) return;
+    this._panelToolbarShown = shown;
+    // The card's own heading is left out under the toolbar and comes back without it.
+    if (!this._isSmall() && this._hass && this.isConnected && this._aaRenderedTemplateV52) this.render();
+  }
 
   // Administrator only, and only when ha_automation_analyzer.refresh exists.
   // A refresh re-reads counts; it changes nothing, so it needs no confirmation.
@@ -6544,7 +6606,14 @@ AA_LAYOUT_API.registerCardOnce(window, 'ha-automation-analyzer', HAAutomationAna
 // The integration panel must use this bundle even when an older HACS card
 // already owns the dashboard element name. Keep that existing card intact.
 if (!customElements.get('ha-automation-analyzer-panel')) {
-  customElements.define('ha-automation-analyzer-panel', class extends HAAutomationAnalyzer {});
+  customElements.define('ha-automation-analyzer-panel', class extends HAAutomationAnalyzer {
+    set panel(panel) { this._panel = panel || null; this._syncPanelToolbarV531(); }
+    get panel() { return this._panel || null; }
+    set narrow(narrow) { this._narrow = narrow === true; this._syncPanelToolbarV531(); }
+    get narrow() { return this._narrow === true; }
+    set hass(hass) { super.hass = hass; this._syncPanelToolbarV531(); }
+    get hass() { return super.hass; }
+  });
 }
 
 // Visual editor: Home Assistant's own form with the shared layout schema
