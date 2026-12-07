@@ -1,7 +1,8 @@
-// HACS Dashboard → Integration notice. 5.3.1: administrators only, and only
-// while a copy of the card still loads from outside the integration (a HACS
-// Dashboard resource, a manual /local copy or a wrapper that loads one); the
-// close button sits in the notice's top corner and the dismissal is remembered.
+// HACS Dashboard → Integration notice. 5.3.1: administrators only, with the
+// integration installed, and only while a copy of the card still loads from
+// outside the integration (a HACS Dashboard resource, a manual /local copy or a
+// wrapper that loads one). It links to the README steps that remove that copy;
+// the close button sits in the notice's top corner and the dismissal is remembered.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,7 +16,7 @@ function setup(source, { scripts = [OWN], entries = [] } = {}) {
   for (const src of scripts) { const s = doc.createElement('script'); s.type = 'module-qa'; s.setAttribute('src', src); doc.head.append(s); }
   dom.window.performance.getEntriesByType = type => type === 'resource' ? entries.map(name => ({ name })) : [];
   dom.window.eval(fs.readFileSync(source, 'utf8'));
-  const hass = { language: 'en', themes: {}, states: {}, user: { id: 'qa', is_admin: true, is_active: true }, config: { components: [], version: '2026.9.4' }, callWS: async () => [], callApi: async () => ({}) };
+  const hass = { language: 'en', themes: {}, states: {}, user: { id: 'qa', is_admin: true, is_active: true }, config: { components: ['ha_automation_analyzer'], version: '2026.9.4' }, callWS: async () => [], callApi: async () => ({}) };
   const mount = (h = hass) => { const card = doc.createElement('ha-automation-analyzer'); card.setConfig({ title: 'Example', show_support: false }); doc.body.append(card); card.hass = h; return card; };
   return { dom, doc, hass, mount };
 }
@@ -36,8 +37,13 @@ for (const source of ['ha-automation-analyzer.js', 'custom_components/ha_automat
       const card = f.mount();
       let box = notice(card);
       assert.ok(box);
-      assert.match(box.textContent, /Dashboard \(plugin\)/);
-      assert.match(box.textContent, /wait for migration instructions/);
+      assert.equal(box.textContent.replace('×', ''), 'The Automation Analyzer card also loads from the old HACS (Dashboard) resource. The integration provides the card itself — follow “Moving from Dashboard to Integration” in the README so the card loads once.');
+      let link = box.querySelector('a.migration-link');
+      assert.equal(link.textContent, 'Moving from Dashboard to Integration');
+      assert.equal(link.getAttribute('href'), 'https://github.com/MacSiem/ha-automation-analyzer#moving-from-dashboard-to-integration');
+      assert.equal(link.getAttribute('target'), '_blank');
+      assert.equal(link.getAttribute('rel'), 'noopener');
+      assert.doesNotMatch(box.textContent, /wait|30|transition/i, 'no transition-period wording');
       assert.match(box.getAttribute('style'), /position:relative;/);
       assert.match(box.getAttribute('style'), /padding-inline-end:52px/);
       const close = box.querySelector('button.migration-dismiss');
@@ -47,7 +53,12 @@ for (const source of ['ha-automation-analyzer.js', 'custom_components/ha_automat
       assert.equal(close.textContent, '×');
       card.hass = { ...f.hass, language: 'pl-PL' };
       box = notice(card);
-      assert.match(box.textContent, /poczekaj na instrukcję migracji/);
+      assert.equal(box.textContent.replace('×', ''), 'Karta Automation Analyzer ładuje się też ze starego zasobu HACS (Dashboard). Integracja dostarcza kartę sama — wykonaj kroki „Migracja z Dashboard do Integration” z README, żeby karta ładowała się raz.');
+      link = box.querySelector('a.migration-link');
+      assert.equal(link.getAttribute('href'), 'https://github.com/MacSiem/ha-automation-analyzer#migracja-z-dashboard-do-integration');
+      assert.equal(link.getAttribute('target'), '_blank');
+      assert.equal(link.getAttribute('rel'), 'noopener');
+      assert.equal(box.lastElementChild, box.querySelector('button.migration-dismiss'), 'the × stays last, in the corner');
       assert.equal(box.querySelector('button').getAttribute('aria-label'), 'Ukryj informację o migracji');
       assert.ok(card.shadowRoot.querySelector('.card'));
       box.querySelector('button').click();
@@ -82,6 +93,14 @@ for (const source of ['ha-automation-analyzer.js', 'custom_components/ha_automat
     try {
       assert.equal(notice(f.mount({ ...f.hass, user: { id: 'member', is_admin: false } })), null);
       assert.equal(notice(f.mount({ ...f.hass, user: { id: 'old-admin', is_admin: true, is_active: false } })), null);
+      assert.ok(notice(f.mount()));
+    } finally { f.dom.window.close(); }
+  });
+
+  test(source + ': without the integration installed there is no second copy to remove, so no notice', () => {
+    const f = setup(source, { scripts: ['/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js'] });
+    try {
+      assert.equal(notice(f.mount({ ...f.hass, config: { ...f.hass.config, components: [] } })), null);
       assert.ok(notice(f.mount()));
     } finally { f.dom.window.close(); }
   });

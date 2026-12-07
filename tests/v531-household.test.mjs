@@ -2,7 +2,8 @@
 // integration installed. Every network path of the card is recorded: the small
 // sizes read the integration's entities only, the full card (in place and in
 // the full-card window) makes no WebSocket, REST or service call, administrator
-// actions are hidden (not disabled) and traces are explained as administrator-only.
+// actions are hidden (not disabled), including Enable for a disabled automation,
+// and traces are explained as administrator-only.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -44,6 +45,20 @@ function householdHass() {
   };
   return { hass, calls };
 }
+
+test('an administrator gets the Enable button next to a disabled automation', async t => {
+  const shell = createShell({ source: read(SOURCES[0]) });
+  t.after(() => shell.dispose());
+  const { hass } = householdHass();
+  hass.user = { ...hass.user, id: 'admin', is_admin: true, is_owner: true };
+  const card = shell.mount(hass, {});
+  await waitFor(() => !card._loadingInProgress && card.automationStats.size === 3, 'admin load');
+  card.setActiveTab('optimization');
+  await flushTurns(20);
+  const button = card.shadowRoot.querySelector('.toggle-btn[data-action="enable"]');
+  assert.ok(button, 'Enable is drawn for administrators');
+  assert.equal(button.dataset.entityId, 'automation.garage');
+});
 
 for (const source of SOURCES) {
   test(`${source}: household member — small sizes, the full-card window and every tab make no request and show no administrator action`, async t => {
@@ -87,11 +102,17 @@ for (const source of SOURCES) {
       assert.equal(root.getElementById('trace-stats-load'), null, `${tab}: Load trace statistics is hidden`);
       assert.deepEqual([...root.querySelectorAll('button[disabled]:not(.pagination-btn)')].map(node => node.id || node.className), [], `${tab}: no disabled administrator control`);
       if (tab === 'performance') assert.match(root.textContent, /Statystyki tras wymagają konta administratora Home Assistanta\./);
+      if (tab === 'optimization') {
+        const garage = [...root.querySelectorAll('.auto-item')].find(item => item.textContent.includes('garage') && item.querySelector('.badge-info'));
+        assert.ok(garage, 'the disabled automation is listed with its badge');
+        assert.equal(root.querySelectorAll('.toggle-btn').length, 0, 'no Enable button for a household member');
+      }
     }
     const note = root.querySelector('[data-aa-admin-only="timeline"]');
     assert.ok(note, 'Timeline explains that traces are for administrators');
     assert.equal(note.textContent.trim(), 'Dostęp do tras wymaga konta administratora Home Assistanta. Pozostałe karty pokazują automatyzacje na podstawie ich stanów.');
     assert.equal(root.getElementById('tl-auto-select'), null);
+    await card._toggleAutomation('automation.garage', true);
     shell.advanceClock(120_000);
     card.hass = { ...hass, states: { ...hass.states } };
     await flushTurns(20);

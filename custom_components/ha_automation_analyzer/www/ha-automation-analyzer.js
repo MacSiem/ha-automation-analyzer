@@ -3,14 +3,16 @@
 'use strict';
 const _migrationKey = 'ha-automation-analyzer-migration-notice-v1-dismissed';
 function _migrationDismissed() { try { return localStorage.getItem(_migrationKey) === '1'; } catch (_) { return false; } }
-// 5.3.1: the notice is for administrators only, and only while a copy of the
-// card still loads from outside the integration: a Dashboard (HACS plugin)
+// 5.3.1: the notice is for administrators only, with the integration installed,
+// and only while a copy of the card still loads from outside the integration: a Dashboard (HACS plugin)
 // resource under /hacsfiles or /local/community, a manual /local copy, or a
 // wrapper module that loads one. The integration serves its own copy at
 // /ha_automation_analyzer/ha-automation-analyzer.js. Loaded scripts and the
 // browser's resource timing entries are read; no request is made.
 const _AA_CARD_FILE = 'ha-automation-analyzer.js';
 const _AA_OWN_CARD_PATH = '/ha_automation_analyzer/' + _AA_CARD_FILE;
+const _AA_README_MOVE_EN = 'https://github.com/MacSiem/ha-automation-analyzer#moving-from-dashboard-to-integration';
+const _AA_README_MOVE_PL = 'https://github.com/MacSiem/ha-automation-analyzer#migracja-z-dashboard-do-integration';
 function _aaForeignCardCopy(doc) {
   const urls = [];
   try { for (const script of doc.querySelectorAll('script[src]')) urls.push(script.src); } catch (_) {}
@@ -23,10 +25,16 @@ function _aaForeignCardCopy(doc) {
 }
 function _migrationNotice(card) {
   if (card._hass?.user?.is_admin !== true || card._hass.user.is_active === false || card._migrationDismissed || _migrationDismissed()) return '';
+  // Only with the integration installed: it serves the card itself, so a second copy is the one to remove.
+  if (!(card._hass.config?.components || []).includes('ha_automation_analyzer')) return '';
   if (!_aaForeignCardCopy(card.ownerDocument || document)) return '';
   const pl = card._lang === 'pl';
+  const link = `<a class="migration-link" href="${pl ? _AA_README_MOVE_PL : _AA_README_MOVE_EN}" target="_blank" rel="noopener" style="color:var(--primary-color,#03a9f4)">${pl ? 'Migracja z Dashboard do Integration' : 'Moving from Dashboard to Integration'}</a>`;
+  const text = pl
+    ? `Karta Automation Analyzer ładuje się też ze starego zasobu HACS (Dashboard). Integracja dostarcza kartę sama — wykonaj kroki „${link}” z README, żeby karta ładowała się raz.`
+    : `The Automation Analyzer card also loads from the old HACS (Dashboard) resource. The integration provides the card itself — follow “${link}” in the README so the card loads once.`;
   // The close button sits in the top corner; the text keeps clear of it.
-  return `<div class="migration-notice" role="status" style="position:relative;padding:12px 16px;padding-inline-end:52px;margin:8px;border-radius:8px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)">${pl ? 'Obecny wpis Automation Analyzer w HACS ma typ Dashboard (plugin). Po publikacji tej aktualizacji rozpocznie się okres przejściowy trwający co najmniej 30 pełnych dni kalendarzowych od wydania tej wersji; po jego zakończeniu i oficjalnym procesie wpis ma przejść na typ Integracja. Korzystaj z obecnej karty i poczekaj na instrukcję migracji oraz ogłoszenie terminu.' : 'The current Automation Analyzer HACS listing is a Dashboard (plugin). Once this update is published, a transition period begins for at least 30 full calendar days from this version’s release; after that period and the official process, the listing is planned to move to Integration. Continue using the current card and wait for migration instructions and the announced date.'}<button type="button" class="migration-dismiss" aria-label="${pl ? 'Ukryj informację o migracji' : 'Dismiss migration notice'}" style="position:absolute;top:2px;inset-inline-end:2px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:20px;line-height:1;cursor:pointer">×</button></div>`;
+  return `<div class="migration-notice" role="status" style="position:relative;padding:12px 16px;padding-inline-end:52px;margin:8px;border-radius:8px;background:var(--secondary-background-color,#eee);color:var(--primary-text-color,#222)">${text}<button type="button" class="migration-dismiss" aria-label="${pl ? 'Ukryj informację o migracji' : 'Dismiss migration notice'}" style="position:absolute;top:2px;inset-inline-end:2px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:20px;line-height:1;cursor:pointer">×</button></div>`;
 }
 function _bindMigrationNotice(card) { card.shadowRoot.querySelector('.migration-dismiss')?.addEventListener('click', () => { card._migrationDismissed = true; try { localStorage.setItem(_migrationKey, '1'); } catch (_) {} card.shadowRoot.querySelector('.migration-notice')?.remove(); }); }
 
@@ -3977,6 +3985,8 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   async _toggleAutomation(entityId, enable) {
     if (!this._hass) return;
+    // 5.3.1: enabling or disabling an automation is an administrator action.
+    if (this._hass.user?.is_admin !== true) return;
     const epoch = this._lifecycleEpoch;
     const generation = this._sessionGeneration;
     const hass = this._hass;
@@ -5588,7 +5598,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-info">${this._t.disabledBadge}</span>
-              <button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable">${this._t.enableButton}</button>
+              ${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable">${this._t.enableButton}</button>` : ''}
               <span class="auto-arrow">\u203A</span>
             </div>`).join("")
         : `<div class="empty-state">${this._t.noDisabledLabel}</div>`;
