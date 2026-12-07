@@ -4636,9 +4636,9 @@ class HAAutomationAnalyzer extends HTMLElement {
     const label = capability?.status === 'available' ? this._t.traceStatsReload : this._t.traceStatsLoad;
     return `<div class="trace-stats-control" role="region" aria-label="${_esc(this._t.traceStatsLoad)}">
       <div class="trace-stats-copy">${_esc(message)}</div>
-      <button id="trace-stats-load" class="trace-action-btn" type="button"
-        ${!isAdmin || this._traceStatsLoading ? 'disabled' : ''}
-        aria-disabled="${!isAdmin || this._traceStatsLoading}">${_esc(this._traceStatsLoading ? this._t.traceStatsLoading : label)}</button>
+      ${isAdmin ? `<button id="trace-stats-load" class="trace-action-btn" type="button"
+        ${this._traceStatsLoading ? 'disabled' : ''}
+        aria-disabled="${this._traceStatsLoading}">${_esc(this._traceStatsLoading ? this._t.traceStatsLoading : label)}</button>` : ''}
       ${!roleKnown ? `<span class="sr-only">${_esc(this._t.traceStatsAdmin)}</span>` : ''}
     </div>`;
   }
@@ -5774,7 +5774,15 @@ class HAAutomationAnalyzer extends HTMLElement {
         timelineBody = `<div class="empty-state">${this._t.timelineSelectPrompt}</div>`;
       }
 
-      activeTabContent = `
+      // 5.3.1: traces are read by administrators only. A household member gets
+      // the reason instead of an automation picker that can only fail.
+      if (this._hass?.user?.is_admin === false) activeTabContent = `
+        <h2 class="card-title" style="margin-bottom:var(--aa-space-4)">${this._t.timelineTitle}</h2>
+        <div class="card empty-state" data-aa-admin-only="timeline" role="note" style="padding:var(--aa-space-4)">${_esc(this._timelineMessage('permission_denied'))} ${_esc(this._lang === 'pl'
+          ? 'Pozostałe karty pokazują automatyzacje na podstawie ich stanów.'
+          : 'The other tabs show your automations from their states.')}</div>
+      `;
+      else activeTabContent = `
         <h2 class="card-title" style="margin-bottom:var(--aa-space-4)">${this._t.timelineTitle}</h2>
         <div class="tl-select-bar">
           <select id="tl-auto-select" aria-label="${this._lang === 'pl' ? 'Automatyzacja' : 'Automation'}">

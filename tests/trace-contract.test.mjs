@@ -1225,7 +1225,12 @@ test('timeline permission and backend errors are safe on the mounted card', { co
     const card = shell.mount(hass);
     await waitFor(() => !card._loadingInProgress && card.automationStats.size === 1, `${role} load`);
     card.setActiveTab('timeline');
-    await waitFor(() => card._timelineError !== null, `${role} capability state`);
+    // 5.3.1: a known household member gets the reason instead of a picker.
+    if (role === 'non-admin') {
+      await flushTurns();
+      assert.ok(card.shadowRoot.querySelector('[data-aa-admin-only="timeline"]'));
+      assert.equal(card.shadowRoot.getElementById('tl-auto-select'), null);
+    } else await waitFor(() => card._timelineError !== null, `${role} capability state`);
     assert.equal(hass.__calls.some(call => call.kind === 'callWS' && /^trace\//.test(call.payload.type)), false);
     assert.match(card.shadowRoot.textContent, /administrator/i);
     card.remove();
@@ -1290,7 +1295,7 @@ test('trace statistics load only after an explicit admin action and cache is sna
   card.hass = hass;
   await flushTurns();
   assert.equal(card._traceStatsCapability, null);
-  assert.equal(card.shadowRoot.getElementById('trace-stats-load').disabled, true);
+  assert.equal(card.shadowRoot.getElementById('trace-stats-load'), null, '5.3.1: the administrator action is hidden, not disabled');
   assert.match(card.shadowRoot.textContent, /administrator/i);
   assert.equal(
     hass.__calls.filter(call => call.kind === 'callWS' && call.payload.type === 'trace/list').length,
@@ -1380,7 +1385,7 @@ test('trace statistics invalidate on same-object connection and automation-set c
   card.remove();
 });
 
-test('trace statistics controls are disabled and request-free for non-admin and unknown roles', { concurrency: false }, async t => {
+test('trace statistics controls are hidden and request-free for non-admin and unknown roles', { concurrency: false }, async t => {
   for (const role of ['non-admin', 'unknown']) {
     const shell = createShell();
     t.after(() => shell.dispose());
@@ -1392,10 +1397,9 @@ test('trace statistics controls are disabled and request-free for non-admin and 
     await waitFor(() => !card._loadingInProgress && card.automationStats.size === 1, `${role} stats base load`);
     card.setActiveTab('performance');
     await flushTurns();
-    const button = card.shadowRoot.getElementById('trace-stats-load');
-    assert.ok(button);
-    assert.equal(button.disabled, true);
-    button.click();
+    // 5.3.1: the administrator action is hidden, not disabled; the reason stays.
+    assert.equal(card.shadowRoot.getElementById('trace-stats-load'), null);
+    await card._loadTraceStatistics?.({ force: true });
     await flushTurns();
     assert.equal(hass.__calls.some(call => call.kind === 'callWS' && call.payload.type === 'trace/list'), false);
     assert.match(card.shadowRoot.textContent, /administrator/i);
