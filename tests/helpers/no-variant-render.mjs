@@ -10,7 +10,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createShell, createHassFixture, flushTurns, waitFor } from './ha-shell.mjs';
 
-const MIGRATION_DISMISSED = 'ha-automation-analyzer-migration-notice-v1-dismissed';
+// 5.3.0 reads the v1 key; 5.3.1 reads v2 (new notice text). Dismiss both.
+const MIGRATION_DISMISSED = ['ha-automation-analyzer-migration-notice-v1-dismissed', 'ha-automation-analyzer-migration-notice-v2-dismissed'];
 
 function hassFor({ admin = true, language = 'en', label, friendlyName, lastTriggered }) {
   const hass = createHassFixture({ label, friendlyName, lastTriggered });
@@ -42,7 +43,7 @@ const normalizeUpdated = html => html.replace(/(<span data-aa-last-updated="">)[
 export async function renderNoVariant(sourceCode) {
   const out = [];
   for (const [name, config, options] of SCENARIOS) {
-    const shell = createShell({ source: sourceCode, beforeLoad: window => window.localStorage.setItem(MIGRATION_DISMISSED, '1') });
+    const shell = createShell({ source: sourceCode, beforeLoad: window => MIGRATION_DISMISSED.forEach(key => window.localStorage.setItem(key, '1')) });
     try {
       const card = shell.mount(hassFor(options), config);
       await waitFor(() => !card._loadingInProgress && card.automationStats.size === 1, name);

@@ -1,7 +1,7 @@
 /* HA Tools split — ha-automation-analyzer v5.3.1 — single-tool standalone repo */
 (function() {
 'use strict';
-const _migrationKey = 'ha-automation-analyzer-migration-notice-v1-dismissed';
+const _migrationKey = 'ha-automation-analyzer-migration-notice-v2-dismissed';
 function _migrationDismissed() { try { return localStorage.getItem(_migrationKey) === '1'; } catch (_) { return false; } }
 // 5.3.1: the notice is for administrators only, with the integration installed,
 // and only while a copy of the card still loads from outside the integration: a Dashboard (HACS plugin)

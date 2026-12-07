@@ -70,6 +70,18 @@ for (const source of ['ha-automation-analyzer.js', 'custom_components/ha_automat
     } finally { f.dom.window.close(); }
   });
 
+  test(source + ': closing the earlier transition notice (v1 key) does not hide the new actionable notice', () => {
+    const f = setup(source, { scripts: [OWN, '/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js?hacstag=1181'] });
+    try {
+      f.dom.window.localStorage.setItem('ha-automation-analyzer-migration-notice-v1-dismissed', '1');
+      const card = f.mount();
+      assert.ok(notice(card));
+      notice(card).querySelector('button.migration-dismiss').click();
+      assert.equal(f.dom.window.localStorage.getItem('ha-automation-analyzer-migration-notice-v2-dismissed'), '1');
+      assert.equal(notice(f.mount()), null);
+    } finally { f.dom.window.close(); }
+  });
+
   test(source + ': /local/community, a manual /local copy and a wrapper that loads one count as copies outside the integration', () => {
     for (const options of [
       { scripts: ['/local/community/ha-automation-analyzer/ha-automation-analyzer.js?v=1181460297-v5.3.0'] },
