@@ -1,4 +1,8 @@
-"""Durable Lovelace ownership: user resources never become integration property."""
+"""Durable Lovelace ownership: receipts name only the resource the integration created.
+
+5.3.3: the card source is settled automatically (see test_card_source.py); the
+receipts still decide what removing the integration may delete.
+"""
 
 from copy import deepcopy
 import asyncio
@@ -29,20 +33,29 @@ async def _resources(hass):
     return resources
 
 
+async def _register(hass):
+    return await card.async_reconcile_card(hass, card.new_receipt())
+
+
+async def _unregister(hass, receipt):
+    await card.async_unregister(hass, receipt)
+    await card.async_unregister_card(hass)
+
+
 async def _owned(hass):
     data = await _store(hass).async_load()
     return (data or {}).get("owned_resources", [])
 
 
-async def test_manual_same_url_duplicates_survive_setup_reload_and_unload(hass):
+async def test_own_path_duplicates_collapse_to_one_resource_in_place(hass):
     resources = await _resources(hass)
     for url in (CARD_URL, f"{CARD_URL}?v=manual"):
         await resources.async_create_item({"res_type": "module", "url": url})
-    ids = [item["id"] for item in resources.async_items()]
+    first = list(resources.async_items())[0]["id"]
     entry = await _setup(hass)
-    # 5.3.2: a resource on the integration's own path keeps its ID and gets the
-    # current ?v= at start-up; nothing is added, removed or adopted.
-    expected = [{"id": item_id, "type": "module", "url": card.versioned_card_url()} for item_id in ids]
+    # 5.3.3: one resource serves the card; the first keeps its ID and gets the
+    # current ?v=. It was not created by the integration, so it is not adopted.
+    expected = [{"id": first, "type": "module", "url": card.versioned_card_url()}]
     assert list(resources.async_items()) == expected
     assert await _owned(hass) == []
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -53,12 +66,12 @@ async def test_manual_same_url_duplicates_survive_setup_reload_and_unload(hass):
 
 async def test_owned_id_survives_runtime_restart_and_version_upgrade(hass):
     resources = await _resources(hass)
-    assert await card.async_register_card(hass) == "resource"
+    assert await _register(hass) == "integration"
     original = list(resources.async_items())[0]
     assert await _owned(hass) == [original]
     hass.data.pop(RUNTIME_KEY, None)
     with patch.object(card, "VERSION", "next-version"):
-        assert await card.async_register_card(hass) == "resource"
+        assert await _register(hass) == "integration"
         updated = list(resources.async_items())[0]
         assert updated["url"] == card.versioned_card_url()
     assert updated["id"] == original["id"]
@@ -67,34 +80,34 @@ async def test_owned_id_survives_runtime_restart_and_version_upgrade(hass):
     await card.async_unregister_card(hass)
     assert list(resources.async_items()) == []
     assert await _owned(hass) == []
-    await card.async_register_card(hass)
+    await _register(hass)
     assert list(resources.async_items())[0]["id"] != original["id"]
 
 
 @pytest.mark.parametrize("existing_first", [True, False])
-async def test_hacs_and_manual_duplicates_are_preserved(hass, existing_first):
+async def test_hacs_and_own_path_duplicates_leave_one_resource(hass, existing_first):
     resources = await _resources(hass)
     if not existing_first:
-        await card.async_register_card(hass)
+        await _register(hass)
     for url in ("/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js?hacstag=1", CARD_URL, f"{CARD_URL}?manual=2"):
         await resources.async_create_item({"res_type": "module", "url": url})
-    foreign = deepcopy([item for item in resources.async_items() if item["url"] != card.versioned_card_url()])
-    assert await card.async_register_card(hass) == "migration_required"
-    # The HACS copy stays as it is; resources on the integration's path keep
-    # their IDs and get the current ?v= (5.3.2).
-    for item in foreign:
-        if item["url"].startswith(CARD_URL):
-            item["url"] = card.versioned_card_url()
-    assert list(resources.async_items()) == foreign
+    before = list(resources.async_items())
+    created = await _owned(hass)
+    assert await _register(hass) == "integration"
+    # Without a Dashboard download on disk the integration's copy serves the card:
+    # the resource it created stays (else the first on its path, else the HACS one).
+    keep = created[0]["id"] if created else before[1]["id"]
+    assert list(resources.async_items()) == [{"id": keep, "type": "module", "url": card.versioned_card_url()}]
+    assert await _owned(hass) == (list(resources.async_items()) if created else [])
     await card.async_unregister_card(hass)
-    assert list(resources.async_items()) == foreign
+    assert list(resources.async_items()) == ([] if created else [{"id": keep, "type": "module", "url": card.versioned_card_url()}])
     assert await _owned(hass) == []
 
 
 @pytest.mark.parametrize("edit", ["url", "type", "delete"])
 async def test_user_edit_or_deletion_relinquishes_owned_id(hass, edit):
     resources = await _resources(hass)
-    await card.async_register_card(hass)
+    await _register(hass)
     original = list(resources.async_items())[0]
     if edit == "delete":
         await resources.async_delete_item(original["id"])
@@ -110,7 +123,7 @@ async def test_user_edit_or_deletion_relinquishes_owned_id(hass, edit):
 
 async def test_concurrent_registration_creates_one_durable_id(hass):
     resources = await _resources(hass)
-    await asyncio.gather(*(card.async_register_card(hass) for _ in range(3)))
+    await asyncio.gather(*(_register(hass) for _ in range(3)))
     items = list(resources.async_items())
     assert len(items) == 1
     assert await _owned(hass) == items
@@ -139,16 +152,16 @@ async def test_ownership_save_failure_rolls_back_only_created_id(hass, swallowed
 
         failure = patch.object(Store, "async_save", fail_save)
     with failure, pytest.raises((ValueError, OSError)):
-        await card.async_register_card(hass)
+        await _register(hass)
     assert list(resources.async_items()) == [unrelated]
     assert await _owned(hass) == []
-    await card.async_register_card(hass)
+    await _register(hass)
     assert len(await _owned(hass)) == 1
 
 
 async def test_delete_failure_retains_ownership_for_retry(hass):
     resources = await _resources(hass)
-    await card.async_register_card(hass)
+    await _register(hass)
     before = deepcopy(list(resources.async_items()))
     with patch.object(resources, "async_delete_item", AsyncMock(side_effect=OSError("delete unavailable"))):
         with pytest.raises(OSError):
@@ -162,7 +175,7 @@ async def test_delete_failure_retains_ownership_for_retry(hass):
 
 async def test_unavailable_collection_preserves_receipts_for_retry(hass):
     resources = await _resources(hass)
-    await card.async_register_card(hass)
+    await _register(hass)
     before = deepcopy(list(resources.async_items()))
     lovelace = hass.data.pop("lovelace")
     try:
@@ -178,7 +191,7 @@ async def test_unavailable_collection_preserves_receipts_for_retry(hass):
 
 async def test_manual_edit_during_ownership_read_is_not_deleted(hass):
     resources = await _resources(hass)
-    await card.async_register_card(hass)
+    await _register(hass)
     owned = deepcopy(list(resources.async_items())[0])
     original_load = Store.async_load
     edited = False
@@ -227,7 +240,7 @@ async def test_failed_creation_receipt_preserves_same_id_edited_during_save(hass
 
     failure = patch.object(Store, "_async_write_data", fail_write) if swallowed else patch.object(Store, "async_save", fail_save)
     with failure, pytest.raises((ValueError, OSError)):
-        await card.async_register_card(hass)
+        await _register(hass)
     assert edited is not None
     assert list(resources.async_items()) == [unrelated, edited]
     assert await _owned(hass) == []
@@ -235,25 +248,25 @@ async def test_failed_creation_receipt_preserves_same_id_edited_during_save(hass
 
 async def test_yaml_fallback_is_removed_without_touching_other_modules(hass):
     from homeassistant.components import frontend
-    from unittest.mock import patch
     modules = frontend.UrlManager(lambda *_: None, ["/user-module.js"])
     hass.data[frontend.DATA_EXTRA_MODULE_URL] = modules
+    receipt = card.new_receipt()
     with patch.object(card, "_lovelace_mode", return_value="yaml"):
-        assert await card.async_register_card(hass) == "extra_js_url"
+        assert await card.async_reconcile_card(hass, receipt) == "extra_module"
     assert modules.urls == {"/user-module.js", card.versioned_card_url()}
-    await card.async_unregister_card(hass)
+    await _unregister(hass, receipt)
     assert modules.urls == {"/user-module.js"}
 
 
 async def test_preexisting_yaml_module_is_not_adopted(hass):
     from homeassistant.components import frontend
-    from unittest.mock import patch
     before = {"/user-module.js", card.versioned_card_url()}
     modules = frontend.UrlManager(lambda *_: None, list(before))
     hass.data[frontend.DATA_EXTRA_MODULE_URL] = modules
+    receipt = card.new_receipt()
     with patch.object(card, "_lovelace_mode", return_value="yaml"):
-        await card.async_register_card(hass)
-    await card.async_unregister_card(hass)
+        await card.async_reconcile_card(hass, receipt)
+    await _unregister(hass, receipt)
     assert modules.urls == before
 
 

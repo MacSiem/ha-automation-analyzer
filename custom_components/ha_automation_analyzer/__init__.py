@@ -20,7 +20,9 @@ from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, DOMAIN, SERVICE_REFRESH
 from .coordinator import AutomationAnalyzerCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-ISSUE_LEGACY_RESOURCE = "legacy_card_resource"
+# Repair of 5.3.2. The card source is now settled automatically, so an
+# open issue is removed on start-up after an update instead of staying in Repairs.
+_RETIRED_ISSUES = ("legacy_card_resource",)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 DATA_WS = f"{DOMAIN}_ws_registered"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
@@ -29,14 +31,28 @@ PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 @dataclass(slots=True)
 class RuntimeData:
     coordinator: AutomationAnalyzerCoordinator
-    panel_registered: bool = False
-    card_registration: str | None = None
+    frontend: dict | None = None
+
+    @property
+    def panel_registered(self) -> bool:
+        return bool(self.frontend and self.frontend.get("panel") is not None)
+
+    @property
+    def card_registration(self) -> str | None:
+        return self.frontend.get("result") if self.frontend else None
 
 
 type AutomationAnalyzerConfigEntry = ConfigEntry[RuntimeData]
 
 
+def _delete_retired_issues(hass: HomeAssistant) -> None:
+    for issue_id in _RETIRED_ISSUES:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    _delete_retired_issues(hass)
+
     async def _async_refresh(call: ServiceCall) -> ServiceResponse:
         # Same rule as Home Assistant admin services: a user call needs an
         # administrator; calls without a user (automations, scripts) are allowed.
@@ -72,18 +88,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfig
         websocket_api.async_register(hass)
         hass.data[DATA_WS] = True
     await frontend.async_register_static(hass)
-    runtime.card_registration = await frontend.async_register_card(hass)
-    if runtime.card_registration == "migration_required":
-        # A HACS Dashboard (or other) copy of the card is still a resource; the
-        # repair switches it to the integration's copy without a gap.
-        ir.async_create_issue(
-            hass, DOMAIN, ISSUE_LEGACY_RESOURCE, is_fixable=True,
-            severity=ir.IssueSeverity.WARNING, translation_key=ISSUE_LEGACY_RESOURCE,
-        )
-    elif runtime.card_registration != "extra_js_url":
-        ir.async_delete_issue(hass, DOMAIN, ISSUE_LEGACY_RESOURCE)
-    if entry.options.get(CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL):
-        runtime.panel_registered = await frontend.async_register_panel(hass)
+    # One source of the card (the newer of the integration's copy and a Dashboard
+    # download), followed while HA runs; the panel imports the same module.
+    runtime.frontend = await frontend.async_register(
+        hass, entry.options.get(CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     async def _async_started(_hass: HomeAssistant) -> None:
@@ -101,18 +109,24 @@ async def _async_options_updated(hass: HomeAssistant, entry: AutomationAnalyzerC
 
 async def async_unload_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if entry.runtime_data.panel_registered:
-        frontend.async_unregister_panel(hass)
-        entry.runtime_data.panel_registered = False
+    await frontend.async_unregister(hass, entry.runtime_data.frontend)
+    entry.runtime_data.frontend = None
+    if entry.disabled_by is not None:
+        # Disabled: hand the card back to the Dashboard download (if any), as on removal.
+        await _async_hand_back_card(hass)
     return unloaded
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> None:
-    ir.async_delete_issue(hass, DOMAIN, ISSUE_LEGACY_RESOURCE)
+    _delete_retired_issues(hass)
+    await _async_hand_back_card(hass)
+    await frontend.async_unregister_card(hass)
+
+
+async def _async_hand_back_card(hass: HomeAssistant) -> None:
     try:
-        # Its static path is gone after the next restart, so a resource on it
-        # (for example the one the repair switched) would only show an error.
+        # With the Dashboard download on disk its resource takes over in place;
+        # otherwise the integration's resource goes, since its path is gone after a restart.
         await frontend.async_remove_card_resources(hass)
     except Exception:  # noqa: BLE001 - removal must not fail on a resource error
-        _LOGGER.warning("Automation Analyzer resource could not be removed with the integration", exc_info=True)
-    await frontend.async_unregister_card(hass)
+        _LOGGER.warning("Automation Analyzer resource could not be handed back", exc_info=True)
