@@ -29,7 +29,8 @@ function _migrationNotice(card) {
   if (!(card._hass.config?.components || []).includes('ha_automation_analyzer')) return '';
   if (!_aaForeignCardCopy(card.ownerDocument || document)) return '';
   const pl = card._lang === 'pl';
-  const link = `<a class="migration-link" href="${pl ? _AA_README_MOVE_PL : _AA_README_MOVE_EN}" target="_blank" rel="noopener" style="color:var(--primary-color,#03a9f4)">${pl ? 'Migracja z Dashboard do Integration' : 'Moving from Dashboard to Integration'}</a>`;
+  // A link inside running text: inline, exempt from the 44 px control size so the lines keep their spacing.
+  const link = `<a class="migration-link" href="${pl ? _AA_README_MOVE_PL : _AA_README_MOVE_EN}" target="_blank" rel="noopener" style="display:inline;min-height:0 !important;min-width:0 !important;color:var(--primary-color,#03a9f4)">${pl ? 'Migracja z Dashboard do Integration' : 'Moving from Dashboard to Integration'}</a>`;
   const text = pl
     ? `Karta Automation Analyzer ładuje się też ze starego zasobu HACS (Dashboard). Integracja dostarcza kartę sama — wykonaj kroki „${link}” z README, żeby karta ładowała się raz.`
     : `The Automation Analyzer card also loads from the old HACS (Dashboard) resource. The integration provides the card itself — follow “${link}” in the README so the card loads once.`;

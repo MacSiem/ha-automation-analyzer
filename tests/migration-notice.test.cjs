@@ -43,6 +43,7 @@ for (const source of ['ha-automation-analyzer.js', 'custom_components/ha_automat
       assert.equal(link.getAttribute('href'), 'https://github.com/MacSiem/ha-automation-analyzer#moving-from-dashboard-to-integration');
       assert.equal(link.getAttribute('target'), '_blank');
       assert.equal(link.getAttribute('rel'), 'noopener');
+      assert.match(link.getAttribute('style'), /display:inline;min-height:0 !important;min-width:0 !important/, 'stays inline in the text');
       assert.doesNotMatch(box.textContent, /wait|30|transition/i, 'no transition-period wording');
       assert.match(box.getAttribute('style'), /position:relative;/);
       assert.match(box.getAttribute('style'), /padding-inline-end:52px/);
