@@ -1,5 +1,21 @@
 # Changelog — Automation Analyzer
 
+## 5.3.3 (2026-12-07)
+
+**Changed**
+
+- Nothing to migrate. A Dashboard (card-only) install from HACS keeps working and keeps getting updates; adding the integration is optional and needs no further steps. On its own the card does everything the last card-only release (4.2.2) did, including trace statistics from Home Assistant on request.
+- With both installed, the card loads from exactly one of them: the newer copy, and the integration's copy when both have the same version. The integration settles this at start-up and again whenever dashboard resources change, so removing, updating or downloading the Dashboard entry again in HACS needs no restart and no repair. A resource is switched in place (same entry), and only at the integration's own path, `/hacsfiles/ha-automation-analyzer/ha-automation-analyzer.js` or `/local/community/ha-automation-analyzer/ha-automation-analyzer.js`; copies at other paths are left as they are.
+- The sidebar panel imports the same card module as the dashboards, so panel and cards always run one version.
+- With YAML-managed resources nothing is edited; the integration adds the card as a frontend module only when the resources list no copy that can load, also after the Dashboard entry is removed while Home Assistant runs.
+- Removing or disabling the integration hands the card back to the Dashboard entry if it is still installed, instead of removing the resource.
+
+**Removed**
+
+- The repair *Switch the Automation Analyzer resource*. An existing one is removed when Home Assistant starts.
+- The installation and double-load notices in the card.
+- The README migration steps, replaced by *Nothing to do when you update*.
+
 ## 5.3.2 (2026-12-07)
 
 - Moving from the Dashboard install to the Integration has no downtime: the repair **Switch the Automation Analyzer resource** in Settings → Repairs points the existing HACS resource (`/hacsfiles/ha-automation-analyzer/…` or `/local/community/ha-automation-analyzer/…`) at the integration's copy in place, so cards never lose their module, and afterwards removing the Dashboard entry in HACS deletes only its files. Nothing changes until you submit the repair. Copies at other paths and YAML-managed resources are left to the administrator, an outdated `?v=` on the integration's resource is updated at start-up, and removing the integration also removes its resource.
