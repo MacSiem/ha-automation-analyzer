@@ -2552,6 +2552,14 @@ const _AA_LIST_CSS_V53 = `
 }
 `;
 
+// 5.3.1: in a narrow card the search field takes its own row, so its
+// placeholder ("Search automations…", "Szukaj automatyzacji…") is never cut.
+const _AA_FILTER_CSS_V531 = `
+@container (max-width: 500px) {
+  .filter-bar input[type="text"] { flex:1 1 100%; min-width:0; }
+}
+`;
+
 function _aaShapeNodesV53(nodes) {
   return nodes.filter(node => node.nodeType === 3 || (node.nodeType === 1 && !node.classList.contains('aa-tab-picker')));
 }
@@ -2859,6 +2867,33 @@ const createPanelToolbar = () => {
   };
 };
 // HA_PANEL_TOOLBAR_END
+
+// 5.3.1: durations read the way people say them, in the Home Assistant number
+// format: milliseconds only below one second ("850 ms"), then seconds with one
+// decimal ("38,1 s"), from one minute minutes and seconds ("2 min 5 s"), from
+// one hour hours and minutes. The number and its unit never break apart.
+const AA_NUMBER_LOCALES = { comma_decimal: 'en-US', decimal_comma: 'de-DE', space_comma: 'fr-FR' };
+function aaNumberLocale(hass) {
+  const format = hass?.locale?.number_format;
+  if (format === 'system') return undefined;
+  if (AA_NUMBER_LOCALES[format]) return AA_NUMBER_LOCALES[format];
+  return hass?.locale?.language || hass?.language || undefined;
+}
+function aaDuration(ms, hass, { signed = false } = {}) {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
+  const locale = aaNumberLocale(hass);
+  const number = (value, digits) => {
+    const options = { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: hass?.locale?.number_format !== 'none' };
+    try { return new Intl.NumberFormat(locale, options).format(value); } catch (_) { return new Intl.NumberFormat('en-US', options).format(value); }
+  };
+  const sign = ms < 0 ? '\u2212' : signed && ms > 0 ? '+' : '';
+  const abs = Math.abs(ms), unit = (value, name) => `${value}\u00a0${name}`;
+  if (Math.round(abs) < 1000) return sign + unit(number(Math.round(abs), 0), 'ms');
+  if (Math.round(abs / 100) < 600) return sign + unit(number(Math.round(abs / 100) / 10, 1), 's');
+  const seconds = Math.round(abs / 1000), hours = Math.floor(seconds / 3600), minutes = Math.floor(seconds % 3600 / 60), rest = seconds % 60;
+  if (hours) return sign + unit(number(hours, 0), 'h') + (minutes ? ' ' + unit(number(minutes, 0), 'min') : '');
+  return sign + unit(number(minutes, 0), 'min') + (rest ? ' ' + unit(number(rest, 0), 's') : '');
+}
 
 class HAAutomationAnalyzer extends HTMLElement {
   constructor() {
@@ -4525,7 +4560,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       const statusLabel = step.status === 'error' ? this._t.timelineFail
         : step.status === 'changed' ? this._t.timelineChanged
         : step.status === 'skipped' ? this._t.timelineSkipped : this._t.timelinePass;
-      const relStr = `+${step.offset_ms}ms`;
+      const relStr = aaDuration(step.offset_ms, this._hass, { signed: true }) || `+${step.offset_ms}ms`;
 
       // Pretty path label: trigger/0 → Trigger 1, condition/0 → Condition 1, action/0/... → Action 1 > ...
       const parts = stepPath.split('/');
@@ -4579,7 +4614,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       removed ? `${removed} ${this._lang === 'pl' ? 'usuniętych kroków' : 'steps removed'}` : ''
     ].filter(Boolean);
     return `<div id="tl-comparison-result" class="tl-comparison" role="status" tabindex="-1">
-      <strong>${_esc(runLabel)}</strong>${run.delta_ms === null ? '' : ` (${run.delta_ms > 0 ? '+' : ''}${run.delta_ms}ms)`}
+      <strong>${_esc(runLabel)}</strong>${run.delta_ms === null ? '' : ` (${aaDuration(run.delta_ms, this._hass, { signed: true })})`}
       ${details.length ? `<div>${details.map(_esc).join(' · ')}</div>` : ''}
     </div>`;
   }
@@ -5423,7 +5458,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         ? filteredAutos.map(a => {
             const stateClass = a.isFailed ? "error" : a.state === "on" ? "on" : "off";
             const timeStr = this._formatTimeSince(a.lastTriggered);
-            const execStr = typeof a.avgExecutionTime === "number" ? `${a.avgExecutionTime}ms` : "";
+            const execStr = typeof a.avgExecutionTime === "number" ? aaDuration(a.avgExecutionTime, this._hass) : "";
             const countStr = a.todayCount > 0 ? `${a.todayCount}\u00d7` : "";
             return `<div class="auto-item-full" role="button" tabindex="0" data-automation-id="${_esc(a.automationId)}">
               <span class="auto-state-dot ${stateClass}"></span>
@@ -5507,7 +5542,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           <h2 class="card-title">${this._t.statistics}</h2>
           <div class="stats">
             <div class="stat">
-              <div class="stat-value">${stats.avgTime === null ? '\u2014' : `${stats.avgTime}ms`}</div>
+              <div class="stat-value">${stats.avgTime === null ? '\u2014' : aaDuration(stats.avgTime, this._hass)}</div>
               <div class="stat-label">${this._t.avgTimeLabel}</div>
             </div>
             <div class="stat">
@@ -5534,7 +5569,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         ? slowPaginated.map(a => `
             <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
-              <span class="badge badge-warn">${Math.round(a.avgExecutionTime)}ms</span>
+              <span class="badge badge-warn">${aaDuration(a.avgExecutionTime, this._hass)}</span>
               <span class="auto-arrow">\u203A</span>
             </div>`).join("")
         : `<div class="empty-state">${hasTraceStatistics ? this._t.noSlowAutomations : this._t.noTraceOptimizationData}</div>`;
@@ -5635,7 +5670,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         const dateLabel = Number.isFinite(date.getTime())
           ? this._formatDateTime(date)
           : `${this._t.timelineRun} ${index + 1}`;
-        const duration = run.run_duration_ms === null ? (this._lang === 'pl' ? 'w toku' : 'running') : `${run.run_duration_ms}ms`;
+        const duration = run.run_duration_ms === null ? (this._lang === 'pl' ? 'w toku' : 'running') : aaDuration(run.run_duration_ms, this._hass);
         return `${dateLabel} · ${duration}`;
       };
       const timelinePage = _aaPaginateTraceRuns(this._timelineRuns, {
@@ -5730,7 +5765,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           <div class="tl-meta-row">
             ${statusBadge}
             ${startDate && Number.isFinite(startDate.getTime()) ? `<span>${_esc(this._formatDateTime(startDate))}</span>` : ''}
-            ${totalDuration !== null ? `<span>${totalDuration}ms ${this._lang === 'pl' ? 'łącznie' : 'total'}</span>`
+            ${totalDuration !== null ? `<span>${aaDuration(totalDuration, this._hass)} ${this._lang === 'pl' ? 'łącznie' : 'total'}</span>`
               : `<span>${trace.run_state === 'running' ? (this._lang === 'pl' ? 'w toku' : 'running')
                 : (this._lang === 'pl' ? 'Nie zmierzono' : 'Not measured')}</span>`}
           </div>
@@ -5885,7 +5920,7 @@ ${styles}
           .page-size-select { font-size: 11px; padding: 4px 24px 4px 6px; }
         }
 
-${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}
+${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}
 </style>
       ${this._layout?.show_help === false ? '' : _renderLocalIntro(this._lang)}
       ${_migrationNotice(this)}

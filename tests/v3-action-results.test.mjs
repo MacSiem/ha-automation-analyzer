@@ -67,11 +67,11 @@ for (const language of ['en', 'pl']) {
       } else assert.equal(card._timelineData.trace.run_duration_ms, scenario.duration);
       const meta = card.shadowRoot.querySelector('.tl-meta-row')?.textContent || '';
       if (scenario.duration === null && !scenario.malformed) {
-        assert.doesNotMatch(meta, /\b0ms/);
+        assert.doesNotMatch(meta, /\b0\s?ms/);
         assert.match(meta, scenario.state === 'running'
           ? language === 'pl' ? /w toku/ : /running/
           : language === 'pl' ? /Nie zmierzono/ : /Not measured/);
-      } else if (scenario.duration === 0) assert.match(meta, /\b0ms/);
+      } else if (scenario.duration === 0) assert.match(meta, /\b0\u00a0ms total|\b0\u00a0ms łącznie/);
       assert.doesNotMatch(card.shadowRoot.innerHTML, /PRIVATE_NODE_ERROR|private_resident|private-running-context/);
 
       if (scenario.expected === 'success') {
