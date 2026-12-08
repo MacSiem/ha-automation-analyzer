@@ -3043,6 +3043,8 @@ class HAAutomationAnalyzer extends HTMLElement {
     const nextTraceTimezone = this._aaCalendarZoneV3(hass);
     const traceTimezoneChanged = this._lastTraceTimezoneV3 !== nextTraceTimezone;
     const previousHass = this._hass;
+    const displayLocaleChanged = ['language', 'time_zone', 'time_format', 'date_format']
+      .some(key => previousHass?.locale?.[key] !== hass?.locale?.[key]);
     const hassChanged = previousHass !== hass;
     const nextConnection = hass?.connection || null;
     const nextRole = hass?.user && typeof hass.user.is_admin === 'boolean'
@@ -3094,7 +3096,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       timelineInvalidated = true;
     }
     if (!hass || !this.isConnected) return;
-    if (timelineInvalidated || traceSnapshotChanged || traceTimezoneChanged || languageChanged) this._rerenderContent();
+    if (timelineInvalidated || traceSnapshotChanged || traceTimezoneChanged || languageChanged || displayLocaleChanged) this._rerenderContent();
     if (hassChanged && traceSnapshotChanged && this._loadingInProgress) {
       this._activeLoadToken = null;
       this._pendingLoad = true;
@@ -3897,7 +3899,8 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   _formatDateTime(date, options = {}) {
     const locale = this._hass?.locale || {};
-    const timeZone = this._aaCalendarZoneV3();
+    // Display follows the HA profile; trace/calendar aggregation remains in the server zone.
+    const timeZone = locale.time_zone === 'local' ? undefined : this._aaCalendarZoneV3();
     const hour12 = locale.time_format === '12' ? true : locale.time_format === '24' ? false : undefined;
     return date.toLocaleString(this._hass?.language || locale.language || (this._lang === 'pl' ? 'pl-PL' : 'en-US'), { ...options, timeZone, hour12 });
   }

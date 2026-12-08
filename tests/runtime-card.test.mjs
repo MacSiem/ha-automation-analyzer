@@ -1209,3 +1209,19 @@ test('timeline datetime uses HA timezone and selected 24 hour format', { concurr
   const formatted = card._formatDateTime(new Date('2026-10-25T01:30:00Z'), { hour: '2-digit', minute: '2-digit' });
   assert.equal(formatted, '02:30');
 });
+
+test('timeline and last-updated clock respect local/server and 12/24 preferences', async t => {
+  const shell = createShell(); t.after(() => shell.dispose());
+  const hass = createHassFixture({ label: 'timezone-preferences' });
+  hass.config.time_zone = 'Europe/Warsaw';
+  const card = shell.mount(hass); await waitForLoaded(card);
+  const instant = new Date('2026-01-15T12:34:00Z');
+  for (const language of ['en', 'pl']) for (const time_zone of ['local', 'server']) for (const time_format of ['12', '24']) {
+    card._hass = { ...hass, language, locale: { language, time_zone, time_format } };
+    const options = { hour: '2-digit', minute: '2-digit', hour12: time_format === '12', ...(time_zone === 'server' ? { timeZone: 'Europe/Warsaw' } : {}) };
+    const expected = new Intl.DateTimeFormat(language, options).format(instant);
+    assert.equal(card._formatDateTime(instant, { hour: '2-digit', minute: '2-digit' }), expected, `${language}/${time_zone}/${time_format}`);
+    card._lastUpdated = instant;
+    assert.equal(card._formatLastUpdated(), expected, `header ${language}/${time_zone}/${time_format}`);
+  }
+});
