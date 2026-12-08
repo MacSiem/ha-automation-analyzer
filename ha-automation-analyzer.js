@@ -2498,8 +2498,9 @@ const _AA_CONTROL_CSS = `
 .aa-tab-picker { display:flex;flex-direction:column;gap:6px;margin-bottom:16px; }
 .aa-tab-picker select { width:100%;font:inherit;padding:8px;color:var(--bento-text);background:var(--bento-card);border:1px solid var(--bento-border);border-radius:8px; }
 .aa-tab-picker[hidden],.tabs[hidden] { display:none !important; }
-.tabs { flex-wrap:wrap !important;overflow:visible !important;max-width:100%; }
+.tabs { flex-wrap:nowrap !important;overflow-x:auto !important;overflow-y:hidden !important;padding:4px !important;max-width:100%; }
 .tabs .tab-btn { white-space:nowrap;flex:0 0 auto;max-width:100%; }
+@container (max-width: 500px) { .tabs .tab-btn { padding-inline:4px !important; } }
 .auto-item,.auto-item-full { min-height:44px; }
 .auto-item { flex-wrap:wrap; }
 .auto-item .auto-name { flex:1 1 160px;min-width:0;max-width:100%;white-space:normal;overflow-wrap:break-word; }

@@ -183,7 +183,7 @@ test('control CSS wraps prose without !important and keeps tab labels on one lin
   assert.match(css, /:host button,:host summary,:host a\[href\] \{ white-space:normal;overflow-wrap:break-word; \}/);
   assert.match(css, /\.tabs \.tab-btn \{ white-space:nowrap;flex:0 0 auto;max-width:100%; \}/);
   assert.doesNotMatch(css, /white-space:normal !important/);
-  assert.doesNotMatch(css, /flex-wrap: nowrap !important/);
+  assert.match(css, /\.tabs \{ flex-wrap:nowrap !important;overflow-x:auto !important;overflow-y:hidden !important;padding:4px !important;max-width:100%; \}/);
   assert.ok(card.shadowRoot.querySelector('#aa-tab-picker'), 'narrow tab picker is still bound');
 });
 
