@@ -2704,22 +2704,29 @@ function aaPlural(count, pl, forms) {
   const few = count % 10 >= 2 && count % 10 <= 4 && !(count % 100 >= 12 && count % 100 <= 14);
   return `${count} ${count === 1 ? forms[0] : few ? forms[1] : forms[2]}`;
 }
+// A system date format uses the browser region even when HA uses another language.
+function aaDateLocale(hass) {
+  return hass?.locale?.date_format === 'system' ? Intl.DateTimeFormat().resolvedOptions().locale
+    : (hass?.language || hass?.locale?.language || 'en');
+}
+function aaFormatDateTime(hass, date, options = {}) {
+  const locale = hass?.locale || {};
+  const hasDate = Object.keys(options).some(key => ['year', 'month', 'day', 'weekday', 'dateStyle'].includes(key)) || !Object.keys(options).length;
+  const language = hasDate ? aaDateLocale(hass) : (locale.time_format === 'system' ? Intl.DateTimeFormat().resolvedOptions().locale : (hass?.language || locale.language || 'en'));
+  const hour12 = locale.time_format === '12' ? true : locale.time_format === '24' ? false : undefined;
+  let timeZone = locale.time_zone === 'local' ? undefined : (hass?.config?.time_zone || 'UTC');
+  try { if (timeZone) new Intl.DateTimeFormat('en', { timeZone }); } catch (_) { timeZone = 'UTC'; }
+  const hourCycle = locale.time_format === 'system' ? new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle : undefined;
+  return new Intl.DateTimeFormat(language, { ...options, timeZone, hour12, hourCycle }).format(date);
+}
 // Clock of the last analysis in the user's HA time settings; a date is added
 // when it is more than 20 hours away.
 function aaClock(hass, stamp, now = Date.now()) {
   const date = new Date(stamp);
   if (!Number.isFinite(date.getTime())) return '';
   const options = { hour: '2-digit', minute: '2-digit' };
-  const format = hass?.locale?.time_format;
-  if (format === '12') options.hourCycle = 'h12';
-  else if (format === '24') options.hourCycle = 'h23';
   if (Math.abs(now - date.getTime()) > 20 * 3600000) { options.day = 'numeric'; options.month = 'short'; }
-  const zone = hass?.locale?.time_zone === 'local' ? null : hass?.config?.time_zone;
-  const language = hass?.locale?.language || hass?.language || 'en';
-  for (const attempt of [{ ...options, ...(zone ? { timeZone: zone } : {}) }, options]) {
-    try { return new Intl.DateTimeFormat(language, attempt).format(date); } catch (_) { /* next attempt */ }
-  }
-  return '';
+  try { return aaFormatDateTime(hass, date, options); } catch (_) { return ''; }
 }
 const AA_WORDS = {
   en: { name: 'Automations', loading: 'Loading…', none: 'No automations', noData: 'No data',
@@ -3898,11 +3905,7 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   _formatDateTime(date, options = {}) {
-    const locale = this._hass?.locale || {};
-    // Display follows the HA profile; trace/calendar aggregation remains in the server zone.
-    const timeZone = locale.time_zone === 'local' ? undefined : this._aaCalendarZoneV3();
-    const hour12 = locale.time_format === '12' ? true : locale.time_format === '24' ? false : undefined;
-    return date.toLocaleString(this._hass?.language || locale.language || (this._lang === 'pl' ? 'pl-PL' : 'en-US'), { ...options, timeZone, hour12 });
+    return aaFormatDateTime(this._hass, date, options);
   }
 
   _formatLastUpdated() {
@@ -4639,6 +4642,14 @@ class HAAutomationAnalyzer extends HTMLElement {
     return `${value('year')}-${value('month')}-${value('day')}`;
   }
 
+  _aaBucketLabelV3(id) {
+    // A bucket is a server-calendar day, not an instant in the user's zone.
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(id)) return id;
+    const date = new Date(`${id}T12:00:00Z`);
+    if (!Number.isFinite(date.getTime())) return id;
+    return new Intl.DateTimeFormat(aaDateLocale(this._hass), { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date);
+  }
+
   _buildChartModelsV3() {
     const pl = this._lang === 'pl';
     const cap = this._traceStatsCapability;
@@ -4654,7 +4665,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       ...metadata, rows: Object.freeze(rows.map(row => Object.freeze(row))) });
     const top = available ? this.getTopAutomations(5) : [];
     const today = top.some(row => row.todayCount > 0);
-    const days = summary ? summary.daily_counts.map(row => ({ id: row.date, label: row.date, value: row.count })) : [];
+    const days = summary ? summary.daily_counts.map(row => ({ id: row.date, label: this._aaBucketLabelV3(row.date), value: row.count })) : [];
     if (available && !summary) {
       const key = this._aaDayKeyV3(cap.observed_at, timezone);
       if (key) {
@@ -4664,7 +4675,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         // Step calendar keys, never milliseconds between local midnights (23/25-hour days).
         for (let i = 13; i >= 0; i--) {
           const id = new Date(Date.UTC(y, m - 1, d - i)).toISOString().slice(0, 10);
-          days.push({ id, label: id, value: counts.get(id) || 0 });
+          days.push({ id, label: this._aaBucketLabelV3(id), value: counts.get(id) || 0 });
         }
       }
     }
@@ -4712,7 +4723,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       <h2 class="card-title">${_esc(model.title)}</h2>
       <p class="aa-chart-caption">${caveat}</p>
       ${key === 'exec-dist' && model.source ? `<p class="aa-chart-caption">${model.measuredCount}/${model.executionCount} ${pl ? 'wykonań z pomiarem czasu; pozostałe bez pomiaru.' : 'runs with duration measurements; remaining durations unavailable.'}</p>` : ''}
-      <p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(model.source || '—')}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at || '—')}</p>
+      <p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(model.source || '—')}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at && Number.isFinite(Date.parse(model.observed_at)) ? this._formatDateTime(new Date(model.observed_at)) : '—')}</p>
       <div class="aa-chart-controls" role="group" aria-label="${pl ? 'Widok' : 'View'}">
         <button type="button" data-aa-chart-control="chart" aria-pressed="${state.view === 'chart'}">${pl ? 'Wykres' : 'Chart'}</button>
         <button type="button" data-aa-chart-control="data" aria-pressed="${state.view === 'data'}">${pl ? 'Dane' : 'Data'}</button>

@@ -140,3 +140,21 @@ test('manual retry after an empty snapshot reads fresh data instead of the empty
   await waitFor(() => !f.card._traceStatsLoading && f.card._traceStatsCapability?.status === 'available', 'fresh source after explicit retry');
   assert.equal(f.card._aaChartModelsV3['exec-dist'].measuredCount, 5);
 });
+
+test('profile formats snapshot instants while day buckets retain HA calendar identity', async t => {
+  const f = await fixture(t, { zone: 'Europe/Warsaw' });
+  const original = plain(f.card._aaChartModelsV3.sparkline.rows.map(({id,value}) => [id,value]));
+  const instant = new Date('2026-01-15T12:34:00Z');
+  for (const language of ['pl', 'en']) for (const time_zone of ['local', 'server']) for (const date_format of ['language', 'system']) {
+    f.card._hass = { ...f.hass, language, locale: { language, time_zone, time_format: '24', date_format } };
+    f.card._buildChartModelsV3();
+    const model = f.card._aaChartModelsV3.sparkline;
+    assert.deepEqual(plain(model.rows.map(({id,value}) => [id,value])), original);
+    const locale = date_format === 'system' ? Intl.DateTimeFormat().resolvedOptions().locale : language;
+    const date = new Date('2026-08-18T12:00:00Z');
+    assert.equal(model.rows[0].label, new Intl.DateTimeFormat(locale, {year:'numeric', month:'short', day:'numeric', timeZone:'UTC'}).format(date));
+    assert.equal(f.card._formatDateTime(instant, {year:'numeric', month:'long', day:'numeric'}), new Intl.DateTimeFormat(locale, {year:'numeric', month:'long', day:'numeric', ...(time_zone === 'server' ? {timeZone:'Europe/Warsaw'} : {})}).format(instant));
+    f.card._aaChartModelsV3 = { ...f.card._aaChartModelsV3, sparkline: { ...model, observed_at: instant.toISOString() } };
+    assert.ok(f.card._renderMeasuredChartV3('sparkline', 'test', '').includes(f.card._formatDateTime(instant)));
+  }
+});
