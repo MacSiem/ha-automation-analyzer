@@ -122,10 +122,12 @@ test('legacy full card renders byte for byte like 5.2.1 without variant', async 
   // 5.3.1: the search field takes its own row in a narrow card.
   const filterCss = current.match(/const _AA_FILTER_CSS_V531 = `([\s\S]*?)`;/)[1];
   assert.ok(rendered.includes(filterCss), 'the 5.3.1 search field CSS is part of the full card');
+  const tabRowCss = current.match(/const _AA_TAB_ROW_CSS = `([\s\S]*?)`;/)[1];
+  assert.ok(rendered.includes(tabRowCss), 'single-row tab CSS is present');
   const golden = readFileSync(LEGACY_GOLDEN, 'utf8');
   assert.match(golden, MIGRATION_NOTICE, 'the 5.2.1 render had the notice');
   assert.equal(rendered.includes('migration-notice'), false);
-  assert.equal(rendered.split(listCss).join('').split(filterCss).join(''), golden.replace(MIGRATION_NOTICE, ''));
+  assert.equal(rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join(''), golden.replace(MIGRATION_NOTICE, ''));
 });
 
 const parts = root => [...root.querySelectorAll('.aa-part')].map(text);

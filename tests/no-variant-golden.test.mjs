@@ -12,7 +12,7 @@ import { renderNoVariant } from './helpers/no-variant-render.mjs';
 const golden = JSON.parse(readFileSync(new URL('./fixtures/no-variant-render-5.3.0.json', import.meta.url), 'utf8'));
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
 // 5.3.1: the search field takes its own row in a narrow card.
-const ADDED_CSS = ['_AA_FILTER_CSS_V531'];
+const ADDED_CSS = ['_AA_FILTER_CSS_V531', '_AA_TAB_ROW_CSS'];
 
 for (const file of SOURCES) {
   test(`${file}: cards without variant render byte for byte as 5.3.0 (DOM, grid and card size)`, async () => {

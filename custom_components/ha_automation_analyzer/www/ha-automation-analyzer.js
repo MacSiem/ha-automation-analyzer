@@ -2523,6 +2523,11 @@ const _AA_LIST_CSS_V53 = `
 }
 `;
 
+const _AA_TAB_ROW_CSS = `
+.tabs { flex-wrap:nowrap !important;overflow-x:auto !important;overflow-y:hidden !important;padding:4px !important;max-width:100%; }
+@container (max-width: 500px) { .tabs .tab-btn { padding-inline:4px !important; } }
+`;
+
 // 5.3.1: in a narrow card the search field takes its own row, so its
 // placeholder ("Search automations…", "Szukaj automatyzacji…") is never cut.
 const _AA_FILTER_CSS_V531 = `
@@ -5901,7 +5906,7 @@ ${styles}
           .page-size-select { font-size: 11px; padding: 4px 24px 4px 6px; }
         }
 
-${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}
+${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
 </style>
       ${this._layout?.show_help === false ? '' : _renderLocalIntro(this._lang)}
       
