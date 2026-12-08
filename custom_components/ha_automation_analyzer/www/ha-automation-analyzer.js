@@ -2717,7 +2717,8 @@ function aaFormatDateTime(hass, date, options = {}) {
   let timeZone = locale.time_zone === 'local' ? undefined : (hass?.config?.time_zone || 'UTC');
   try { if (timeZone) new Intl.DateTimeFormat('en', { timeZone }); } catch (_) { timeZone = 'UTC'; }
   const hourCycle = locale.time_format === 'system' ? new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle : undefined;
-  return new Intl.DateTimeFormat(language, { ...options, timeZone, hour12, hourCycle }).format(date);
+  const fields = Object.keys(options).length ? options : { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' };
+  return new Intl.DateTimeFormat(language, { ...fields, timeZone, hour12, hourCycle }).format(date);
 }
 // Clock of the last analysis in the user's HA time settings; a date is added
 // when it is more than 20 hours away.

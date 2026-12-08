@@ -32,7 +32,9 @@ for (const file of SOURCES) {
       }
       assert.deepEqual(now[index].grid, expected.grid, expected.name);
       assert.equal(now[index].size, expected.size, expected.name);
-      assert.equal(html, expected.html, expected.name);
+      // The snapshot read time intentionally follows the profile instead of raw ISO.
+      const normalizeReadTime = value => value.replace(/(<p class="aa-chart-source">[^<]*<br>[^<]* · (?:Read|Odczyt): )[^<]*/g, '$1<profile time>');
+      assert.equal(normalizeReadTime(html), normalizeReadTime(expected.html), expected.name);
     }
   });
 }
