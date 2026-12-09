@@ -77,6 +77,8 @@ test('mode and keyboard point selection retain focus across locale and never rea
 test('retained ranking labels today or total according to the actual chosen counts', async t => {
   const f = await fixture(t); const before = f.hass.__calls.length;
   f.card.shadowRoot.querySelector('[data-tab="overview"]').click(); control(f, 'top-auto', 'data').click();
+  assert.equal(f.card.shadowRoot.querySelector('.health-circle').textContent.trim(), '65');
+  assert.equal(f.card.shadowRoot.querySelector('#aa-trace-errors-value').textContent.trim(), '1');
   assert.equal(f.card._aaChartModelsV3['top-auto'].rows[0].value, 3);
   assert.match(f.card.shadowRoot.querySelector('[data-aa-chart="top-auto"]').textContent, /Retained today/);
   assert.equal(f.hass.__calls.length, before);

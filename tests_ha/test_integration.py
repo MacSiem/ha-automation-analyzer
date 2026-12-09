@@ -2,16 +2,37 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 import re
 
 import pytest
 from homeassistant.components import frontend
-from homeassistant.core import HomeAssistant
+from homeassistant.components.trace import async_store_trace
+from homeassistant.components.trace.const import DATA_TRACE, DATA_TRACE_STORE
+from homeassistant.components.trace.models import RestoredTrace
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ha_automation_analyzer.const import CARD_URL, DOMAIN, PANEL_URL_PATH, VERSION
+
+
+def _failed_trace(item_id: str, started: datetime) -> dict:
+    short = {
+        "domain": "automation", "item_id": item_id, "run_id": f"run-{item_id}",
+        "state": "stopped", "script_execution": "error",
+        "timestamp": {"start": started.isoformat(), "finish": None},
+    }
+    return {
+        "short_dict": short,
+        "extended_dict": {**short, "context": Context().as_dict()},
+    }
+
+
+def _add_failed_trace(hass: HomeAssistant, item_id: str, started: datetime) -> None:
+    trace = RestoredTrace(_failed_trace(item_id, started))
+    async_store_trace(hass, trace, stored_traces=5)
 
 
 async def _setup(hass: HomeAssistant, entry: MockConfigEntry | None = None) -> MockConfigEntry:
@@ -52,6 +73,20 @@ async def test_summary_is_admin_only(hass: HomeAssistant, hass_ws_client, hass_r
     assert response["error"]["code"] == "unauthorized"
 
 
+async def test_setup_loads_core_saved_traces_before_any_admin_request(hass: HomeAssistant, monkeypatch) -> None:
+    from unittest.mock import AsyncMock
+
+    from homeassistant.util import dt as dt_util
+
+    assert await async_setup_component(hass, "trace", {})
+    key = "automation.restored"
+    load = AsyncMock(return_value={key: [_failed_trace("restored", dt_util.utcnow())]})
+    monkeypatch.setattr(hass.data[DATA_TRACE_STORE], "async_load", load)
+    await _setup(hass)
+    load.assert_awaited_once()
+    assert key in hass.data[DATA_TRACE]
+
+
 async def test_summary_returns_only_measured_aggregates(hass: HomeAssistant, hass_ws_client, monkeypatch) -> None:
     await _setup(hass)
 
@@ -78,26 +113,61 @@ def _sensor_entity_id(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> 
 
 
 @pytest.mark.parametrize("existing", [False, True])
-async def test_health_score_is_native_disabled_by_default(hass: HomeAssistant, existing: bool) -> None:
-    entry = None
+async def test_restricted_sensors_preserve_registry_without_publishing_states(
+    hass: HomeAssistant, existing: bool, hass_ws_client
+) -> None:
+    from homeassistant.auth.const import GROUP_ID_USER
+    from homeassistant.util import dt as dt_util
+
+    restricted = ("health_score", "automations_with_errors", "disabled_automations")
     registry = er.async_get(hass)
+    entry = None
+    existing_ids = {}
     if existing:
-        entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
-        entry.add_to_hass(hass)
-        registry.async_get_or_create(
-            "sensor", DOMAIN, f"{entry.entry_id}_last_analysis", config_entry=entry,
+        entry = MockConfigEntry(
+            domain=DOMAIN, data={}, options={"show_panel": False}, unique_id=DOMAIN
         )
+        entry.add_to_hass(hass)
+        for key in restricted:
+            registered = registry.async_get_or_create(
+                "sensor", DOMAIN, f"{entry.entry_id}_{key}", config_entry=entry,
+                suggested_object_id=f"custom_{key}",
+            )
+            registry.async_update_entity(registered.entity_id, name=f"Custom {key}")
+            existing_ids[key] = registered.entity_id
 
+    hass.states.async_set("automation.disabled", "off", {"id": "disabled"})
+    assert await async_setup_component(hass, "trace", {})
+    _add_failed_trace(hass, "disabled", dt_util.utcnow())
     entry = await _setup(hass, entry)
-    sensor_id = _sensor_entity_id(hass, entry, "health_score")
-    sensor = registry.async_get(sensor_id)
-    assert sensor is not None
-    assert sensor.disabled_by is er.RegistryEntryDisabler.INTEGRATION
-    assert hass.states.get(sensor_id) is None
-    assert entry.runtime_data.coordinator.health_score is None
+    member = await hass.auth.async_create_user("Household", group_ids=[GROUP_ID_USER])
+    token = await hass.auth.async_create_refresh_token(member, "http://localhost/")
+    client = await hass_ws_client(hass, hass.auth.async_create_access_token(token))
+    await client.send_json({"id": 1, "type": "get_states"})
+    response = await client.receive_json()
+    assert response["success"]
+    states = {state["entity_id"]: state for state in response["result"]}
+    for key in restricted:
+        sensor_id = _sensor_entity_id(hass, entry, key)
+        sensor = registry.async_get(sensor_id)
+        assert sensor.unique_id == f"{entry.entry_id}_{key}"
+        if existing:
+            assert entry.options == {"show_panel": False}
+            assert sensor_id == existing_ids[key]
+            assert sensor.name == f"Custom {key}"
+            assert sensor.disabled_by is None
+            assert states[sensor_id]["state"] == "unavailable"
+        else:
+            assert sensor.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+            assert sensor_id not in states
+    assert states[_sensor_entity_id(hass, entry, "total_automations")]["state"] == "1"
+    await client.send_json({"id": 2, "type": f"{DOMAIN}/summary"})
+    response = await client.receive_json()
+    assert response["error"]["code"] == "unauthorized"
+    await client.close()
 
 
-async def test_count_sensors_service_and_event(hass: HomeAssistant, monkeypatch) -> None:
+async def test_count_sensors_service_and_event(hass: HomeAssistant) -> None:
     from datetime import timedelta
 
     from homeassistant.helpers import device_registry as dr
@@ -108,21 +178,12 @@ async def test_count_sensors_service_and_event(hass: HomeAssistant, monkeypatch)
     hass.states.async_set("automation.old", "on", {"id": "old", "last_triggered": now - timedelta(days=40)})
     hass.states.async_set("automation.off", "off", {"id": "off", "last_triggered": None})
     hass.states.async_set("automation.broken", "unavailable", {})
-    traces: list[dict] = [{"domain": "automation", "item_id": "fresh", "run_id": "PRIVATE-RUN",
-                           "script_execution": "error", "timestamp": {"start": now - timedelta(hours=1), "finish": None}}]
-
-    async def trace_list(_hass, domain, item_id):
-        assert domain == "automation" and item_id is None
-        return traces
-
-    monkeypatch.setattr("custom_components.ha_automation_analyzer.coordinator.async_list_traces", trace_list)
+    assert await async_setup_component(hass, "trace", {})
+    _add_failed_trace(hass, "fresh", now - timedelta(hours=1))
     entry = await _setup(hass)
-    expected = {"automations_with_errors": "1", "stale_automations": "1",
-                "unavailable_automations": "1", "disabled_automations": "1"}
-    names = {"automations_with_errors": "Automations with errors (24 h)",
-             "stale_automations": "Automations not triggered in 30 days",
-             "unavailable_automations": "Unavailable automations",
-             "disabled_automations": "Disabled automations"}
+    expected = {"stale_automations": "1", "unavailable_automations": "1"}
+    names = {"stale_automations": "Automations not triggered in 30 days",
+             "unavailable_automations": "Unavailable automations"}
     for key, value in expected.items():
         state = hass.states.get(_sensor_entity_id(hass, entry, key))
         assert state is not None and state.state == value, (key, state)
@@ -137,17 +198,26 @@ async def test_count_sensors_service_and_event(hass: HomeAssistant, monkeypatch)
     events = []
     hass.bus.async_listen(f"{DOMAIN}_updated", events.append)
     response = await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True, return_response=True)
-    assert response == {"automations": 4, "with_errors_24h": 1, "not_triggered_30d": 1, "unavailable": 1, "disabled": 1}
+    assert response == {"automations": 4, "not_triggered_30d": 1, "unavailable": 1}
     await hass.async_block_till_done()
     assert events == [], "unchanged counts fire no event"
 
-    traces.append({"domain": "automation", "item_id": "old", "script_execution": "error",
-                   "timestamp": {"start": now - timedelta(minutes=5), "finish": None}})
+    _add_failed_trace(hass, "old", now - timedelta(minutes=5))
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert events == [], "a trace-only change does not signal through the public event"
+
+    hass.states.async_set("automation.fresh", "off", {"id": "fresh"})
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert events == [], "a disabled-count-only change does not signal through the public event"
+
+    hass.states.async_set("automation.broken_again", "unavailable", {})
     await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
     await hass.async_block_till_done()
     assert [event.data for event in events] == [
-        {"automations": 4, "with_errors_24h": 2, "not_triggered_30d": 1, "unavailable": 1, "disabled": 1}]
-    assert hass.states.get(_sensor_entity_id(hass, entry, "automations_with_errors")).state == "2"
+        {"automations": 5, "not_triggered_30d": 1, "unavailable": 2}
+    ]
 
 
 async def test_refresh_service_is_admin_only(hass: HomeAssistant, hass_read_only_user) -> None:
@@ -180,7 +250,7 @@ def _entity_id(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key: 
     return entity_id
 
 
-async def _setup_with_automations(hass: HomeAssistant, monkeypatch, *, error: bool, unavailable: bool) -> MockConfigEntry:
+async def _setup_with_automations(hass: HomeAssistant, *, error: bool, unavailable: bool) -> MockConfigEntry:
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
@@ -189,25 +259,21 @@ async def _setup_with_automations(hass: HomeAssistant, monkeypatch, *, error: bo
     hass.states.async_set("automation.fresh", "on", {"id": "fresh", "friendly_name": "PRIVATE NAME", "last_triggered": now - timedelta(hours=1)})
     if unavailable:
         hass.states.async_set("automation.broken", "unavailable", {})
-    traces = [{"domain": "automation", "item_id": "fresh", "run_id": "PRIVATE-RUN", "script_execution": "error",
-               "timestamp": {"start": now - timedelta(hours=1), "finish": None}}] if error else []
-
-    async def trace_list(_hass, domain, item_id):
-        return traces
-
-    monkeypatch.setattr("custom_components.ha_automation_analyzer.coordinator.async_list_traces", trace_list)
+    if error:
+        assert await async_setup_component(hass, "trace", {})
+        _add_failed_trace(hass, "fresh", now - timedelta(hours=1))
     return await _setup(hass)
 
 
-async def test_problem_binary_sensor_total_and_last_analysis(hass: HomeAssistant, monkeypatch) -> None:
+async def test_problem_binary_sensor_total_and_last_analysis(hass: HomeAssistant) -> None:
     from homeassistant.helpers import entity_registry as er
     from homeassistant.util import dt as dt_util
 
     before = dt_util.utcnow()
-    entry = await _setup_with_automations(hass, monkeypatch, error=True, unavailable=False)
+    entry = await _setup_with_automations(hass, error=True, unavailable=False)
     registry = er.async_get(hass)
     problem = hass.states.get(_entity_id(hass, entry, "binary_sensor", "automation_problems"))
-    assert problem.state == "on"
+    assert problem.state == "off", "a protected trace error does not set the flag"
     assert problem.attributes["device_class"] == "problem"
     assert problem.attributes["friendly_name"] == "Automation Analyzer Automation problems"
     assert "PRIVATE" not in repr(problem.attributes)
@@ -224,12 +290,12 @@ async def test_problem_binary_sensor_total_and_last_analysis(hass: HomeAssistant
     assert registry.async_get(problem.entity_id).translation_key == "automation_problems"
 
 
-async def test_problem_binary_sensor_off_and_on_for_unavailable(hass: HomeAssistant, monkeypatch) -> None:
+async def test_problem_binary_sensor_off_and_on_for_unavailable(hass: HomeAssistant) -> None:
     from datetime import timedelta
 
     from homeassistant.util import dt as dt_util
 
-    entry = await _setup_with_automations(hass, monkeypatch, error=False, unavailable=False)
+    entry = await _setup_with_automations(hass, error=False, unavailable=False)
     entity_id = _entity_id(hass, entry, "binary_sensor", "automation_problems")
     assert hass.states.get(entity_id).state == "off"
     # Not run in 30 days is information only and never a problem.
@@ -244,13 +310,13 @@ async def test_problem_binary_sensor_off_and_on_for_unavailable(hass: HomeAssist
     assert hass.states.get(entity_id).state == "on"
 
 
-async def test_refresh_button_runs_the_action_as_the_presser(hass: HomeAssistant, monkeypatch, hass_admin_user, hass_read_only_user) -> None:
+async def test_refresh_button_runs_the_action_as_the_presser(hass: HomeAssistant, hass_admin_user, hass_read_only_user) -> None:
     import pytest
     from homeassistant.core import Context
     from homeassistant.exceptions import Unauthorized
     from homeassistant.util import dt as dt_util
 
-    entry = await _setup_with_automations(hass, monkeypatch, error=False, unavailable=False)
+    entry = await _setup_with_automations(hass, error=False, unavailable=False)
     button = _entity_id(hass, entry, "button", "refresh")
     last_id = _entity_id(hass, entry, "sensor", "last_analysis")
     with pytest.raises(Unauthorized):
@@ -265,13 +331,13 @@ async def test_refresh_button_runs_the_action_as_the_presser(hass: HomeAssistant
     assert dt_util.parse_datetime(hass.states.get(last_id).state) >= stamp.replace(microsecond=0)
 
 
-async def test_diagnostics_hold_counts_only(hass: HomeAssistant, monkeypatch) -> None:
+async def test_diagnostics_hold_counts_only(hass: HomeAssistant) -> None:
     from custom_components.ha_automation_analyzer.diagnostics import async_get_config_entry_diagnostics
 
-    entry = await _setup_with_automations(hass, monkeypatch, error=True, unavailable=True)
+    entry = await _setup_with_automations(hass, error=True, unavailable=True)
     result = await async_get_config_entry_diagnostics(hass, entry)
     assert result["version"] == VERSION
-    assert result["counts"] == {"automations": 2, "with_errors_24h": 1, "not_triggered_30d": 0, "unavailable": 1, "disabled": 0}
+    assert result["counts"] == {"automations": 2, "not_triggered_30d": 0, "unavailable": 1}
     assert result["options"] == {"show_panel": True}
     assert result["last_update_success"] is True and isinstance(result["last_analysis"], str)
     text = repr(result)

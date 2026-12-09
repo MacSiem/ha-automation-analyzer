@@ -30,10 +30,16 @@ class AutomationCountDescription(SensorEntityDescription):
 
 # unique_id is {entry_id}_{key}; the first four keys exist since 5.2.0 and never change.
 SENSORS: tuple[AutomationCountDescription, ...] = (
-    AutomationCountDescription(key="automations_with_errors", translation_key="automations_with_errors", count_key="with_errors_24h"),
+    AutomationCountDescription(
+        key="automations_with_errors", translation_key="automations_with_errors",
+        count_key="with_errors_24h", entity_registry_enabled_default=False,
+    ),
     AutomationCountDescription(key="stale_automations", translation_key="stale_automations", count_key="not_triggered_30d"),
     AutomationCountDescription(key="unavailable_automations", translation_key="unavailable_automations", count_key="unavailable"),
-    AutomationCountDescription(key="disabled_automations", translation_key="disabled_automations", count_key="disabled"),
+    AutomationCountDescription(
+        key="disabled_automations", translation_key="disabled_automations",
+        count_key="disabled", entity_registry_enabled_default=False,
+    ),
     AutomationCountDescription(key="total_automations", translation_key="total_automations", count_key="automations"),
 )
 
@@ -91,14 +97,11 @@ class LastAnalysisSensor(AutomationAnalyzerEntity, SensorEntity):
 
 
 class HealthScoreSensor(AutomationAnalyzerEntity, SensorEntity):
-    """Overview health score based on measured retained traces."""
+    """Keep the registered score sensor unavailable in shared HA state."""
 
     _attr_entity_registry_enabled_default = False
-
-    @property
-    def native_value(self) -> int | None:
-        return self.coordinator.health_score
+    _attr_native_value = None
 
     @property
     def available(self) -> bool:
-        return super().available and self.native_value is not None
+        return False

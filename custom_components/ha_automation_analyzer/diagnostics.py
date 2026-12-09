@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 
 from . import AutomationAnalyzerConfigEntry
 from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, VERSION
-from .metrics import COUNT_KEYS
+from .metrics import PUBLIC_COUNT_KEYS
 
 
 async def async_get_config_entry_diagnostics(
@@ -25,7 +25,7 @@ async def async_get_config_entry_diagnostics(
     return {
         "version": VERSION,
         "options": {"show_panel": bool(entry.options.get(CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL))},
-        "counts": {key: data.get(key) for key in COUNT_KEYS} if coordinator else None,
+        "counts": {key: data.get(key) for key in PUBLIC_COUNT_KEYS} if coordinator else None,
         "last_analysis": last.isoformat() if last else None,
         "last_update_success": coordinator.last_update_success if coordinator else None,
         "panel_registered": bool(getattr(runtime, "panel_registered", False)),

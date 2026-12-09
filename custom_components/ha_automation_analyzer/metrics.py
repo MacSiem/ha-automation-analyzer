@@ -11,6 +11,7 @@ STALE_DAYS = 30
 ERROR_WINDOW = timedelta(hours=24)
 UNAVAILABLE_STATES = frozenset({"unavailable", "unknown"})
 COUNT_KEYS = ("automations", "with_errors_24h", "not_triggered_30d", "unavailable", "disabled")
+PUBLIC_COUNT_KEYS = ("automations", "not_triggered_30d", "unavailable")
 
 
 def _moment(value: Any) -> datetime | None:

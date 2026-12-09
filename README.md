@@ -274,53 +274,53 @@ card sends no administrator request.
 ## Entities and services
 
 With the optional integration installed, Home Assistant gets these entities on an
-**Automation Analyzer** service device. They contain counts only, refresh every
-5 minutes and after the `ha_automation_analyzer.refresh` action:
+**Automation Analyzer** service device. The shared counts refresh every 5 minutes
+and after the `ha_automation_analyzer.refresh` action.
 
 | Entity | Value |
 |---|---|
 | Automations (sensor) | Number of automations. |
-| Automations with errors (24 h) | Automations whose retained traces include a run that ended with an error in the last 24 hours. Home Assistant keeps only the last few traces per automation (`stored_traces`, default 5), so older errors can drop out sooner. |
+| Automations with errors (24 h) | Disabled by default. When enabled, the state is `unavailable`. |
 | Automations not triggered in 30 days | Enabled automations whose `last_triggered` is empty or older than 30 days. |
 | Unavailable automations | Automations in the `unavailable` or `unknown` state (for example an invalid configuration). |
-| Disabled automations | Automations that are turned off. |
+| Disabled automations | Disabled by default. When enabled, the state is `unavailable`. |
+| Health score | Disabled by default. When enabled, the state is `unavailable`. |
 | Last analysis (sensor, diagnostic) | When the counts were last computed. |
-| Automation problems (binary sensor) | On when an automation had an error in the last 24 hours or is unavailable. |
+| Automation problems (binary sensor) | On when an automation is unavailable. |
 | Refresh analysis (button, configuration) | Runs `ha_automation_analyzer.refresh` as the user who pressed it; only administrators can. |
 
-The count sensors have a measurement state class, so Home Assistant keeps
-long-term statistics for them. Entities created by 5.2 keep their entity and
-unique IDs. The integration's diagnostics download contains the version, the
-options, the counts and the time of the last analysis, with no automation names
-or IDs.
+Home Assistant can record long-term statistics for the measurement sensors that
+report counts. Existing entities keep their IDs and registry settings. Earlier
+values may still be visible in history and statistics, depending on your Recorder
+settings. The three restricted sensors withhold values from shared entity state.
+Administrators can still see trace statistics and the health score in Overview.
+The diagnostics download contains the version, options, shared counts and the
+last analysis time.
 
-The `ha_automation_analyzer.refresh` action recounts immediately and returns the
-counts (`automations`, `with_errors_24h`, `not_triggered_30d`, `unavailable`,
-`disabled`). A user calling it must be an administrator; automations and scripts
-can call it. When any count changes after a refresh, Home Assistant fires the
-`ha_automation_analyzer_updated` event with the same counts (no names or IDs).
+The `ha_automation_analyzer.refresh` action recounts immediately and returns
+`automations`, `not_triggered_30d`, and `unavailable`. Administrators, automations,
+and scripts can call it. When one of these counts changes, Home Assistant fires
+the `ha_automation_analyzer_updated` event with the same counts.
 
-Example: notify when an automation failed in the last 24 hours.
+This automation notifies you when the refreshed summary shows unavailable automations.
 
 ```yaml
 automation:
-  - alias: Notify about failing automations
+  - alias: Notify about unavailable automations
     triggers:
       - trigger: event
         event_type: ha_automation_analyzer_updated
     conditions:
       - condition: template
-        value_template: "{{ trigger.event.data.with_errors_24h | int(0) > 0 }}"
+        value_template: "{{ trigger.event.data.unavailable | int(0) > 0 }}"
     actions:
       - action: persistent_notification.create
         data:
           title: Automation Analyzer
-          message: >-
-            {{ trigger.event.data.with_errors_24h }} automation(s) ended with an
-            error in the last 24 hours.
+          message: "{{ trigger.event.data.unavailable }} automation(s) unavailable."
 ```
 
-Example: read the counts on demand in a script.
+This script reads the counts on demand.
 
 ```yaml
 script:
@@ -387,11 +387,12 @@ MIT, see [LICENSE](LICENSE).
 ## Privacy and data
 
 Automation states and administrator-only configuration counts stay inside your
-Home Assistant instance and browser. The optional integration computes a bounded
-summary from retained traces: counts, durations, local dates and automation IDs;
-it sends no raw actions, trigger payloads or run IDs in that summary. Its sensors and
-the `ha_automation_analyzer_updated` event carry counts only. Timeline
-reads one selected full trace and immediately normalizes it to the allowed
+Home Assistant instance and browser. The optional integration provides
+administrators a summary from retained traces with counts, durations, local dates
+and automation IDs. The summary omits raw actions, trigger payloads and run IDs.
+Shared sensors and the `ha_automation_analyzer_updated` event report counts from
+automation states. Timeline reads one selected full trace and immediately
+normalizes it to the allowed
 structure. The local diagnostic export omits Home Assistant identifiers, names,
 absolute timestamps, variables, configuration and action payloads.
 

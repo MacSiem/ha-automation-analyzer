@@ -61,6 +61,20 @@ test('an administrator gets the Enable button next to a disabled automation', as
 });
 
 for (const source of SOURCES) {
+  test(`${source}: compact summary shows unavailable automations with trace errors withheld`, async t => {
+    const shell = createShell({ source: read(source) });
+    t.after(() => shell.dispose());
+    const { hass, calls } = householdHass();
+    hass.states['sensor.automation_analyzer_automations_with_errors'].state = 'unavailable';
+    const card = shell.mount(hass, { variant: 'compact' });
+    await flushTurns();
+    const root = card.shadowRoot;
+    assert.equal(root.querySelector('.hat-l-value').textContent, '2 niedostępne');
+    assert.match(root.querySelector('[data-hat-open]').getAttribute('aria-label'), /brak danych o błędach z ostatnich 24 h/);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(shell.errors, []);
+  });
+
   test(`${source}: household member — small sizes, the full-card window and every tab make no request and show no administrator action`, async t => {
     const shell = createShell({ source: read(source), beforeLoad: window => {
       // A HACS Dashboard copy is loaded too: the migration notice is still only for administrators.
