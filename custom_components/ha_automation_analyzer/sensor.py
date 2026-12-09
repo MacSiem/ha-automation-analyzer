@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from homeassistant.components.sensor import (
@@ -14,9 +14,10 @@ from homeassistant.components.sensor import (
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers import entity_registry as er
 
 from . import AutomationAnalyzerConfigEntry
-from .const import HEALTH_SCORE_KEY
+from .const import DOMAIN, HEALTH_SCORE_KEY, RESTRICTED_OPTIONS
 from .coordinator import AutomationAnalyzerCoordinator
 from .entity import AutomationAnalyzerEntity
 
@@ -50,11 +51,22 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data.coordinator
+    registry = er.async_get(hass)
+    for key, option in RESTRICTED_OPTIONS.items():
+        if not entry.options.get(option, False):
+            continue
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
+        registered = registry.async_get(entity_id) if entity_id else None
+        if registered and registered.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+            registry.async_update_entity(entity_id, disabled_by=None)
     entities: list[SensorEntity] = [
-        AutomationCountSensor(coordinator, entry.entry_id, description) for description in SENSORS
+        AutomationCountSensor(coordinator, entry.entry_id, replace(description,
+            entity_registry_enabled_default=bool(entry.options.get(RESTRICTED_OPTIONS[description.key], False)))
+            if description.key in RESTRICTED_OPTIONS else description)
+        for description in SENSORS
     ]
     entities.append(LastAnalysisSensor(coordinator, entry.entry_id, "last_analysis"))
-    entities.append(HealthScoreSensor(coordinator, entry.entry_id, HEALTH_SCORE_KEY))
+    entities.append(HealthScoreSensor(coordinator, entry.entry_id, HEALTH_SCORE_KEY, bool(entry.options.get(RESTRICTED_OPTIONS[HEALTH_SCORE_KEY], False))))
     async_add_entities(entities)
 
 
@@ -73,6 +85,8 @@ class AutomationCountSensor(AutomationAnalyzerEntity, SensorEntity):
 
     @property
     def native_value(self) -> int | None:
+        if self.entity_description.key in RESTRICTED_OPTIONS:
+            return self.coordinator.restricted.get(self.entity_description.key)
         data = self.coordinator.data or {}
         return data.get(self.entity_description.count_key)
 
@@ -100,8 +114,14 @@ class HealthScoreSensor(AutomationAnalyzerEntity, SensorEntity):
     """Keep the registered score sensor unavailable in shared HA state."""
 
     _attr_entity_registry_enabled_default = False
-    _attr_native_value = None
+    def __init__(self, coordinator: AutomationAnalyzerCoordinator, entry_id: str, key: str, enabled: bool) -> None:
+        super().__init__(coordinator, entry_id, key)
+        self._attr_entity_registry_enabled_default = enabled
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.restricted.get(HEALTH_SCORE_KEY)
 
     @property
     def available(self) -> bool:
-        return False
+        return super().available and self.native_value is not None

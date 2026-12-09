@@ -6,14 +6,15 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any
 
-from homeassistant.components.trace.util import async_restore_traces
+from homeassistant.components.trace.util import async_list_traces, async_restore_traces
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, EVENT_UPDATED
-from .metrics import PUBLIC_COUNT_KEYS, summarize_automations
+from .const import DOMAIN, EVENT_UPDATED, RESTRICTED_OPTIONS
+from .metrics import PUBLIC_COUNT_KEYS, calculate_health_score, summarize_automations
+from .summary import summarize_traces
 
 _LOGGER = logging.getLogger(__name__)
 UPDATE_INTERVAL = timedelta(minutes=5)
@@ -27,6 +28,8 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=UPDATE_INTERVAL,
         )
         self._published: dict[str, Any] | None = None
+        self.restricted: dict[str, int | None] = {}
+        self._options = entry.options
         # When the counts were last computed; read by the last analysis sensor.
         self.last_analysis: datetime | None = None
 
@@ -43,7 +46,23 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         states = self.hass.states.async_all("automation")
         # Withhold restricted metrics from shared HA state and events even when
         # their registry entries are enabled. The admin trace API is independent.
-        summary = summarize_automations(states, None, now)
+        traces = None
+        if any(self._options.get(RESTRICTED_OPTIONS[key], False) for key in ("health_score", "automations_with_errors")):
+            try:
+                traces = await async_list_traces(self.hass, "automation", None)
+            except Exception:  # noqa: BLE001 - unrelated metrics remain available
+                _LOGGER.debug("Automation trace summaries unavailable")
+        summary = summarize_automations(states, traces, now)
+        self.restricted = {
+            "disabled_automations": summary["disabled"] if self._options.get(RESTRICTED_OPTIONS["disabled_automations"], False) else None,
+            "automations_with_errors": summary["with_errors_24h"] if self._options.get(RESTRICTED_OPTIONS["automations_with_errors"], False) else None,
+        }
+        if self._options.get(RESTRICTED_OPTIONS["health_score"], False):
+            try:
+                trace_summary = summarize_traces(traces, now, self.hass.config.time_zone) if states and traces is not None else None
+                self.restricted["health_score"] = calculate_health_score(states, trace_summary, now)
+            except Exception:  # noqa: BLE001 - malformed traces do not affect other sensors
+                _LOGGER.debug("Automation health score unavailable")
         counts = {key: summary[key] for key in PUBLIC_COUNT_KEYS}
         self.last_analysis = now
         # Before startup completes automations are still loading; only compare

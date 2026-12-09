@@ -369,3 +369,70 @@ async def test_static_card_path_is_cacheable_and_hash_versioned(hass: HomeAssist
     assert card.versioned_card_url() == f"{CARD_URL}?v={VERSION}&h={digest}"
     panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
     assert panel.config["_panel_custom"]["module_url"] == card.versioned_card_url()
+
+@pytest.mark.parametrize("key", ["health_score", "disabled_automations", "automations_with_errors"])
+async def test_independent_restricted_sensor_opt_in(hass: HomeAssistant, key: str) -> None:
+    from homeassistant.util import dt as dt_util
+
+    hass.states.async_set("automation.fixture", "off", {"id": "fixture"})
+    assert await async_setup_component(hass, "trace", {})
+    _add_failed_trace(hass, "fixture", dt_util.utcnow())
+    entry = await _setup(hass)
+    ids = {k: _sensor_entity_id(hass, entry, k) for k in
+           ("health_score", "disabled_automations", "automations_with_errors")}
+    hass.config_entries.async_update_entry(entry, options={f"expose_{key}": True})
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    for sensor_key, entity_id in ids.items():
+        state = hass.states.get(entity_id)
+        if sensor_key == key:
+            assert state is not None and state.state not in ("unavailable", "unknown")
+        else:
+            assert state is None or state.state == "unavailable"
+    hass.config_entries.async_update_entry(entry, options={})
+    await hass.async_block_till_done()
+    assert _sensor_entity_id(hass, entry, key) == ids[key]
+    state = hass.states.get(ids[key])
+    assert state is None or state.state == "unavailable"
+
+async def test_all_restricted_options_update_and_survive_reload(hass: HomeAssistant, hass_ws_client) -> None:
+    from homeassistant.auth.const import GROUP_ID_USER
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.ha_automation_analyzer.const import RESTRICTED_OPTIONS
+    from custom_components.ha_automation_analyzer.diagnostics import async_get_config_entry_diagnostics
+
+    hass.states.async_set("automation.fixture", "off", {"id": "fixture"})
+    assert await async_setup_component(hass, "trace", {})
+    _add_failed_trace(hass, "fixture", dt_util.utcnow())
+    entry = await _setup(hass)
+    ids = {key: _sensor_entity_id(hass, entry, key) for key in RESTRICTED_OPTIONS}
+    options = {option: True for option in RESTRICTED_OPTIONS.values()}
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    initial = {key: hass.states.get(entity_id).state for key, entity_id in ids.items()}
+    assert initial == {"health_score": "60", "disabled_automations": "1", "automations_with_errors": "1"}
+    member = await hass.auth.async_create_user("Household", group_ids=[GROUP_ID_USER])
+    token = await hass.auth.async_create_refresh_token(member, "http://localhost/")
+    client = await hass_ws_client(hass, hass.auth.async_create_access_token(token))
+    await client.send_json({"id": 1, "type": "get_states"})
+    states = {state["entity_id"]: state for state in (await client.receive_json())["result"]}
+    assert all(states[ids[key]]["state"] == value for key, value in initial.items())
+    hass.states.async_set("automation.fixture", "on", {"id": "fixture"})
+    hass.states.async_set("automation.second", "on", {"id": "second"})
+    _add_failed_trace(hass, "second", dt_util.utcnow())
+    response = await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True, return_response=True)
+    await hass.async_block_till_done()
+    assert response == {"automations": 2, "not_triggered_30d": 2, "unavailable": 0}
+    assert hass.states.get(ids["disabled_automations"]).state == "0"
+    assert hass.states.get(ids["automations_with_errors"]).state == "2"
+    assert hass.states.get(ids["health_score"]).state != initial["health_score"]
+    assert set((await async_get_config_entry_diagnostics(hass, entry))["counts"]) == set(response)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert all(_sensor_entity_id(hass, entry, key) == entity_id for key, entity_id in ids.items())
+    assert all(hass.states.get(entity_id).state not in ("unavailable", "unknown") for entity_id in ids.values())
+    await client.close()

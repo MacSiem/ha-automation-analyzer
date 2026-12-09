@@ -20,3 +20,8 @@ HEALTH_SCORE_KEY = "health_score"
 
 CONF_SHOW_PANEL = "show_panel"
 DEFAULT_SHOW_PANEL = True
+
+# Explicit sharing of each restricted metric as a normal Home Assistant entity.
+RESTRICTED_OPTIONS = {key: f"expose_{key}" for key in (
+    "health_score", "disabled_automations", "automations_with_errors",
+)}

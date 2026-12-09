@@ -9,7 +9,7 @@ import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.core import callback
 
-from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, DOMAIN, NAME
+from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, DOMAIN, NAME, RESTRICTED_OPTIONS
 
 
 class AutomationAnalyzerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -38,5 +38,7 @@ class AutomationAnalyzerOptionsFlow(OptionsFlow):
             step_id="init",
             data_schema=vol.Schema({
                 vol.Required(CONF_SHOW_PANEL, default=self.config_entry.options.get(CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL)): bool,
+                **{vol.Required(option, default=self.config_entry.options.get(option, False)): bool
+                   for option in RESTRICTED_OPTIONS.values()},
             }),
         )

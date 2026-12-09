@@ -280,11 +280,11 @@ and after the `ha_automation_analyzer.refresh` action.
 | Entity | Value |
 |---|---|
 | Automations (sensor) | Number of automations. |
-| Automations with errors (24 h) | Disabled by default. When enabled, the state is `unavailable`. |
+| Automations with errors (24 h) | Optional in integration options; counts automations with a recent error. |
 | Automations not triggered in 30 days | Enabled automations whose `last_triggered` is empty or older than 30 days. |
 | Unavailable automations | Automations in the `unavailable` or `unknown` state (for example an invalid configuration). |
-| Disabled automations | Disabled by default. When enabled, the state is `unavailable`. |
-| Health score | Disabled by default. When enabled, the state is `unavailable`. |
+| Disabled automations | Optional in integration options; counts disabled automations. |
+| Health score | Optional in integration options; reports the Overview health score. |
 | Last analysis (sensor, diagnostic) | When the counts were last computed. |
 | Automation problems (binary sensor) | On when an automation is unavailable. |
 | Refresh analysis (button, configuration) | Runs `ha_automation_analyzer.refresh` as the user who pressed it; only administrators can. |
@@ -292,7 +292,16 @@ and after the `ha_automation_analyzer.refresh` action.
 Home Assistant can record long-term statistics for the measurement sensors that
 report counts. Existing entities keep their IDs and registry settings. Earlier
 values may still be visible in history and statistics, depending on your Recorder
-settings. The three restricted sensors withhold values from shared entity state.
+settings. The three optional sensors are off by default, including after an upgrade.
+Enable each separately in integration options to share its current value under normal
+Home Assistant permissions, including with household members. Turning an option
+off stops publishing its current value but does not delete history. Existing IDs
+are preserved when options change.
+
+PL: Trzy opcjonalne sensory są domyślnie wyłączone, także po aktualizacji.
+Każdy można osobno włączyć w Opcjach integracji: jego wartości i historia są wtedy
+dostępne według standardowych uprawnień HA, również domownikom. Wyłączenie
+wstrzymuje bieżące wartości, ale nie usuwa historii; identyfikatory pozostają bez zmian.
 Administrators can still see trace statistics and the health score in Overview.
 The diagnostics download contains the version, options, shared counts and the
 last analysis time.
