@@ -16,6 +16,7 @@ PANEL_ICON = "mdi:robot-outline"
 
 SERVICE_REFRESH = "refresh"
 EVENT_UPDATED = f"{DOMAIN}_updated"
+HEALTH_SCORE_KEY = "health_score"
 
 CONF_SHOW_PANEL = "show_panel"
 DEFAULT_SHOW_PANEL = True

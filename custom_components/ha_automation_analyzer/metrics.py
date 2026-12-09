@@ -1,14 +1,10 @@
-"""Automation health counts computed from data Home Assistant already holds.
-
-Only the automation states and the trace summaries already kept by the trace
-integration are read. The result contains counts only, never names, entity IDs
-or trace content.
-"""
+"""Automation health metrics computed from existing states and trace summaries."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta, timezone
+from math import floor
 from typing import Any
 
 STALE_DAYS = 30
@@ -86,3 +82,45 @@ def summarize_automations(
         "unavailable": unavailable,
         "disabled": disabled,
     }
+
+
+def _millisecond_precision(moment: datetime) -> datetime:
+    return moment.replace(microsecond=moment.microsecond // 1000 * 1000)
+
+
+def calculate_health_score(
+    states: Sequence[Any], trace_summary: dict[str, Any] | None, now: datetime,
+) -> int | None:
+    """Apply the Overview weights to all current automations and retained traces."""
+    if not states:
+        return 0
+    if trace_summary is None:
+        return None
+
+    by_automation = trace_summary["by_automation"]
+    stale_before = _millisecond_precision(now.astimezone(timezone.utc)) - timedelta(days=STALE_DAYS)
+    disabled = unavailable = failed = slow = stale = 0
+    for state in states:
+        value = state.state
+        attributes = state.attributes
+        config_id = attributes.get("id") or state.entity_id.partition(".")[2]
+        stats = by_automation.get(config_id, {})
+        average = stats.get("avg_execution_ms")
+        last_triggered = _moment(attributes.get("last_triggered"))
+        disabled += value == "off"
+        unavailable += value in UNAVAILABLE_STATES
+        failed += stats.get("error_count", 0) > 0
+        slow += average is not None and average > 800
+        if value != "off" and last_triggered is not None:
+            stale += _millisecond_precision(last_triggered) < stale_before
+
+    total = len(states)
+    score = 100 - (disabled / total) * 15
+    if unavailable:
+        score = min(score - (unavailable / total) * 40, 74)
+    score -= (failed / total) * 25
+    score -= (slow / total) * 10
+    score -= (stale / total) * 5
+    # Math.round rounds half up, while Python's round rounds ties to even.
+    whole = floor(score)
+    return max(0, whole + (score - whole >= 0.5))

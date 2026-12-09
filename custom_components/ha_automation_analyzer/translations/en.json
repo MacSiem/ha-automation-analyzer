@@ -46,6 +46,9 @@
       },
       "last_analysis": {
         "name": "Last analysis"
+      },
+      "health_score": {
+        "name": "Health score"
       }
     }
   },

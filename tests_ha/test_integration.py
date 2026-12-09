@@ -4,19 +4,22 @@ from __future__ import annotations
 
 import re
 
+import pytest
 from homeassistant.components import frontend
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ha_automation_analyzer.const import CARD_URL, DOMAIN, PANEL_URL_PATH, VERSION
 
 
-async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+async def _setup(hass: HomeAssistant, entry: MockConfigEntry | None = None) -> MockConfigEntry:
     assert await async_setup_component(hass, "http", {})
     assert await async_setup_component(hass, "lovelace", {})
-    entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
-    entry.add_to_hass(hass)
+    if entry is None:
+        entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
+        entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
@@ -69,11 +72,29 @@ async def test_summary_returns_only_measured_aggregates(hass: HomeAssistant, has
 
 
 def _sensor_entity_id(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> str:
-    from homeassistant.helpers import entity_registry as er
-
     entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
     assert entity_id is not None, key
     return entity_id
+
+
+@pytest.mark.parametrize("existing", [False, True])
+async def test_health_score_is_native_disabled_by_default(hass: HomeAssistant, existing: bool) -> None:
+    entry = None
+    registry = er.async_get(hass)
+    if existing:
+        entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
+        entry.add_to_hass(hass)
+        registry.async_get_or_create(
+            "sensor", DOMAIN, f"{entry.entry_id}_last_analysis", config_entry=entry,
+        )
+
+    entry = await _setup(hass, entry)
+    sensor_id = _sensor_entity_id(hass, entry, "health_score")
+    sensor = registry.async_get(sensor_id)
+    assert sensor is not None
+    assert sensor.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(sensor_id) is None
+    assert entry.runtime_data.coordinator.health_score is None
 
 
 async def test_count_sensors_service_and_event(hass: HomeAssistant, monkeypatch) -> None:
@@ -107,8 +128,6 @@ async def test_count_sensors_service_and_event(hass: HomeAssistant, monkeypatch)
         assert state is not None and state.state == value, (key, state)
         assert state.attributes["friendly_name"] == f"Automation Analyzer {names[key]}"
         assert "PRIVATE" not in repr(state.attributes)
-    from homeassistant.helpers import entity_registry as er
-
     registry_entry = er.async_get(hass).async_get(_sensor_entity_id(hass, entry, "automations_with_errors"))
     assert registry_entry.translation_key == "automations_with_errors"
     device = dr.async_get(hass).async_get(registry_entry.device_id)

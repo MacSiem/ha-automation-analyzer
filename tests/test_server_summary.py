@@ -6,7 +6,10 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
+
+from test_metrics import metrics
 
 
 MODULE = Path(__file__).resolve().parents[1] / "custom_components/ha_automation_analyzer/summary.py"
@@ -152,6 +155,78 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(result["execution_count"], 1)
         self.assertEqual(result["durations_ms"], [])
         self.assertIsNone(result["by_automation"]["running"]["avg_execution_ms"])
+
+
+class HealthScoreTests(unittest.TestCase):
+    now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+
+    def automation(self, name, value="on", last_triggered=None, **attributes):
+        return SimpleNamespace(
+            entity_id=f"automation.{name}",
+            state=value,
+            attributes={"last_triggered": last_triggered, **attributes},
+        )
+
+    def trace(self, item_id, *, duration=None, execution="finished", **extra):
+        start = self.now - timedelta(days=2)
+        finish = start + timedelta(milliseconds=duration) if duration is not None else None
+        return {
+            "domain": "automation",
+            "item_id": item_id,
+            "script_execution": execution,
+            "timestamp": {"start": start, "finish": finish},
+            **extra,
+        }
+
+    def test_retained_errors_and_slow_runs_match_overview(self) -> None:
+        states = [
+            self.automation("old_failure", id="config-id"),
+            self.automation("slow"),
+            self.automation("at_threshold"),
+            self.automation("no_completed_duration"),
+        ]
+        traces = [
+            self.trace("config-id", duration=2, execution="error", state="stopped"),
+            self.trace("slow", duration=801, state="stopped"),
+            self.trace("at_threshold", duration=800, state="stopped"),
+            self.trace("no_completed_duration", state="running", execution="running"),
+            self.trace("no_completed_duration", duration=60_000, execution="error", not_triggered=True),
+            self.trace("removed", duration=60_000, execution="error"),
+        ]
+        trace_summary = summary.summarize_traces(traces, self.now, "UTC")
+        # One retained error and one average over 800 ms among four automations.
+        self.assertEqual(metrics.calculate_health_score(states, trace_summary, self.now), 91)
+
+    def test_state_penalties_and_unavailable_cap_match_overview(self) -> None:
+        old = self.now - timedelta(days=31)
+        cutoff = self.now - timedelta(days=30)
+        states = [
+            self.automation("disabled", "off", old),
+            self.automation("unknown", "unknown", old),
+            self.automation("unavailable", "unavailable"),
+            self.automation("stale", "on", old),
+            self.automation("never"),
+        ]
+        now = self.now.replace(microsecond=999)
+        trace_summary = summary.summarize_traces([], now, "UTC")
+        # 74 after the unavailable cap, then two stale penalties across five.
+        self.assertEqual(metrics.calculate_health_score(states, trace_summary, now), 72)
+        # The cutoff is exactly 30 days old at JavaScript Date's millisecond precision.
+        at_cutoff = [self.automation("cutoff", "on", cutoff)]
+        self.assertEqual(metrics.calculate_health_score(at_cutoff, trace_summary, now), 100)
+
+    def test_rounds_half_up_like_the_overview(self) -> None:
+        states = [self.automation("disabled", "off"), self.automation("enabled")]
+        trace_summary = summary.summarize_traces([], self.now, "UTC")
+        self.assertEqual(metrics.calculate_health_score(states, trace_summary, self.now), 93)
+
+    def test_failed_summary_is_unknown_but_empty_automation_domain_is_zero(self) -> None:
+        states = [self.automation("enabled")]
+        self.assertIsNone(metrics.calculate_health_score(states, None, self.now))
+        self.assertEqual(metrics.calculate_health_score([], None, self.now), 0)
+        trace_summary = summary.summarize_traces([], self.now, "UTC")
+        self.assertEqual(metrics.calculate_health_score(states, trace_summary, self.now), 100)
+
 
 if __name__ == "__main__":
     unittest.main()

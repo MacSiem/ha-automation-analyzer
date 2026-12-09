@@ -1,4 +1,4 @@
-"""Count-only automation health sensors and the time of the last analysis."""
+"""Automation health sensors and the time of the last analysis."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AutomationAnalyzerConfigEntry
+from .const import HEALTH_SCORE_KEY
 from .coordinator import AutomationAnalyzerCoordinator
 from .entity import AutomationAnalyzerEntity
 
@@ -47,6 +48,7 @@ async def async_setup_entry(
         AutomationCountSensor(coordinator, entry.entry_id, description) for description in SENSORS
     ]
     entities.append(LastAnalysisSensor(coordinator, entry.entry_id, "last_analysis"))
+    entities.append(HealthScoreSensor(coordinator, entry.entry_id, HEALTH_SCORE_KEY))
     async_add_entities(entities)
 
 
@@ -86,3 +88,17 @@ class LastAnalysisSensor(AutomationAnalyzerEntity, SensorEntity):
     @property
     def available(self) -> bool:
         return super().available and self.coordinator.last_analysis is not None
+
+
+class HealthScoreSensor(AutomationAnalyzerEntity, SensorEntity):
+    """Overview health score based on measured retained traces."""
+
+    _attr_entity_registry_enabled_default = False
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.health_score
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
