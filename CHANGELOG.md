@@ -1,5 +1,12 @@
 # Changelog — Automation Analyzer
 
+## 5.3.4 (2026-12-09)
+
+- Health score, disabled and error counts remain in the admin Overview. Each can be shared as an optional entity in integration options; all are off by default, including for existing installations. Shared states and history follow normal HA permissions, including household access. Turning an option off stops current values without deleting history or changing IDs.
+- The existing Automation problems flag always reports unavailable automations; it reports errors only while the error count is shared. The shared update event omits restricted counts and does not fire for changes to those counts alone.
+- An entity manually disabled in HA remains disabled: enable it in entity settings as well as in integration options.
+- PL: Trzy encje są opcjonalne i domyślnie wyłączone. Po włączeniu wartości i historia podlegają standardowym uprawnieniom HA; wyłączenie nie usuwa historii. Flaga problemów pokazuje błędy tylko po udostępnieniu ich licznika; zdarzenie wspólne pomija chronione liczniki. Ręcznie wyłączoną encję trzeba włączyć również w ustawieniach HA.
+
 ## 5.3.3 (2026-12-07)
 
 **Changed**

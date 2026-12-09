@@ -17,7 +17,7 @@
           "expose_disabled_automations": "Share disabled automations entity",
           "expose_automations_with_errors": "Share automations with errors entity"
         },
-        "description": "Enabled entities and their history are visible under standard Home Assistant permissions, including to household members. Turning them off does not delete history."
+        "description": "Enabled entities and their history are visible under standard Home Assistant permissions, including to household members. Turning them off does not delete history. If you disabled an entity in Home Assistant, enable it there too."
       }
     }
   },

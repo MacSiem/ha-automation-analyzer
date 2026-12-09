@@ -17,7 +17,7 @@
           "expose_disabled_automations": "Udostępnij encję wyłączonych automatyzacji",
           "expose_automations_with_errors": "Udostępnij encję automatyzacji z błędami"
         },
-        "description": "Włączone encje i ich historia są widoczne zgodnie ze standardowymi uprawnieniami Home Assistant, także dla domowników. Wyłączenie nie usuwa historii."
+        "description": "Włączone encje i ich historia są widoczne zgodnie ze standardowymi uprawnieniami Home Assistant, także dla domowników. Wyłączenie nie usuwa historii. Encję wyłączoną wcześniej w Home Assistant włącz także w jej ustawieniach."
       }
     }
   },

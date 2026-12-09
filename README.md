@@ -63,7 +63,7 @@ Dark mode follows your Home Assistant theme automatically.*
 
 ## Installation
 
-Current version: **5.3.3**. Requires Home Assistant 2025.2 or newer.
+Current version: **5.3.4**. Requires Home Assistant 2025.2 or newer.
 
 **New installation.** In HACS, download **Automation Analyzer**. When HACS lists it
 as an **Integration**, restart Home Assistant and add **Automation Analyzer** in
@@ -97,7 +97,7 @@ copy the folder `custom_components/ha_automation_analyzer` to
 - **YAML-managed resources** are never edited. The integration adds the card as
   a frontend module only when your resources do not list a copy that can load.
   To list the integration's copy yourself, use
-  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.3` with `type: module`.
+  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.4` with `type: module`.
 - Removing or disabling the integration hands the card back to the Dashboard
   entry, if it is still installed.
 
@@ -110,7 +110,7 @@ integration. Your cards keep their settings.
 
 ## Instalacja
 
-Aktualna wersja: **5.3.3**. Wymaga Home Assistant 2025.2 lub nowszego.
+Aktualna wersja: **5.3.4**. Wymaga Home Assistant 2025.2 lub nowszego.
 
 **Nowa instalacja.** W HACS pobierz **Automation Analyzer**. Gdy HACS pokazuje go
 jako **Integration**, uruchom Home Assistant ponownie i dodaj **Automation
@@ -144,7 +144,7 @@ skopiuj folder `custom_components/ha_automation_analyzer` do
 - **Zasoby zarządzane w YAML** nie są edytowane. Integracja dodaje kartę jako
   moduł frontendu tylko wtedy, gdy zasoby nie wskazują działającej kopii.
   Kopię integracji możesz wpisać sam:
-  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.3` z `type: module`.
+  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.4` z `type: module`.
 - Usunięcie lub wyłączenie integracji oddaje kartę wpisowi Dashboard, jeśli jest
   zainstalowany.
 
@@ -286,7 +286,7 @@ and after the `ha_automation_analyzer.refresh` action.
 | Disabled automations | Optional in integration options; counts disabled automations. |
 | Health score | Optional in integration options; reports the Overview health score. |
 | Last analysis (sensor, diagnostic) | When the counts were last computed. |
-| Automation problems (binary sensor) | On when an automation is unavailable. |
+| Automation problems (binary sensor) | On when an automation is unavailable, or has an error when the errors entity is shared. |
 | Refresh analysis (button, configuration) | Runs `ha_automation_analyzer.refresh` as the user who pressed it; only administrators can. |
 
 Home Assistant can record long-term statistics for the measurement sensors that
@@ -296,12 +296,19 @@ settings. The three optional sensors are off by default, including after an upgr
 Enable each separately in integration options to share its current value under normal
 Home Assistant permissions, including with household members. Turning an option
 off stops publishing its current value but does not delete history. Existing IDs
-are preserved when options change.
+are preserved when options change. If an entity was manually disabled in Home
+Assistant, enable it in its entity settings as well; the opt-in does not override
+your choice. The existing Automation problems flag reports errors only when the
+errors entity is shared; it always reports unavailable automations. The shared
+update event omits restricted counts and does not fire for restricted-only changes.
 
 PL: Trzy opcjonalne sensory są domyślnie wyłączone, także po aktualizacji.
 Każdy można osobno włączyć w Opcjach integracji: jego wartości i historia są wtedy
 dostępne według standardowych uprawnień HA, również domownikom. Wyłączenie
-wstrzymuje bieżące wartości, ale nie usuwa historii; identyfikatory pozostają bez zmian.
+wstrzymuje bieżące wartości, ale nie usuwa historii; identyfikatory pozostają bez zmian. Jeśli encję wyłączono ręcznie w HA, trzeba
+włączyć ją również w jej ustawieniach. Istniejąca flaga problemów pokazuje błędy
+tylko po udostępnieniu licznika błędów; niedostępność sygnalizuje zawsze. Wspólne
+zdarzenie pomija chronione liczniki i nie jest wysyłane przy samej ich zmianie.
 Administrators can still see trace statistics and the health score in Overview.
 The diagnostics download contains the version, options, shared counts and the
 last analysis time.

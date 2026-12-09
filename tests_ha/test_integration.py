@@ -436,3 +436,43 @@ async def test_all_restricted_options_update_and_survive_reload(hass: HomeAssist
     assert all(_sensor_entity_id(hass, entry, key) == entity_id for key, entity_id in ids.items())
     assert all(hass.states.get(entity_id).state not in ("unavailable", "unknown") for entity_id in ids.values())
     await client.close()
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_error_opt_in_controls_existing_problem_flag(hass: HomeAssistant, legacy: bool) -> None:
+    from homeassistant.util import dt as dt_util
+
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={"show_panel": False}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    if legacy:
+        registry.async_get_or_create("binary_sensor", DOMAIN, f"{entry.entry_id}_automation_problems", config_entry=entry)
+        registry.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_automations_with_errors", config_entry=entry)
+    hass.states.async_set("automation.fixture", "on", {"id": "fixture", "last_triggered": dt_util.utcnow()})
+    assert await async_setup_component(hass, "trace", {})
+    _add_failed_trace(hass, "fixture", dt_util.utcnow())
+    await _setup(hass, entry)
+    problem = _entity_id(hass, entry, "binary_sensor", "automation_problems")
+    assert hass.states.get(problem).state == "off"
+    hass.config_entries.async_update_entry(entry, options={"expose_automations_with_errors": True})
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(problem).state == "on"
+    hass.config_entries.async_update_entry(entry, options={})
+    await hass.async_block_till_done()
+    assert hass.states.get(problem).state == "off"
+    hass.states.async_set("automation.unavailable", "unavailable")
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert hass.states.get(problem).state == "on"
+    assert len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 9
+
+async def test_opt_in_does_not_override_user_disabled_entity(hass: HomeAssistant) -> None:
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    entity_id = _sensor_entity_id(hass, entry, "automations_with_errors")
+    registry.async_update_entity(entity_id, disabled_by=er.RegistryEntryDisabler.USER)
+    hass.config_entries.async_update_entry(entry, options={"expose_automations_with_errors": True})
+    await hass.async_block_till_done()
+    assert registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.USER
+    assert hass.states.get(entity_id) is None

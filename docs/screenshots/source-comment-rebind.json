@@ -1,21 +1,41 @@
 {
-  "at": "2026-10-30T10:40:02.983768+00:00",
-  "scope": "Literal version in first non-executable comment only (5.1.0 -> 5.1.1); manifest and const 5.1.1. No new pixel rendering/native acceptance.",
+  "scope": "Literal version in first non-executable comment only (5.3.3 to 5.3.4); no new pixel rendering or native acceptance.",
   "source_binding": [
     {
       "path": "ha-automation-analyzer.js",
-      "before_sha256": "b668e31d3886ff719cd8822f9b6367c6bb6ff0226cc5144860bddf8b18969d5d",
-      "after_sha256": "8f8281f26da36430a553a99d485398cd5efa41a5f5a0a1e1579dae7144ff149a",
+      "before_sha256": "feb03a501dbf087b75d8cd0365e1152bcc9ec1bb816fa619b18fe45242caa988",
+      "after_sha256": "980d1121c46d67fadc71182322a6c89eba8dc93f8ad8626da195cb7f45907bf6",
       "all_bytes_after_first_comment_line_exact": true
     },
     {
       "path": "custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js",
-      "before_sha256": "b668e31d3886ff719cd8822f9b6367c6bb6ff0226cc5144860bddf8b18969d5d",
-      "after_sha256": "8f8281f26da36430a553a99d485398cd5efa41a5f5a0a1e1579dae7144ff149a",
+      "before_sha256": "feb03a501dbf087b75d8cd0365e1152bcc9ec1bb816fa619b18fe45242caa988",
+      "after_sha256": "980d1121c46d67fadc71182322a6c89eba8dc93f8ad8626da195cb7f45907bf6",
       "all_bytes_after_first_comment_line_exact": true
     }
   ],
   "pixel_files_unchanged": true,
   "render_samples_unchanged": true,
-  "historical_capture_provenance": "Existing deterministic captures and previously verified source lineage retained; this rebind follows exact identity of all executable JavaScript and CSS bytes after the first comment."
+  "historical_capture_provenance": "Existing deterministic captures retained: every source byte after the first comment is identical.",
+  "previous_rebind": {
+    "at": "2026-10-30T10:40:02.983768+00:00",
+    "scope": "Literal version in first non-executable comment only (5.1.0 -> 5.1.1); manifest and const 5.1.1. No new pixel rendering/native acceptance.",
+    "source_binding": [
+      {
+        "path": "ha-automation-analyzer.js",
+        "before_sha256": "b668e31d3886ff719cd8822f9b6367c6bb6ff0226cc5144860bddf8b18969d5d",
+        "after_sha256": "8f8281f26da36430a553a99d485398cd5efa41a5f5a0a1e1579dae7144ff149a",
+        "all_bytes_after_first_comment_line_exact": true
+      },
+      {
+        "path": "custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js",
+        "before_sha256": "b668e31d3886ff719cd8822f9b6367c6bb6ff0226cc5144860bddf8b18969d5d",
+        "after_sha256": "8f8281f26da36430a553a99d485398cd5efa41a5f5a0a1e1579dae7144ff149a",
+        "all_bytes_after_first_comment_line_exact": true
+      }
+    ],
+    "pixel_files_unchanged": true,
+    "render_samples_unchanged": true,
+    "historical_capture_provenance": "Existing deterministic captures and previously verified source lineage retained; this rebind follows exact identity of all executable JavaScript and CSS bytes after the first comment."
+  }
 }

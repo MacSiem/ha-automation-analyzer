@@ -1,4 +1,4 @@
-"""One problem flag for dashboards with unavailable automations."""
+"""One problem flag for unavailable and explicitly shared automation errors."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ async def async_setup_entry(
 
 
 class AutomationProblems(AutomationAnalyzerEntity, BinarySensorEntity):
-    """On when an automation is unavailable.
+    """On when unavailable or when opted-in automation errors exist.
 
     Counts only: the state carries no automation names or identifiers.
     """
@@ -29,7 +29,8 @@ class AutomationProblems(AutomationAnalyzerEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         unavailable = (self.coordinator.data or {}).get("unavailable")
-        return bool(unavailable) if unavailable is not None else None
+        errors = self.coordinator.restricted.get("automations_with_errors")
+        return bool(unavailable or errors) if unavailable is not None else None
 
     @property
     def available(self) -> bool:
