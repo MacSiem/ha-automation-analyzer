@@ -21,8 +21,8 @@
           "send_test_notification": "Wyślij powiadomienie testowe po zapisaniu"
         },
         "data_description": {
-          "notify_problems": "Jedno powiadomienie Home Assistant, gdy automatyzacja ma nowe nieudane uruchomienie w ostatnich 24 godzinach albo staje się niedostępna. Zawiera nazwy automatyzacji i widzi je każdy użytkownik Home Assistant. Domyślnie włączone.",
-          "notify_services": "Usługi, których już nie ma, są pomijane; Ustawienia → Naprawy pokażą wtedy, którą zmienić.",
+          "notify_problems": "Jedno powiadomienie Home Assistant, gdy automatyzacja ma nowe nieudane uruchomienie w ostatnich 24 godzinach albo staje się niedostępna. Widzi je każdy użytkownik Home Assistant, więc podaje tylko liczbę automatyzacji i co zrobić; nazwy administrator zobaczy w Automation Analyzer. Domyślnie włączone.",
+          "notify_services": "Telefony administratorów: dostają tę samą wiadomość z nazwami do pięciu automatyzacji. Usługi, których już nie ma, są pomijane; Ustawienia → Naprawy pokażą wtedy, którą zmienić.",
           "send_test_notification": "Wysyła jedną wiadomość testową do powiadomień Home Assistant i do usług wybranych powyżej."
         },
         "description": "Włączone encje i ich historia są widoczne zgodnie ze standardowymi uprawnieniami Home Assistant, także dla domowników. Wyłączenie nie usuwa historii. Encję wyłączoną wcześniej w Home Assistant włącz także w jej ustawieniach. Powiadomienia: gdy analiza znajdzie automatyzację z nowym problemem, Automation Analyzer tworzy jedno powiadomienie Home Assistant i usuwa je, gdy żadna automatyzacja nie ma problemu."

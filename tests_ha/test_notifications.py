@@ -77,10 +77,11 @@ async def test_new_problems_create_one_notification_without_repeats(hass: HomeAs
     assert list(shown) == [NOTIFICATION]
     message = shown[NOTIFICATION]["message"]
     assert shown[NOTIFICATION]["title"] == "Automation Analyzer: 2 automation(s) with a new problem"
-    assert "- Hall light — failed run in the last 24 hours" in message
-    assert "- Porch — unavailable" in message
-    assert "Quiet" not in message
-    assert "What to do: open Settings → Automations & scenes" in message
+    # Every HA user sees it: counts and what to do, never automation names.
+    assert "2 automation(s) have a new problem (1 with a failed run in the last 24 hours, 1 unavailable)" in message
+    for name in ("Hall light", "Porch", "Quiet", "automation."):
+        assert name not in message, name
+    assert "What to do: an administrator opens Automation Analyzer in the sidebar" in message
     assert hass_storage[notifications.STORE_KEY]["data"] == {
         "version": 1, "announced": ["error:automation.hall", "unavailable:automation.porch"]}
 
@@ -98,8 +99,21 @@ async def test_new_problems_create_one_notification_without_repeats(hass: HomeAs
     await _analyze(hass)
     shown = _shown(hass)[NOTIFICATION]
     assert shown["title"] == "Automation Analyzer: 1 automation(s) with a new problem"
-    assert "- Quiet — unavailable" in shown["message"] and "Porch" not in shown["message"]
+    assert "(0 with a failed run in the last 24 hours, 1 unavailable)" in shown["message"]
+    assert "Quiet" not in shown["message"] and "Porch" not in shown["message"]
     assert "3 automation(s) have a problem now" in shown["message"]
+
+
+async def test_phone_lists_at_most_five_names_and_ha_none(hass: HomeAssistant) -> None:
+    phone = _phone(hass, "mobile_app_admin")
+    for index in range(7):
+        hass.states.async_set(f"automation.a{index}", "unavailable", {"id": f"a{index}", "friendly_name": f"Rule {index}"})
+    await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_admin"]})
+    text = phone[0].data["message"]
+    assert [f"Rule {index}" in text for index in range(7)] == [True] * 5 + [False] * 2
+    assert "… and 2 more" in text
+    assert "Rule" not in _shown(hass)[NOTIFICATION]["message"]
+    assert "7 automation(s) have a new problem" in _shown(hass)[NOTIFICATION]["message"]
 
 
 async def test_notification_disappears_when_no_problem_remains(hass: HomeAssistant, hass_storage) -> None:
@@ -147,12 +161,16 @@ async def test_turned_off_nothing_is_sent_or_remembered(hass: HomeAssistant, has
 
 async def test_polish_text(hass: HomeAssistant) -> None:
     hass.config.language = "pl"
+    phone = _phone(hass, "mobile_app_pl")
     hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Ganek"})
-    await _setup(hass)
+    await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_pl"]})
+    assert "- Ganek — niedostępna" in phone[0].data["message"]
+    assert "Co zrobić: otwórz automatyzację" in phone[0].data["message"]
     shown = _shown(hass)[NOTIFICATION]
     assert shown["title"] == "Automation Analyzer: nowy problem w automatyzacjach (1)"
-    assert "- Ganek — niedostępna" in shown["message"]
-    assert "Co zrobić: otwórz Ustawienia → Automatyzacje i sceny" in shown["message"]
+    assert "Ganek" not in shown["message"]
+    assert "niedostępne: 1" in shown["message"]
+    assert "Co zrobić: administrator otwiera Automation Analyzer w pasku bocznym" in shown["message"]
 
 
 async def test_notify_services_missing_and_failing_are_skipped_with_a_repair(hass: HomeAssistant, caplog) -> None:
@@ -162,7 +180,9 @@ async def test_notify_services_missing_and_failing_are_skipped_with_a_repair(has
     entry = await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_broken", "mobile_app_gone", "mobile_app_good"]})
     assert NOTIFICATION in _shown(hass)
     assert len(good) == 1 and good[0].data["title"].startswith("Automation Analyzer:")
+    # Names only reach the phones the administrator chose.
     assert "- Porch — unavailable" in good[0].data["message"]
+    assert "Porch" not in _shown(hass)[NOTIFICATION]["message"]
     assert "notify.mobile_app_gone is not available; skipped" in caplog.text
     assert "could not send to notify.mobile_app_broken" in caplog.text
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE)

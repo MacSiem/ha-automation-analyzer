@@ -21,8 +21,8 @@
           "send_test_notification": "Send a test notification after saving"
         },
         "data_description": {
-          "notify_problems": "One Home Assistant notification when an automation newly has a failed run in the last 24 hours or becomes unavailable. It lists the automation names and is visible to every Home Assistant user. On by default.",
-          "notify_services": "Services that no longer exist are skipped; Settings → Repairs then shows which one to change.",
+          "notify_problems": "One Home Assistant notification when an automation newly has a failed run in the last 24 hours or becomes unavailable. Every Home Assistant user sees it, so it shows only the number of automations and what to do; administrators see the names in Automation Analyzer. On by default.",
+          "notify_services": "Phones of administrators: they get the same notice with up to five automation names. Services that no longer exist are skipped; Settings → Repairs then shows which one to change.",
           "send_test_notification": "Sends one test message to Home Assistant notifications and to the services chosen above."
         },
         "description": "Enabled entities and their history are visible under standard Home Assistant permissions, including to household members. Turning them off does not delete history. If you disabled an entity in Home Assistant, enable it there too. Notifications: when an analysis finds an automation with a new problem, Automation Analyzer creates one Home Assistant notification and removes it when no automation has a problem."
