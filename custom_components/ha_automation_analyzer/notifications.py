@@ -15,7 +15,9 @@ persistent notifications, so that one holds counts only. Automation names (up
 to five) go only to the notify services an administrator chose (their phones).
 
 The announced automations are kept in a small Store, so a restart does not
-announce the same ongoing problem again. When the trace list could not be
+announce the same ongoing problem again. When some problems are solved and
+none is new, the notification still shown is rewritten quietly with the
+problems that remain (also the one shown before a reload); phones get nothing. When the trace list could not be
 read, failed runs are unknown: they neither announce nor resolve anything.
 """
 
@@ -61,6 +63,16 @@ TEXT = {
             "{new} automation(s) have a new problem; {total} automation(s) have a problem now.\n\n{items}\n\n"
             "What to do: open the automation in Settings → Automations & scenes and look at its Traces; for an "
             "unavailable automation check Settings → System → Logs."),
+        "title_open": "Automation Analyzer: {total} automation(s) with a problem",
+        "message_open": (
+            "{total} automation(s) have a problem now ({errors} with a failed run in the last 24 hours, "
+            "{unavailable} unavailable). Some of the problems reported earlier are solved.\n\n"
+            "What to do: an administrator opens Automation Analyzer in the sidebar to see which automations "
+            "they are, then opens the automation in Settings → Automations & scenes. For a failed run, "
+            "Traces (top right) shows the step that failed. An unavailable automation usually has an error "
+            "in its configuration or uses an integration that did not load; Settings → System → Logs shows "
+            "the cause.\n\n"
+            "This notification disappears by itself when no automation has a problem."),
         "error": "failed run in the last 24 hours",
         "unavailable": "unavailable",
         "more": "… and {count} more",
@@ -84,6 +96,16 @@ TEXT = {
             "Automatyzacje z nowym problemem: {new}; razem automatyzacji z problemem teraz: {total}.\n\n{items}\n\n"
             "Co zrobić: otwórz automatyzację w Ustawienia → Automatyzacje i sceny i sprawdź jej Ślady; przy "
             "niedostępnej automatyzacji sprawdź Ustawienia → System → Logi."),
+        "title_open": "Automation Analyzer: automatyzacje z problemem ({total})",
+        "message_open": (
+            "Automatyzacje z problemem teraz: {total} (nieudane uruchomienie w ostatnich 24 godzinach: {errors}, "
+            "niedostępne: {unavailable}). Część zgłoszonych wcześniej problemów jest już rozwiązana.\n\n"
+            "Co zrobić: administrator otwiera Automation Analyzer w pasku bocznym, aby zobaczyć, które to "
+            "automatyzacje, a potem otwiera automatyzację w Ustawienia → Automatyzacje i sceny. Przy nieudanym "
+            "uruchomieniu Ślady (prawy górny róg) pokazują krok, który się nie udał. Niedostępna automatyzacja "
+            "ma zwykle błąd w konfiguracji albo używa integracji, która się nie wczytała; przyczynę pokazuje "
+            "Ustawienia → System → Logi.\n\n"
+            "To powiadomienie zniknie samo, gdy żadna automatyzacja nie będzie mieć problemu."),
         "error": "nieudane uruchomienie w ostatnich 24 godzinach",
         "unavailable": "niedostępna",
         "more": "… i jeszcze {count}",
@@ -139,6 +161,40 @@ def texts(details: dict[str, Any], lang: str) -> tuple[str, str, str]:
     values = {"new": count, "total": details["total"], "items": "\n".join(lines),
               "errors": kinds.count("error"), "unavailable": kinds.count("unavailable")}
     return words["title"].format(**values), words["message"].format(**values), words["phone"].format(**values)
+
+
+def open_texts(active: set[str], lang: str) -> tuple[str, str]:
+    """Title and Home Assistant message (counts only) for the problems still open."""
+    words = TEXT[lang]
+    kinds = [key.partition(":")[0] for key in active]
+    values = {"total": len({key.partition(":")[2] for key in active}),
+              "errors": kinds.count("error"), "unavailable": kinds.count("unavailable")}
+    return words["title_open"].format(**values), words["message_open"].format(**values)
+
+
+def shown_notification(hass, notification_id: str) -> dict | None:
+    """The notification as Home Assistant shows it now, or None (dismissed, or gone with a restart)."""
+    from homeassistant.components import persistent_notification  # noqa: PLC0415
+
+    try:
+        return persistent_notification._async_get_or_create_notifications(hass).get(notification_id)
+    except Exception:  # noqa: BLE001 - internal helper; without it nothing is rewritten
+        return None
+
+
+def rewrite_quietly(hass, notification_id: str, title: str, message: str) -> bool:
+    """Fewer problems are not news: update the shown notification, never phones.
+
+    A notification that is not shown (dismissed, or gone with a restart of
+    Home Assistant) is not shown again. The text is written only when it differs.
+    """
+    from homeassistant.components import persistent_notification  # noqa: PLC0415
+
+    shown = shown_notification(hass, notification_id)
+    if shown is None or (shown.get("title"), shown.get("message")) == (title, message):
+        return False
+    persistent_notification.async_create(hass, message, title=title, notification_id=notification_id)
+    return True
 
 
 def _clean_memory(data: Any) -> set[str]:
@@ -250,6 +306,11 @@ class ProblemNotifier:
                 self._announced = details["active"]
                 if not details["active"]:
                     dismiss(self.hass)
+                elif not details["new"] and set(details["active"]) != set(before):
+                    # Some problems are solved and none is new. The announced
+                    # set is kept in the Store, so this also corrects the
+                    # notification shown before a reload of the integration.
+                    rewrite_quietly(self.hass, NOTIFICATION_ID, *open_texts(details["active"], language(self.hass)))
             if self.announced != before:
                 await self._store.async_save({"version": STORE_VERSION, "announced": self.announced})
             if details and details["new"]:

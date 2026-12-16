@@ -130,6 +130,70 @@ async def test_notification_disappears_when_no_problem_remains(hass: HomeAssista
     assert NOTIFICATION in _shown(hass)
 
 
+def _three_unavailable(hass: HomeAssistant) -> None:
+    for item in ("porch", "hall", "door"):
+        hass.states.async_set(f"automation.{item}", "unavailable", {"id": item, "friendly_name": item.title()})
+
+
+async def test_fewer_problems_rewrite_the_notification_quietly(hass: HomeAssistant, hass_storage) -> None:
+    phone = _phone(hass, "mobile_app_admin")
+    _three_unavailable(hass)
+    await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_admin"]})
+    assert _shown(hass)[NOTIFICATION]["title"] == "Automation Analyzer: 3 automation(s) with a new problem"
+    assert len(phone) == 1
+    hass.states.async_set("automation.door", "on", {"id": "door", "friendly_name": "Door"})
+    await _analyze(hass)
+    shown = _shown(hass)[NOTIFICATION]
+    assert shown["title"] == "Automation Analyzer: 2 automation(s) with a problem"
+    assert "2 automation(s) have a problem now (0 with a failed run in the last 24 hours, 2 unavailable)" in shown["message"]
+    assert "Porch" not in shown["message"] and "Hall" not in shown["message"]
+    assert len(phone) == 1, "fewer problems are not sent to phones"
+    # The same problems again: the notification is not written again.
+    created = shown["created_at"]
+    await _analyze(hass)
+    assert _shown(hass)[NOTIFICATION]["created_at"] == created and len(phone) == 1
+    # A notification the user dismissed is not shown again when the list shrinks.
+    persistent_notification.async_dismiss(hass, NOTIFICATION)
+    hass.states.async_set("automation.hall", "on", {"id": "hall", "friendly_name": "Hall"})
+    await _analyze(hass)
+    assert NOTIFICATION not in _shown(hass) and len(phone) == 1
+
+
+async def test_a_reload_corrects_the_notification_shown_before(hass: HomeAssistant, hass_storage) -> None:
+    phone = _phone(hass, "mobile_app_admin")
+    _three_unavailable(hass)
+    entry = await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_admin"]})
+    announced = dict(_shown(hass)[NOTIFICATION])
+    # The same problems after a reload: nothing sent, the notification is unchanged.
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await _analyze(hass)
+    assert _shown(hass)[NOTIFICATION] == announced and len(phone) == 1
+    # Solved while the integration reloads: the new run corrects the old notification.
+    hass.states.async_set("automation.door", "on", {"id": "door", "friendly_name": "Door"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _shown(hass)[NOTIFICATION]["title"] == "Automation Analyzer: 2 automation(s) with a problem"
+    assert len(phone) == 1
+    # Nothing left after a reload: the notification is removed.
+    for item in ("porch", "hall"):
+        hass.states.async_set(f"automation.{item}", "on", {"id": item, "friendly_name": item.title()})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert NOTIFICATION not in _shown(hass) and len(phone) == 1
+
+
+async def test_polish_text_for_fewer_problems(hass: HomeAssistant) -> None:
+    hass.config.language = "pl"
+    _three_unavailable(hass)
+    await _setup(hass)
+    hass.states.async_set("automation.door", "on", {"id": "door", "friendly_name": "Door"})
+    await _analyze(hass)
+    shown = _shown(hass)[NOTIFICATION]
+    assert shown["title"] == "Automation Analyzer: automatyzacje z problemem (2)"
+    assert "Automatyzacje z problemem teraz: 2" in shown["message"] and "niedostępne: 2" in shown["message"]
+
+
 async def test_unreadable_traces_neither_announce_nor_resolve(hass: HomeAssistant, monkeypatch) -> None:
     hass.states.async_set("automation.hall", "on", {"id": "hall", "friendly_name": "Hall light"})
     assert await async_setup_component(hass, "trace", {})
