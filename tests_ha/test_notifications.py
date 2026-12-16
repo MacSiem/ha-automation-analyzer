@@ -236,6 +236,12 @@ def test_translations_name_cause_and_action(language: str) -> None:
     options = data["options"]["step"]["init"]
     for key in (notifications.CONF_NOTIFY_PROBLEMS, notifications.CONF_NOTIFY_SERVICES, notifications.CONF_SEND_TEST):
         assert options["data"][key] and options["data_description"][key], key
+    if language == "pl":
+        # Home Assistant's Polish menu names: Repairs is "Problemy" under System.
+        text = path.read_text(encoding="utf-8")
+        assert "Ustawienia → System → Problemy" in options["data_description"][notifications.CONF_NOTIFY_SERVICES]
+        assert "Ustawienia → Urządzenia oraz usługi → Automation Analyzer" in data["issues"][ISSUE]["description"]
+        assert "Naprawy" not in text and "Urządzenia i usługi" not in text
 
 
 async def test_removal_leaves_no_notification_repair_or_memory(hass: HomeAssistant, hass_storage) -> None:

@@ -3081,7 +3081,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         totalLabel: '\u0141\u0105cznie',
         active: 'Aktywnych',
         disabledLabel: 'Wy\u0142\u0105czonych',
-        unavailableBanner: 'automatyzacji ma stan niedostępny lub nieznany. Same stany nie wskazują przyczyny. Sprawdź Ustawienia → Naprawy i log Home Assistanta.',
+        unavailableBanner: 'automatyzacji ma stan niedostępny lub nieznany. Same stany nie wskazują przyczyny. Sprawdź Ustawienia → System → Problemy i log Home Assistanta.',
         showUnavailable: 'Pokaż niedostępne',
         showAllAutomations: 'Pokaż wszystkie',
         errorsLabel: 'B\u0142\u0119dy w trasach',

@@ -387,7 +387,8 @@ samo, gdy żadna automatyzacja nie ma problemu. Widzi je każdy użytkownik, tak
 domownicy, dlatego nie zawiera nazw automatyzacji. W Opcjach integracji można je
 wyłączyć, wybrać telefony administratorów (usługi `notify`), które dostaną tę samą
 wiadomość z nazwami do pięciu automatyzacji, i wysłać powiadomienie testowe. Usługa, której już nie ma, jest
-pomijana z ostrzeżeniem w logu, a Ustawienia → Naprawy pokazują, którą zmienić.
+pomijana z ostrzeżeniem w logu, a Ustawienia → System → Problemy pokazują, którą
+zmienić.
 
 ## FAQ
 

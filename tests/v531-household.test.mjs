@@ -61,6 +61,19 @@ test('an administrator gets the Enable button next to a disabled automation', as
 });
 
 for (const source of SOURCES) {
+  test(`${source}: the Polish unavailable banner names Home Assistant's Problemy page`, async t => {
+    const shell = createShell({ source: read(source) });
+    t.after(() => shell.dispose());
+    const { hass } = householdHass();
+    const card = shell.mount(hass, {});
+    await waitFor(() => !card._loadingInProgress && card.automationStats.size === 3, 'load');
+    await flushTurns(20);
+    const banner = card.shadowRoot.querySelector('.unavailable-banner');
+    assert.ok(banner, 'the unavailable automation is reported');
+    assert.match(banner.textContent, /Sprawdź Ustawienia → System → Problemy i log Home Assistanta\./);
+    assert.doesNotMatch(banner.textContent, /Naprawy/);
+  });
+
   test(`${source}: compact summary shows unavailable automations with trace errors withheld`, async t => {
     const shell = createShell({ source: read(source) });
     t.after(() => shell.dispose());
