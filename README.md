@@ -47,6 +47,7 @@ privacy-minimized trace summary:
 | Health score, activity and configuration analysis | Selecting or comparing Timeline runs (admin only) |
 | Configuration-derived trigger/action/condition counts (administrators; read with `automation/config`) | Exporting a redacted local diagnostic file |
 | No trace requests on Overview | Increasing `stored_traces` for deeper retained history |
+| One notification for automations with a new problem (integration; can be turned off) | Notify services (phones) for the same notification |
 
 ## Screenshots
 
@@ -351,6 +352,41 @@ script:
             in 30 days, {{ summary.unavailable }} unavailable.
 ```
 
+### Notifications
+
+Nothing to set up. With the integration installed, every analysis (every 5
+minutes, after a restart and after **Refresh analysis**) checks whether an
+automation **newly** has a problem: a failed run in the last 24 hours or the
+state unavailable. These are the same rules as the *Automations with errors* and
+*Unavailable automations* counts. Automation Analyzer then creates **one** Home
+Assistant notification: how many automations have a new problem, the first five
+names with the problem, and what to do (open the automation in Settings →
+Automations & scenes and look at its Traces; for an unavailable automation check
+Settings → System → Logs). The same problem is not announced again, also not after
+a restart, and the notification disappears by itself when no automation has a
+problem any more.
+
+The notification lists automation names and, like every Home Assistant
+notification, every user sees it, including household members. In the
+integration options (Settings → Devices & services → Automation Analyzer →
+Configure) you can turn it off, choose notify services (phones) that get the same
+text and send a test notification. A chosen service that no longer exists is
+skipped with a warning in the log, and Settings → Repairs shows which service to
+change. Removing the integration also removes the notification, the repair and the
+notification memory.
+
+PL: Bez konfiguracji. Po każdej analizie (co 5 minut, po restarcie i po
+**Odśwież analizę**) integracja sprawdza, czy któraś automatyzacja ma **nowy**
+problem: nieudane uruchomienie w ostatnich 24 godzinach albo stan niedostępny
+(te same zasady co liczniki błędów i niedostępnych automatyzacji). Tworzy wtedy
+**jedno** powiadomienie Home Assistant: ile automatyzacji ma nowy problem, pięć
+pierwszych nazw i co zrobić. Ten sam problem nie jest zgłaszany ponownie, także po
+restarcie, a powiadomienie znika samo, gdy żadna automatyzacja nie ma problemu.
+Powiadomienie zawiera nazwy automatyzacji i widzi je każdy użytkownik, także
+domownicy. W Opcjach integracji można je wyłączyć, wybrać telefony (usługi
+`notify`) i wysłać powiadomienie testowe. Usługa, której już nie ma, jest
+pomijana z ostrzeżeniem w logu, a Ustawienia → Naprawy pokazują, którą zmienić.
+
 ## FAQ
 
 **Do I have to configure anything?**
@@ -407,7 +443,10 @@ Home Assistant instance and browser. The optional integration provides
 administrators a summary from retained traces with counts, durations, local dates
 and automation IDs. The summary omits raw actions, trigger payloads and run IDs.
 Shared sensors and the `ha_automation_analyzer_updated` event report counts from
-automation states. Timeline reads one selected full trace and immediately
+automation states. The problem notification (on by default, see
+[Notifications](#notifications)) names the automations with a new problem and is
+visible to every Home Assistant user; the integration keeps the list of announced
+automation IDs in its own storage in Home Assistant. Timeline reads one selected full trace and immediately
 normalizes it to the allowed
 structure. The local diagnostic export omits Home Assistant identifiers, names,
 absolute timestamps, variables, configuration and action payloads.

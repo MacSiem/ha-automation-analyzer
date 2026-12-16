@@ -71,5 +71,43 @@ class MetricsTests(unittest.TestCase):
         self.assertNotIn("private-id", repr(result))
 
 
+class ProblemAutomationsTest(unittest.TestCase):
+    """5.3.5: notifications name the automations behind the existing counts."""
+
+    def test_names_follow_the_error_and_unavailable_counts(self):
+        def named(entity_id, value, config_id, name=None):
+            item = state(value, config_id)
+            item.entity_id = entity_id
+            if name:
+                item.attributes["friendly_name"] = name
+            return item
+
+        states = [
+            named("automation.hall", "on", "hall", "Hall light"),
+            named("automation.porch", "unavailable", "porch", "Porch"),
+            named("automation.gate", "unknown", None),
+            named("automation.old", "on", "old", "Old"),
+        ]
+        recent = (NOW - timedelta(hours=1)).isoformat()
+        traces = [
+            trace("hall", "error", recent),
+            trace("old", "error", (NOW - timedelta(hours=25)).isoformat()),
+            trace("removed", "error", recent),
+            trace("porch", "finished", recent),
+        ]
+        problems = metrics.problem_automations(states, traces, NOW)
+        self.assertEqual(problems, {
+            "errors": {"automation.hall": "Hall light"},
+            "unavailable": {"automation.porch": "Porch", "automation.gate": "automation.gate"},
+            "errors_known": True,
+        })
+        counts = metrics.summarize_automations(states, traces, NOW)
+        self.assertEqual(len(problems["errors"]), counts["with_errors_24h"])
+        self.assertEqual(len(problems["unavailable"]), counts["unavailable"])
+        unknown = metrics.problem_automations(states, None, NOW)
+        self.assertEqual(unknown["errors"], {})
+        self.assertFalse(unknown["errors_known"])
+
+
 if __name__ == "__main__":
     unittest.main()

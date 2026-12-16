@@ -2,6 +2,8 @@
 
 ## 5.3.5 (Unreleased)
 
+- Notifications out of the box: when an analysis finds an automation with a new problem (a failed run in the last 24 hours or unavailable), the integration creates one Home Assistant notification with the number of automations, the first names and what to do. The same problem is not announced again, also not after a restart, and the notification disappears when no problem remains. In the integration options you can turn it off, also send it to notify services (phones) and send a test notification. PL: Powiadomienia bez konfiguracji: gdy analiza znajdzie automatyzację z nowym problemem (nieudane uruchomienie w ostatnich 24 godzinach albo niedostępność), integracja tworzy jedno powiadomienie z liczbą automatyzacji, pierwszymi nazwami i wskazówką, co zrobić. Ten sam problem nie wraca po restarcie, a powiadomienie znika, gdy problemów nie ma. W Opcjach integracji można je wyłączyć, wysyłać też na telefony i wysłać powiadomienie testowe.
+- New repair *Automation Analyzer cannot send to a notify service*, only when a notify service chosen in the options no longer exists; it names the service, says what to change and disappears by itself once fixed. PL: Nowa naprawa, gdy wybranej usługi powiadomień już nie ma; podaje usługę i co zmienić, znika sama po poprawce.
 - The card file is about 18 kB smaller (563 kB instead of 581 kB): unused styles and texts were removed. Nothing changes in how the card looks or works. PL: Plik karty jest mniejszy o około 18 kB (usunięto nieużywane style i teksty); wygląd i działanie karty się nie zmieniają.
 
 ## 5.3.4 (2026-12-09)

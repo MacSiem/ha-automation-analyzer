@@ -1,0 +1,230 @@
+"""5.3.5 (V1/V2): problem notifications out of the box and the notify-service repair."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+import pytest
+from homeassistant.components import persistent_notification
+from homeassistant.components.trace import async_store_trace
+from homeassistant.components.trace.models import RestoredTrace
+from homeassistant.core import Context, HomeAssistant, ServiceCall
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.ha_automation_analyzer import notifications
+from custom_components.ha_automation_analyzer.const import DOMAIN
+
+NOTIFICATION = notifications.NOTIFICATION_ID
+ISSUE = notifications.ISSUE_NOTIFY_SERVICE_MISSING
+
+
+def _shown(hass: HomeAssistant) -> dict:
+    return persistent_notification._async_get_or_create_notifications(hass)
+
+
+def _failed(hass: HomeAssistant, item_id: str, hours: float = 1) -> None:
+    started = dt_util.utcnow() - timedelta(hours=hours)
+    short = {
+        "domain": "automation", "item_id": item_id, "run_id": f"run-{item_id}-{hours}",
+        "state": "stopped", "script_execution": "error",
+        "timestamp": {"start": started.isoformat(), "finish": None},
+    }
+    async_store_trace(hass, RestoredTrace({"short_dict": short, "extended_dict": {**short, "context": Context().as_dict()}}), stored_traces=5)
+
+
+async def _setup(hass: HomeAssistant, options: dict | None = None) -> MockConfigEntry:
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "lovelace", {})
+    assert await async_setup_component(hass, "trace", {})
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options=options or {}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _analyze(hass: HomeAssistant) -> None:
+    await hass.services.async_call(DOMAIN, "refresh", {}, blocking=True)
+    await hass.async_block_till_done()
+
+
+def _phone(hass: HomeAssistant, name: str, fail: bool = False) -> list[ServiceCall]:
+    calls: list[ServiceCall] = []
+
+    async def handler(call: ServiceCall) -> None:
+        calls.append(call)
+        if fail:
+            raise RuntimeError("phone offline")
+
+    hass.services.async_register("notify", name, handler)
+    return calls
+
+
+async def test_new_problems_create_one_notification_without_repeats(hass: HomeAssistant, hass_storage) -> None:
+    hass.states.async_set("automation.hall", "on", {"id": "hall", "friendly_name": "Hall light"})
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Porch"})
+    hass.states.async_set("automation.quiet", "on", {"id": "quiet", "friendly_name": "Quiet"})
+    assert await async_setup_component(hass, "trace", {})
+    _failed(hass, "hall")
+    entry = await _setup(hass)
+
+    # Out of the box: on, errors and unavailable automations, one notification with a fixed ID.
+    shown = _shown(hass)
+    assert list(shown) == [NOTIFICATION]
+    message = shown[NOTIFICATION]["message"]
+    assert shown[NOTIFICATION]["title"] == "Automation Analyzer: 2 automation(s) with a new problem"
+    assert "- Hall light — failed run in the last 24 hours" in message
+    assert "- Porch — unavailable" in message
+    assert "Quiet" not in message
+    assert "What to do: open Settings → Automations & scenes" in message
+    assert hass_storage[notifications.STORE_KEY]["data"] == {
+        "version": 1, "announced": ["error:automation.hall", "unavailable:automation.porch"]}
+
+    # The same problems are not announced again, also not after a restart (reload).
+    persistent_notification.async_dismiss(hass, NOTIFICATION)
+    await _analyze(hass)
+    assert NOTIFICATION not in _shown(hass)
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await _analyze(hass)
+    assert NOTIFICATION not in _shown(hass)
+
+    # A new automation with a problem is announced on its own.
+    hass.states.async_set("automation.quiet", "unavailable", {"id": "quiet", "friendly_name": "Quiet"})
+    await _analyze(hass)
+    shown = _shown(hass)[NOTIFICATION]
+    assert shown["title"] == "Automation Analyzer: 1 automation(s) with a new problem"
+    assert "- Quiet — unavailable" in shown["message"] and "Porch" not in shown["message"]
+    assert "3 automation(s) have a problem now" in shown["message"]
+
+
+async def test_notification_disappears_when_no_problem_remains(hass: HomeAssistant, hass_storage) -> None:
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Porch"})
+    await _setup(hass)
+    assert NOTIFICATION in _shown(hass)
+    hass.states.async_set("automation.porch", "on", {"id": "porch", "friendly_name": "Porch"})
+    await _analyze(hass)
+    assert NOTIFICATION not in _shown(hass)
+    assert hass_storage[notifications.STORE_KEY]["data"]["announced"] == []
+    # Back again: announced again.
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Porch"})
+    await _analyze(hass)
+    assert NOTIFICATION in _shown(hass)
+
+
+async def test_unreadable_traces_neither_announce_nor_resolve(hass: HomeAssistant, monkeypatch) -> None:
+    hass.states.async_set("automation.hall", "on", {"id": "hall", "friendly_name": "Hall light"})
+    assert await async_setup_component(hass, "trace", {})
+    _failed(hass, "hall")
+    await _setup(hass)
+    assert NOTIFICATION in _shown(hass)
+
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("trace store busy")
+
+    monkeypatch.setattr("custom_components.ha_automation_analyzer.coordinator.async_list_traces", broken)
+    await _analyze(hass)
+    assert NOTIFICATION in _shown(hass), "an unknown error state does not resolve the notification"
+    persistent_notification.async_dismiss(hass, NOTIFICATION)
+    monkeypatch.undo()
+    await _analyze(hass)
+    assert NOTIFICATION not in _shown(hass), "the same failed run is not announced twice"
+
+
+async def test_turned_off_nothing_is_sent_or_remembered(hass: HomeAssistant, hass_storage) -> None:
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Porch"})
+    entry = await _setup(hass, {notifications.CONF_NOTIFY_PROBLEMS: False})
+    assert NOTIFICATION not in _shown(hass)
+    assert hass_storage.get(notifications.STORE_KEY, {}).get("data", {}).get("announced", []) == []
+    hass.config_entries.async_update_entry(entry, options={notifications.CONF_NOTIFY_PROBLEMS: True})
+    await hass.async_block_till_done()
+    assert NOTIFICATION in _shown(hass), "turning it on announces what is open then"
+
+
+async def test_polish_text(hass: HomeAssistant) -> None:
+    hass.config.language = "pl"
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Ganek"})
+    await _setup(hass)
+    shown = _shown(hass)[NOTIFICATION]
+    assert shown["title"] == "Automation Analyzer: nowy problem w automatyzacjach (1)"
+    assert "- Ganek — niedostępna" in shown["message"]
+    assert "Co zrobić: otwórz Ustawienia → Automatyzacje i sceny" in shown["message"]
+
+
+async def test_notify_services_missing_and_failing_are_skipped_with_a_repair(hass: HomeAssistant, caplog) -> None:
+    good = _phone(hass, "mobile_app_good")
+    _phone(hass, "mobile_app_broken", fail=True)
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Porch"})
+    entry = await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_broken", "mobile_app_gone", "mobile_app_good"]})
+    assert NOTIFICATION in _shown(hass)
+    assert len(good) == 1 and good[0].data["title"].startswith("Automation Analyzer:")
+    assert "- Porch — unavailable" in good[0].data["message"]
+    assert "notify.mobile_app_gone is not available; skipped" in caplog.text
+    assert "could not send to notify.mobile_app_broken" in caplog.text
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE)
+    assert issue is not None and issue.translation_key == ISSUE and issue.is_fixable is False
+    assert issue.translation_placeholders == {"services": "notify.mobile_app_gone"}
+    # Fixed in the options: the repair goes away after the next analysis.
+    hass.config_entries.async_update_entry(entry, options={notifications.CONF_NOTIFY_SERVICES: ["mobile_app_good"]})
+    await hass.async_block_till_done()
+    await _analyze(hass)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE) is None
+
+
+async def test_options_flow_defaults_choices_and_test_notification(hass: HomeAssistant) -> None:
+    calls = _phone(hass, "mobile_app_good")
+    entry = await _setup(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["type"] is FlowResultType.FORM
+    schema = {str(key): key for key in result["data_schema"].schema}
+    assert schema[notifications.CONF_NOTIFY_PROBLEMS].default() is True
+    assert schema[notifications.CONF_SEND_TEST].default() is False
+    assert notifications.CONF_NOTIFY_SERVICES in schema
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "show_panel": True, notifications.CONF_NOTIFY_PROBLEMS: True,
+        notifications.CONF_NOTIFY_SERVICES: ["mobile_app_good"], notifications.CONF_SEND_TEST: True,
+    })
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert notifications.CONF_SEND_TEST not in entry.options, "the test checkbox is an action, not a setting"
+    assert entry.options[notifications.CONF_NOTIFY_SERVICES] == ["mobile_app_good"]
+    assert _shown(hass)[notifications.TEST_NOTIFICATION_ID]["title"] == "Automation Analyzer: test notification"
+    assert [call.data["title"] for call in calls] == ["Automation Analyzer: test notification"]
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_translations_name_cause_and_action(language: str) -> None:
+    import json
+    from pathlib import Path
+    import re
+
+    path = Path(__file__).resolve().parents[1] / f"custom_components/{DOMAIN}/translations/{language}.json"
+    data = json.loads(path.read_text())
+    other = json.loads(path.with_name("pl.json" if language == "en" else "en.json").read_text())
+    # Every repair (V2) names its cause and says what to do, in both languages.
+    assert set(data["issues"]) == set(other["issues"]) == {ISSUE}
+    for issue in data["issues"].values():
+        assert issue["title"] and len(issue["description"]) > 80
+        assert ("What to do:" if language == "en" else "Co zrobić:") in issue["description"]
+    assert "{services}" in data["issues"][ISSUE]["description"]
+    source = "".join(p.read_text() for p in path.parents[1].glob("*.py"))
+    assert set(re.findall(r"translation_key=(ISSUE_[A-Z_]+)", source)) == {"ISSUE_NOTIFY_SERVICE_MISSING"}
+    options = data["options"]["step"]["init"]
+    for key in (notifications.CONF_NOTIFY_PROBLEMS, notifications.CONF_NOTIFY_SERVICES, notifications.CONF_SEND_TEST):
+        assert options["data"][key] and options["data_description"][key], key
+
+
+async def test_removal_leaves_no_notification_repair_or_memory(hass: HomeAssistant, hass_storage) -> None:
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Porch"})
+    entry = await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_gone"]})
+    assert NOTIFICATION in _shown(hass) and ir.async_get(hass).async_get_issue(DOMAIN, ISSUE)
+    assert notifications.STORE_KEY in hass_storage
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert NOTIFICATION not in _shown(hass)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE) is None
+    assert notifications.STORE_KEY not in hass_storage
