@@ -4,10 +4,12 @@
 // tests/helpers/no-variant-render.mjs with a stopped clock and a pinned time
 // zone; the version string is the only part replaced. Style blocks added after
 // 5.3.0 are named in ADDED_CSS and removed from the current render before comparing.
+// Since 5.3.5 unused CSS rules may be missing (tests/helpers/css-diff.mjs).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { renderNoVariant } from './helpers/no-variant-render.mjs';
+import { assertOnlyUnusedCssRemoved } from './helpers/css-diff.mjs';
 
 const golden = JSON.parse(readFileSync(new URL('./fixtures/no-variant-render-5.3.0.json', import.meta.url), 'utf8'));
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
@@ -34,7 +36,9 @@ for (const file of SOURCES) {
       assert.equal(now[index].size, expected.size, expected.name);
       // The snapshot read time intentionally follows the profile instead of raw ISO.
       const normalizeReadTime = value => value.replace(/(<p class="aa-chart-source">[^<]*<br>[^<]* · (?:Read|Odczyt): )[^<]*/g, '$1<profile time>');
-      assert.equal(normalizeReadTime(html), normalizeReadTime(expected.html), expected.name);
+      // 5.3.5 (V8): the markup stays byte for byte; the stylesheet may only lose
+      // rules that match no element of the render (dead shared CSS).
+      assertOnlyUnusedCssRemoved(normalizeReadTime(expected.html), normalizeReadTime(html), expected.name);
     }
   });
 }

@@ -2,6 +2,8 @@
 
 ## 5.3.5 (Unreleased)
 
+- The card file is about 18 kB smaller (563 kB instead of 581 kB): unused styles and texts were removed. Nothing changes in how the card looks or works. PL: Plik karty jest mniejszy o około 18 kB (usunięto nieużywane style i teksty); wygląd i działanie karty się nie zmieniają.
+
 ## 5.3.4 (2026-12-09)
 
 - Health score, disabled and error counts remain in the admin Overview. Each can be shared as an optional entity in integration options; all are off by default, including for existing installations. Shared states and history follow normal HA permissions, including household access. Turning an option off stops current values without deleting history or changing IDs.

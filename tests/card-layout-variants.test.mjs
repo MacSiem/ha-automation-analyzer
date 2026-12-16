@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createShell, createHassFixture, flushTurns, waitFor } from './helpers/ha-shell.mjs';
+import { assertOnlyUnusedCssRemoved } from './helpers/css-diff.mjs';
 
 const require = createRequire(import.meta.url);
 const installDialogHarness = require('./helpers/native-dialog.cjs');
@@ -127,7 +128,8 @@ test('legacy full card renders byte for byte like 5.2.1 without variant', async 
   const golden = readFileSync(LEGACY_GOLDEN, 'utf8');
   assert.match(golden, MIGRATION_NOTICE, 'the 5.2.1 render had the notice');
   assert.equal(rendered.includes('migration-notice'), false);
-  assert.equal(rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join(''), golden.replace(MIGRATION_NOTICE, ''));
+  // 5.3.5 (V8): markup byte for byte; only CSS rules that match nothing are gone.
+  assertOnlyUnusedCssRemoved(golden.replace(MIGRATION_NOTICE, ''), rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join(''), '5.2.1 full card');
 });
 
 const parts = root => [...root.querySelectorAll('.aa-part')].map(text);
