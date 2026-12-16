@@ -1,5 +1,7 @@
 # Changelog — Automation Analyzer
 
+## 5.3.5 (Unreleased)
+
 ## 5.3.4 (2026-12-09)
 
 - Health score, disabled and error counts remain in the admin Overview. Each can be shared as an optional entity in integration options; all are off by default, including for existing installations. Shared states and history follow normal HA permissions, including household access. Turning an option off stops current values without deleting history or changing IDs.

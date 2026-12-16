@@ -1,4 +1,4 @@
-/* HA Tools split — ha-automation-analyzer v5.3.4 — single-tool standalone repo */
+/* HA Tools split — ha-automation-analyzer v5.3.5 — single-tool standalone repo */
 (function() {
 'use strict';
 
