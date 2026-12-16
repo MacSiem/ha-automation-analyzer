@@ -3199,7 +3199,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         totalLabel: 'Total',
         active: 'Active',
         disabledLabel: 'Disabled',
-        unavailableBanner: 'automations have an unavailable or unknown state. State data does not identify the cause. Check Settings → Repairs and the Home Assistant log.',
+        unavailableBanner: 'automations have an unavailable or unknown state. State data does not identify the cause. Check Settings → System → Repairs and the Home Assistant log.',
         showUnavailable: 'Show unavailable',
         showAllAutomations: 'Show all',
         errorsLabel: 'Trace errors',

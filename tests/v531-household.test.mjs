@@ -74,6 +74,20 @@ for (const source of SOURCES) {
     assert.doesNotMatch(banner.textContent, /Naprawy/);
   });
 
+  test(`${source}: the English unavailable banner names Settings → System → Repairs`, async t => {
+    const shell = createShell({ source: read(source) });
+    t.after(() => shell.dispose());
+    const { hass } = householdHass();
+    hass.language = 'en'; hass.locale = { ...hass.locale, language: 'en' };
+    const card = shell.mount(hass, {});
+    await waitFor(() => !card._loadingInProgress && card.automationStats.size === 3, 'load');
+    await flushTurns(20);
+    const banner = card.shadowRoot.querySelector('.unavailable-banner');
+    assert.ok(banner, 'the unavailable automation is reported');
+    assert.match(banner.textContent, /Check Settings → System → Repairs and the Home Assistant log\./);
+    assert.doesNotMatch(banner.textContent, /Settings → Repairs/);
+  });
+
   test(`${source}: compact summary shows unavailable automations with trace errors withheld`, async t => {
     const shell = createShell({ source: read(source) });
     t.after(() => shell.dispose());

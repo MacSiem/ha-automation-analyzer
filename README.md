@@ -372,8 +372,8 @@ members, so it never contains automation names. In the integration options
 (Settings → Devices & services → Automation Analyzer → Configure) you can turn it
 off, choose notify services (administrators' phones) that get the same notice with
 up to five automation names, and send a test notification. A chosen service that no longer exists is
-skipped with a warning in the log, and Settings → Repairs shows which service to
-change. Removing the integration also removes the notification, the repair and the
+skipped with a warning in the log, and Settings → System → Repairs shows which
+service to change. Removing the integration also removes the notification, the repair and the
 notification memory.
 
 PL: Bez konfiguracji. Po każdej analizie (co 5 minut, po restarcie i po

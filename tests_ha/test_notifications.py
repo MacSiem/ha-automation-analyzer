@@ -242,6 +242,11 @@ def test_translations_name_cause_and_action(language: str) -> None:
         assert "Ustawienia → System → Problemy" in options["data_description"][notifications.CONF_NOTIFY_SERVICES]
         assert "Ustawienia → Urządzenia oraz usługi → Automation Analyzer" in data["issues"][ISSUE]["description"]
         assert "Naprawy" not in text and "Urządzenia i usługi" not in text
+    else:
+        # Repairs sits under System in Home Assistant's Settings.
+        text = path.read_text(encoding="utf-8")
+        assert "Settings → System → Repairs" in options["data_description"][notifications.CONF_NOTIFY_SERVICES]
+        assert "Settings → Repairs" not in text
 
 
 async def test_removal_leaves_no_notification_repair_or_memory(hass: HomeAssistant, hass_storage) -> None:
