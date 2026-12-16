@@ -7,6 +7,14 @@
 - Fixed: when some problems are solved and none is new, the notification is rewritten quietly with the number that remains ("2 automation(s) with a problem"), instead of keeping the old count; phones get nothing. This also corrects a notification shown before the integration reloads. A notification you dismissed is not shown again. PL: Poprawka: gdy część problemów zniknie, a nie ma nowych, powiadomienie jest po cichu przepisane z liczbą, która została, zamiast starej; telefony nic nie dostają. Dotyczy to też powiadomienia sprzed przeładowania integracji. Zamknięte powiadomienie nie wraca.
 - The card file is about 18 kB smaller (563 kB instead of 581 kB): unused styles and texts were removed. Nothing changes in how the card looks or works. PL: Plik karty jest mniejszy o około 18 kB (usunięto nieużywane style i teksty); wygląd i działanie karty się nie zmieniają.
 
+**Fixed**
+
+- On a 12-hour clock the last analysis reads "checked 9:05 AM", not "09:05 AM", on small cards and in the full card. PL: Przy zegarze 12-godzinnym godzina ostatniej analizy jest bez zera na początku.
+- A household member's automation lists are no longer links into the automation editor, which only administrators can open: no arrow, no pointer, nothing happens on a tap. The unavailable-automations note tells them that an administrator can check Repairs and the log, instead of a Settings path they cannot open. PL: Domownik nie widzi już na listach automatyzacji odnośników do edytora (dostępnego tylko dla administratora), a informacja o niedostępnych automatyzacjach nie podaje ścieżki w Ustawieniach.
+- A disabled Previous or Next under a chart looks disabled. PL: Nieaktywne przyciski Poprzedni/Następny pod wykresem wyglądają na nieaktywne.
+- On a narrow card the page arrows and page number stay on one row; only the page-size choice moves below. PL: Na wąskiej karcie strzałki i numer strony zostają w jednym wierszu.
+- A cut-off card name on the button and tile sizes shows in full on hover. PL: Ucięta nazwa karty w rozmiarach przycisk i kafelek jest widoczna w całości po najechaniu.
+
 ## 5.3.4 (2026-12-09)
 
 - Health score, disabled and error counts remain in the admin Overview. Each can be shared as an optional entity in integration options; all are off by default, including for existing installations. Shared states and history follow normal HA permissions, including household access. Turning an option off stops current values without deleting history or changing IDs.

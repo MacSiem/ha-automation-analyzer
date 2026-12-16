@@ -405,7 +405,7 @@ function createExportDialog(options) {
 // Component-local XSS protection: never reads from or publishes a global helper.
 const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
-// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5
+// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14
 // HA_CARD_LAYOUT_START
 // HA Tools card layout DB1 1.0.3 (ha-tools-shared shared/ha-tools-card-layout.js):
 // variants, sections grid, appearance, tap/hold/double actions, small-card
@@ -997,7 +997,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
     const line = showState && (s.value || s.secondary) ? `<span class="hat-l-line">${s.value ? `<span class="hat-l-value">${esc(s.value)}</span>` : ''}${s.secondary && variant !== 'compact' ? `<span class="hat-l-secondary">${esc(s.secondary)}</span>` : ''}</span>` : '';
     const main = `<div class="hat-l-main" role="button" tabindex="0" data-hat-open data-hat-name="${esc(dialogName)}" aria-label="${esc(spoken || name || icon)}">`
       + (showIcon ? `<span class="hat-l-icon" aria-hidden="true"><ha-icon icon="${esc(icon)}"></ha-icon></span>` : '')
-      + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name">${esc(name)}</span>` : ''}${line}</span></div>`;
+      + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name" title="${esc(name)}">${esc(name)}</span>` : ''}${line}</span></div>`;
     const summaryRow = variant === 'compact' && showState && s.secondary ? `<div class="hat-l-summary">${esc(s.secondary)}</div>` : '';
     const buttons = actions.length ? `<div class="hat-l-actions">${actions.map(a => `<button type="button" data-hat-action="${esc(a.id)}" aria-label="${esc(a.label)}"${variant === 'button' ? ` title="${esc(a.label)}"` : ''}${a.disabled ? ' disabled' : ''}>${a.icon ? `<ha-icon icon="${esc(a.icon)}" aria-hidden="true"></ha-icon>` : ''}<span class="hat-l-action-label">${esc(a.label)}</span></button>`).join('')}</div>` : '';
     return `<div class="hat-l" data-variant="${variant}" data-appearance="${esc(APPEARANCES.includes(n.appearance) ? n.appearance : 'card')}" data-state="${s.state}"${style ? ` style="${esc(style)}"` : ''}>${main}${summaryRow}${buttons}</div>`;
@@ -2349,6 +2349,18 @@ const _AA_FILTER_CSS_V531 = `
 }
 `;
 
+// 5.3.5: card controls. A disabled chart Previous/Next looks disabled; a
+// household member's automation rows are not links (no pointer or arrow); the
+// page arrows and page number stay on one row, only the page size wraps.
+const _AA_KIT_CSS_V535 = `
+.aa-measured-chart button:disabled { opacity:.5;cursor:not-allowed; }
+.auto-item[data-aa-readonly],.auto-item-full[data-aa-readonly] { cursor:default; }
+.auto-item[data-aa-readonly]:hover,.auto-item-full[data-aa-readonly]:hover { border-color:var(--bento-border);background:var(--bento-card); }
+.pagination-nav { display:flex;flex-wrap:nowrap;align-items:center;gap:inherit;flex:0 1 auto;min-width:0;max-width:100%; }
+.pagination-nav .pagination-btn { flex:0 0 auto;white-space:nowrap; }
+.pagination-nav .pagination-info { flex:0 1 auto;min-width:0; }
+`;
+
 function _aaShapeNodesV53(nodes) {
   return nodes.filter(node => node.nodeType === 3 || (node.nodeType === 1 && !node.classList.contains('aa-tab-picker')));
 }
@@ -2530,7 +2542,12 @@ function aaFormatDateTime(hass, date, options = {}) {
   let timeZone = locale.time_zone === 'local' ? undefined : (hass?.config?.time_zone || 'UTC');
   try { if (timeZone) new Intl.DateTimeFormat('en', { timeZone }); } catch (_) { timeZone = 'UTC'; }
   const hourCycle = locale.time_format === 'system' ? new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle : undefined;
-  const fields = Object.keys(options).length ? options : { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' };
+  let fields = Object.keys(options).length ? options : { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' };
+  // A 12-hour clock shows "9:05 AM", not "09:05 AM" (5.3.5).
+  if (fields.hour === '2-digit') {
+    const cycle = new Intl.DateTimeFormat(language, { hour: 'numeric', hour12, hourCycle }).resolvedOptions().hourCycle;
+    if (cycle === 'h11' || cycle === 'h12') fields = { ...fields, hour: 'numeric' };
+  }
   return new Intl.DateTimeFormat(language, { ...fields, timeZone, hour12, hourCycle }).format(date);
 }
 // Clock of the last analysis in the user's HA time settings; a date is added
@@ -3082,6 +3099,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         active: 'Aktywnych',
         disabledLabel: 'Wy\u0142\u0105czonych',
         unavailableBanner: 'automatyzacji ma stan niedostępny lub nieznany. Same stany nie wskazują przyczyny. Sprawdź Ustawienia → System → Problemy i log Home Assistanta.',
+        unavailableBannerHousehold: 'automatyzacji ma stan niedostępny lub nieznany. Same stany nie wskazują przyczyny. Administrator może sprawdzić Problemy i log Home Assistanta.',
         showUnavailable: 'Pokaż niedostępne',
         showAllAutomations: 'Pokaż wszystkie',
         errorsLabel: 'B\u0142\u0119dy w trasach',
@@ -3200,6 +3218,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         active: 'Active',
         disabledLabel: 'Disabled',
         unavailableBanner: 'automations have an unavailable or unknown state. State data does not identify the cause. Check Settings → System → Repairs and the Home Assistant log.',
+        unavailableBannerHousehold: 'automations have an unavailable or unknown state. State data does not identify the cause. An administrator can check Repairs and the Home Assistant log.',
         showUnavailable: 'Show unavailable',
         showAllAutomations: 'Show all',
         errorsLabel: 'Trace errors',
@@ -3711,6 +3730,8 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   _navigateToAutomation(automationId) {
     if (typeof automationId !== 'string' || !automationId) return;
+    // The automation editor (/config) is for administrators only (5.3.5).
+    if (this._hass?.user?.is_admin !== true) return;
     const path = `/config/automation/edit/${encodeURIComponent(automationId)}`;
     // Method 1: HA frontend navigate (works in dashboard cards)
     if (this._hass && typeof this._hass.navigate === "function") {
@@ -5193,6 +5214,11 @@ class HAAutomationAnalyzer extends HTMLElement {
     let activeTabContent = '';
 
     // Only build content for the active tab
+    // Only administrators open an automation in the editor (5.3.5).
+    const editable = this._hass?.user?.is_admin === true;
+    const arrow = editable ? `
+              <span class="auto-arrow">\u203A</span>` : '';
+    const listItem = id => `<div class="auto-item"${editable ? '' : ' data-aa-readonly'} data-automation-id="${_esc(id)}">`;
     if (this.currentTab === 'overview') {
       const filteredListHtml = filteredAutos.length > 0
         ? filteredAutos.map(a => {
@@ -5200,7 +5226,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             const timeStr = this._formatTimeSince(a.lastTriggered);
             const execStr = typeof a.avgExecutionTime === "number" ? aaDuration(a.avgExecutionTime, this._hass) : "";
             const countStr = a.todayCount > 0 ? `${a.todayCount}\u00d7` : "";
-            return `<div class="auto-item-full" role="button" tabindex="0" data-automation-id="${_esc(a.automationId)}">
+            return `<div class="auto-item-full"${editable ? ' role="button" tabindex="0"' : ' data-aa-readonly'} data-automation-id="${_esc(a.automationId)}">
               <span class="auto-state-dot ${stateClass}"></span>
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               ${countStr ? `<span class="auto-detail">${this._t.todayCount}: ${countStr}</span>` : ""}
@@ -5220,7 +5246,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           </div>
         </div>
         ${stats.unavailable > 0 ? `<div class="unavailable-banner" role="status">
-          <span><b>${stats.unavailable}</b> ${this._t.unavailableBanner}</span>
+          <span><b>${stats.unavailable}</b> ${this._hass?.user?.is_admin === true ? this._t.unavailableBanner : this._t.unavailableBannerHousehold}</span>
           <button type="button" class="unavailable-toggle" id="aa-unavailable-toggle" aria-pressed="${this._showOnlyUnavailable}">${this._showOnlyUnavailable ? this._t.showAllAutomations : this._t.showUnavailable}</button>
         </div>` : ''}
         <div class="stats">
@@ -5307,38 +5333,38 @@ class HAAutomationAnalyzer extends HTMLElement {
 
       const slowItems = slowPaginated.length > 0
         ? slowPaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-warn">${aaDuration(a.avgExecutionTime, this._hass)}</span>
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
         : `<div class="empty-state">${hasTraceStatistics ? this._t.noSlowAutomations : this._t.noTraceOptimizationData}</div>`;
 
       const failedItems = failedPaginated.length > 0
         ? failedPaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-error">${_esc(a.reason || this._t.errorBadge)}</span>
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
         : `<div class="empty-state">${hasTraceStatistics ? this._t.noFailedLabel : this._t.noTraceOptimizationData}</div>`;
 
       const disabledItems = disabledPaginated.length > 0
         ? disabledPaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-info">${this._t.disabledBadge}</span>
               ${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable">${this._t.enableButton}</button>` : ''}
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
         : `<div class="empty-state">${this._t.noDisabledLabel}</div>`;
 
       const staleItems = stalePaginated.length > 0
         ? stalePaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-stale">${this._formatTimeSince(a.lastTriggered)}</span>
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
         : `<div class="empty-state">${this._t.noStaleLabel}</div>`;
 
@@ -5641,7 +5667,7 @@ ${styles}
           .page-size-select { font-size: 11px; padding: 4px 24px 4px 6px; }
         }
 
-${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
+${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_AA_KIT_CSS_V535}
 </style>
       ${this._layout?.show_help === false ? '' : _renderLocalIntro(this._lang)}
       
@@ -5780,9 +5806,11 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
     this._currentPage[tabName] = page;
     return `
       <div class="pagination">
+        <div class="pagination-nav">
         <button class="pagination-btn" data-page-direction="previous" data-page-tab="${tabName}" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>${this._lang === 'pl' ? '‹ Poprzednia' : '‹ Previous'}</button>
         <span class="pagination-info">${page} / ${totalPages} (${totalItems})</span>
         <button class="pagination-btn" data-page-direction="next" data-page-tab="${tabName}" data-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>${this._lang === 'pl' ? 'Następna ›' : 'Next ›'}</button>
+        </div>
         <select class="page-size-select" aria-label="${this._lang === 'pl' ? 'Wyniki na stronie' : 'Results per page'}" data-page-tab="${tabName}" data-action="page-size">
           ${[10,15,25,50].map(s => `<option value="${s}" ${s === pageSize ? 'selected' : ''}>${s}/${this._lang === 'pl' ? 'str.' : 'page'}</option>`).join('')}
         </select>

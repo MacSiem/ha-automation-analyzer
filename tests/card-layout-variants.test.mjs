@@ -125,11 +125,14 @@ test('legacy full card renders byte for byte like 5.2.1 without variant', async 
   assert.ok(rendered.includes(filterCss), 'the 5.3.1 search field CSS is part of the full card');
   const tabRowCss = current.match(/const _AA_TAB_ROW_CSS = `([\s\S]*?)`;/)[1];
   assert.ok(rendered.includes(tabRowCss), 'single-row tab CSS is present');
+  // 5.3.5: card controls (disabled chart buttons, household rows, pagination row).
+  const kitCss = current.match(/const _AA_KIT_CSS_V535 = `([\s\S]*?)`;/)[1];
+  assert.ok(rendered.includes(kitCss), '5.3.5 card-control CSS is present');
   const golden = readFileSync(LEGACY_GOLDEN, 'utf8');
   assert.match(golden, MIGRATION_NOTICE, 'the 5.2.1 render had the notice');
   assert.equal(rendered.includes('migration-notice'), false);
   // 5.3.5 (V8): markup byte for byte; only CSS rules that match nothing are gone.
-  assertOnlyUnusedCssRemoved(golden.replace(MIGRATION_NOTICE, ''), rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join(''), '5.2.1 full card');
+  assertOnlyUnusedCssRemoved(golden.replace(MIGRATION_NOTICE, ''), rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join('').split(kitCss).join(''), '5.2.1 full card');
 });
 
 const parts = root => [...root.querySelectorAll('.aa-part')].map(text);

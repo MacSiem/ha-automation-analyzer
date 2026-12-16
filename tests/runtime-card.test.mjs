@@ -1218,7 +1218,8 @@ test('timeline and last-updated clock respect local/server and 12/24 preferences
   const instant = new Date('2026-01-15T12:34:00Z');
   for (const language of ['en', 'pl']) for (const time_zone of ['local', 'server']) for (const time_format of ['12', '24']) {
     card._hass = { ...hass, language, locale: { language, time_zone, time_format } };
-    const options = { hour: '2-digit', minute: '2-digit', hour12: time_format === '12', ...(time_zone === 'server' ? { timeZone: 'Europe/Warsaw' } : {}) };
+    // 5.3.5: a 12-hour clock has no leading zero ("1:34 PM").
+    const options = { hour: time_format === '12' ? 'numeric' : '2-digit', minute: '2-digit', hour12: time_format === '12', ...(time_zone === 'server' ? { timeZone: 'Europe/Warsaw' } : {}) };
     const expected = new Intl.DateTimeFormat(language, options).format(instant);
     assert.equal(card._formatDateTime(instant, { hour: '2-digit', minute: '2-digit' }), expected, `${language}/${time_zone}/${time_format}`);
     card._lastUpdated = instant;
