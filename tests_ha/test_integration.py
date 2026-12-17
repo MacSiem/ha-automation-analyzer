@@ -495,3 +495,10 @@ async def test_failed_platform_unload_keeps_card_and_panel(hass: HomeAssistant, 
     assert hass.data[frontend.DATA_PANELS][PANEL_URL_PATH] is panel
     urls = [item["url"] for item in hass.data["lovelace"].resources.async_items()]
     assert len(urls) == 1 and urls[0].startswith(CARD_URL), urls
+
+    # The entry is still loaded: stop what it keeps running, as the next unload would.
+    from custom_components.ha_automation_analyzer import frontend as card_frontend
+
+    await entry.runtime_data.coordinator.async_shutdown()
+    await card_frontend.async_unregister(hass, receipt)
+    await hass.async_block_till_done()
