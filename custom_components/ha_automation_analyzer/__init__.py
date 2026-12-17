@@ -108,13 +108,15 @@ async def _async_options_updated(hass: HomeAssistant, entry: AutomationAnalyzerC
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> bool:
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        # The entry stays loaded, so the card and the panel stay too.
+        return False
     await frontend.async_unregister(hass, entry.runtime_data.frontend)
     entry.runtime_data.frontend = None
     if entry.disabled_by is not None:
         # Disabled: hand the card back to the Dashboard download (if any), as on removal.
         await _async_hand_back_card(hass)
-    return unloaded
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> None:

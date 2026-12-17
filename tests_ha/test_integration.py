@@ -476,3 +476,22 @@ async def test_opt_in_does_not_override_user_disabled_entity(hass: HomeAssistant
     await hass.async_block_till_done()
     assert registry.async_get(entity_id).disabled_by is er.RegistryEntryDisabler.USER
     assert hass.states.get(entity_id) is None
+
+
+async def test_failed_platform_unload_keeps_card_and_panel(hass: HomeAssistant, monkeypatch) -> None:
+    entry = await _setup(hass)
+    receipt = entry.runtime_data.frontend
+    assert receipt is not None
+    panel = hass.data[frontend.DATA_PANELS][PANEL_URL_PATH]
+
+    async def _fail(*_args, **_kwargs) -> bool:
+        return False
+
+    monkeypatch.setattr(hass.config_entries, "async_unload_platforms", _fail)
+    assert not await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.runtime_data.frontend is receipt and not receipt.get("closed")
+    assert hass.data[frontend.DATA_PANELS][PANEL_URL_PATH] is panel
+    urls = [item["url"] for item in hass.data["lovelace"].resources.async_items()]
+    assert len(urls) == 1 and urls[0].startswith(CARD_URL), urls

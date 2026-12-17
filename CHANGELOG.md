@@ -14,6 +14,7 @@
 - A disabled Previous or Next under a chart looks disabled. PL: Nieaktywne przyciski Poprzedni/Następny pod wykresem wyglądają na nieaktywne.
 - On a narrow card the page arrows and page number stay on one row; only the page-size choice moves below. PL: Na wąskiej karcie strzałki i numer strony zostają w jednym wierszu.
 - A cut-off card name on the button and tile sizes shows in full on hover. PL: Ucięta nazwa karty w rozmiarach przycisk i kafelek jest widoczna w całości po najechaniu.
+- If Home Assistant cannot unload the integration's entities, the card and the Automation Analyzer panel stay in place instead of disappearing while the integration is still running. PL: Gdy Home Assistant nie zdoła wyładować encji integracji, karta i panel Automation Analyzer zostają, zamiast zniknąć przy wciąż działającej integracji.
 
 ## 5.3.4 (2026-12-09)
 
