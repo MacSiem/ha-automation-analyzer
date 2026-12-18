@@ -2,6 +2,7 @@
 // summary from the integration's entities or automation states, household
 // read-only, the administrator refresh action, editor, tabs, XSS, the
 // full-card dialog and registration. Synthetic hass only; no live HA.
+import { apply535Copy } from './helpers/v535-copy.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -132,7 +133,8 @@ test('legacy full card renders byte for byte like 5.2.1 without variant', async 
   assert.match(golden, MIGRATION_NOTICE, 'the 5.2.1 render had the notice');
   assert.equal(rendered.includes('migration-notice'), false);
   // 5.3.5 (V8): markup byte for byte; only CSS rules that match nothing are gone.
-  assertOnlyUnusedCssRemoved(golden.replace(MIGRATION_NOTICE, ''), rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join('').split(kitCss).join(''), '5.2.1 full card');
+  // 5.3.5 (named exceptions): display fixes listed in tests/helpers/v535-copy.mjs.
+  assertOnlyUnusedCssRemoved(apply535Copy(golden.replace(MIGRATION_NOTICE, ''), { lang: 'en' }), rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join('').split(kitCss).join(''), '5.2.1 full card');
 });
 
 const parts = root => [...root.querySelectorAll('.aa-part')].map(text);

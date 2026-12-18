@@ -2235,12 +2235,12 @@ pre {
 // Card-owned first-run guidance and support footer. Never mutates document or foreign cards.
 const _LOCAL_INTRO_KEY = 'ha-intro-dismissed-ha-automation-analyzer';
 const _LOCAL_INTRO = {
-  headline: 'Surface slow / failing / suspicious automations.',
-  steps: ['Overview shows total + health score + top failing.', 'Performance tab ranks by avg runtime.', 'Optimization tab suggests improvements (loops, redundant triggers).']
+  headline: 'Find slow, failing and suspicious automations.',
+  steps: ['Automations shows how many automations you have, a health score and the most common errors.', 'Performance sorts automations by their average run time.', 'Optimization suggests improvements, such as loops and unnecessary triggers.']
 };
 const _LOCAL_INTRO_PL = {
-  headline: 'Sprawdź wolne automatyzacje i błędy.',
-  steps: ['Przegląd pokazuje liczbę automatyzacji, ocenę i najczęstsze błędy.', 'Wydajność porządkuje automatyzacje według średniego czasu wykonania.', 'Optymalizacja wskazuje możliwe usprawnienia, w tym pętle i zbędne wyzwalacze.']
+  headline: 'Znajdź wolne, nieudane i podejrzane automatyzacje.',
+  steps: ['Automatyzacje pokazują liczbę automatyzacji, ocenę i najczęstsze błędy.', 'Wydajność porządkuje automatyzacje według średniego czasu wykonania.', 'Optymalizacja wskazuje możliwe usprawnienia, w tym pętle i zbędne wyzwalacze.']
 };
 const _LOCAL_SUPPORT_KEY = 'ha-automation-analyzer-support-dismissed';
 // Same native-handler navigation pattern as Trace Viewer; card width owns the switch.
@@ -2268,7 +2268,16 @@ function _aaBindNavigation(card, restoreFocus) {
     const currentNav = root.querySelector('.tabs'), picker = root.querySelector('.aa-tab-picker');
     if (!card.isConnected || !currentNav || !picker) return;
     const currentSelect = picker.querySelector('select'), active = root.activeElement;
-    const narrow = width > 0 && width < 280;
+    // 5.3.5: the card's own width decides, not the viewport. Below 280 px, or
+    // whenever the tab labels do not fit in one row (a narrow dashboard column
+    // on a wide screen), the tab picker replaces the tab row.
+    let narrow = width > 0 && width < 280;
+    if (!narrow && width > 0) {
+      const navWasHidden = currentNav.hidden, pickerWasHidden = picker.hidden;
+      currentNav.hidden = false; picker.hidden = true;
+      narrow = currentNav.scrollWidth > currentNav.clientWidth + 1;
+      currentNav.hidden = navWasHidden; picker.hidden = pickerWasHidden;
+    }
     const fromTab = currentNav.contains(active), fromPicker = active === currentSelect;
     currentNav.hidden = narrow; picker.hidden = !narrow;
     if (narrow && fromTab) currentSelect.focus({ preventScroll: true });
@@ -2338,6 +2347,7 @@ const _AA_LIST_CSS_V53 = `
 
 const _AA_TAB_ROW_CSS = `
 .tabs { flex-wrap:nowrap !important;overflow-x:auto !important;overflow-y:hidden !important;padding:4px !important;max-width:100%; }
+.tabs .tab-btn { flex:1 0 auto !important;min-width:max-content !important; }
 @container (max-width: 500px) { .tabs .tab-btn { padding-inline:4px !important; } }
 `;
 
@@ -2693,6 +2703,87 @@ function aaNumberLocale(hass) {
   if (AA_NUMBER_LOCALES[format]) return AA_NUMBER_LOCALES[format];
   return hass?.locale?.language || hass?.language || undefined;
 }
+// 5.3.5: plural forms (EN one/other; PL one/few/many) for counted phrases.
+function aaPluralPick(forms, count, lang) {
+  if (!forms || typeof forms !== 'object') return '';
+  const n = Math.abs(Number(count)) || 0;
+  if (lang === 'pl') {
+    if (n === 1) return forms.one;
+    const last = n % 10, lastTwo = n % 100;
+    return last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14) ? forms.few : forms.many;
+  }
+  return n === 1 ? forms.one : forms.other;
+}
+
+// 5.3.5: a trace step path ("action/1/repeat/sequence/0") as readable words in
+// the card language, numbered from 1: "Akcja 2 › powtórz › krok 1".
+const _AA_STEP_WORDS = {
+  pl: { trigger: 'Wyzwalacz', condition: 'Warunek', action: 'Akcja', conditions: 'warunek', sequence: 'krok', repeat: 'powtórz',
+    choose: 'opcja', default: 'domyślnie', then: 'wtedy', else: 'w przeciwnym razie', parallel: 'równolegle', if: 'jeśli',
+    while: 'dopóki', until: 'aż do', triggers: 'wyzwalacz', actions: 'akcja' },
+  en: { trigger: 'Trigger', condition: 'Condition', action: 'Action', conditions: 'condition', sequence: 'step', repeat: 'repeat',
+    choose: 'option', default: 'default', then: 'then', else: 'else', parallel: 'parallel', if: 'if',
+    while: 'while', until: 'until', triggers: 'trigger', actions: 'action' }
+};
+function aaStepLabel(path, lang) {
+  const words = _AA_STEP_WORDS[lang === 'pl' ? 'pl' : 'en'];
+  const parts = String(path ?? '').split('/').filter(part => part !== '');
+  if (!parts.length) return String(path ?? '');
+  const out = [];
+  for (const part of parts) {
+    if (/^\d+$/.test(part)) {
+      const number = String(Number(part) + 1);
+      if (out.length && !/ \d+$/.test(out[out.length - 1])) out[out.length - 1] += ` ${number}`;
+      else out.push(number);
+    } else out.push(Object.hasOwn(words, part) ? words[part] : part);
+  }
+  return out.join(' › ');
+}
+
+// 5.3.5: shorten a chart axis label with "…" at the end so it fits maxWidth
+// (measured by `measure(text)` in pixels); the start of the name is never cut.
+function aaFitLabel(text, maxWidth, measure) {
+  const value = String(text ?? '');
+  if (!(maxWidth > 0) || typeof measure !== 'function' || measure(value) <= maxWidth) return value;
+  let low = 0, high = value.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (measure(value.slice(0, mid).trimEnd() + '…') <= maxWidth) low = mid; else high = mid - 1;
+  }
+  return low > 0 ? value.slice(0, low).trimEnd() + '…' : '…';
+}
+
+// 5.3.5: Chart.js gives a vertical axis at most half of the chart width; a
+// longer name was drawn past the left edge and lost its first letters. Each
+// category label is shortened to that width (minus tick padding) instead.
+function aaAxisLabelCallback(value) {
+  const scale = this;
+  const label = typeof scale?.getLabelForValue === 'function' ? scale.getLabelForValue(value) : value;
+  const width = Number(scale?.chart?.width) || 0;
+  const ctx = scale?.ctx;
+  if (!width || !ctx || typeof ctx.measureText !== 'function') return label;
+  const font = scale.options?.ticks?.font || {};
+  const family = font.family || "'Helvetica Neue', 'Helvetica', 'Arial', sans-serif";
+  const spec = `${font.style || 'normal'} ${font.weight || 'normal'} ${font.size || 12}px ${family}`;
+  const padding = (Number(scale.options?.ticks?.padding) || 3) + 14;
+  return aaFitLabel(label, Math.max(24, width / 2 - padding), text => {
+    ctx.save(); ctx.font = spec; const measured = ctx.measureText(text).width; ctx.restore(); return measured;
+  });
+}
+
+// 5.3.5: chart sources in plain words; the internal ids stay in the data model.
+const _AA_SOURCE_LABELS = {
+  'home_assistant.aa_trace_summary_v1': { pl: 'zachowane trasy automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
+  'home_assistant.trace_ws_v1': { pl: 'zachowane trasy automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
+  'home_assistant.automation_configuration': { pl: 'konfiguracja automatyzacji w Home Assistant', en: 'automation configuration in Home Assistant' }
+};
+function aaSourceLabel(source, lang) {
+  if (!source) return '—';
+  const known = _AA_SOURCE_LABELS[source];
+  if (known) return known[lang === 'pl' ? 'pl' : 'en'];
+  return lang === 'pl' ? 'Home Assistant' : 'Home Assistant';
+}
+
 function aaDuration(ms, hass, { signed = false } = {}) {
   if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
   const locale = aaNumberLocale(hass);
@@ -3098,8 +3189,9 @@ class HAAutomationAnalyzer extends HTMLElement {
         totalLabel: '\u0141\u0105cznie',
         active: 'Aktywnych',
         disabledLabel: 'Wy\u0142\u0105czonych',
-        unavailableBanner: 'automatyzacji ma stan niedostępny lub nieznany. Same stany nie wskazują przyczyny. Sprawdź Ustawienia → System → Problemy i log Home Assistanta.',
-        unavailableBannerHousehold: 'automatyzacji ma stan niedostępny lub nieznany. Same stany nie wskazują przyczyny. Administrator może sprawdzić Problemy i log Home Assistanta.',
+        unavailableSubject: { one: 'automatyzacja ma stan niedostępny lub nieznany.', few: 'automatyzacje mają stan niedostępny lub nieznany.', many: 'automatyzacji ma stan niedostępny lub nieznany.' },
+        unavailableBanner: 'Same stany nie wskazują przyczyny. Sprawdź Ustawienia → System → Problemy i log Home Assistanta.',
+        unavailableBannerHousehold: 'Same stany nie wskazują przyczyny. Administrator może sprawdzić Problemy i log Home Assistanta.',
         showUnavailable: 'Pokaż niedostępne',
         showAllAutomations: 'Pokaż wszystkie',
         errorsLabel: 'B\u0142\u0119dy w trasach',
@@ -3118,8 +3210,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         enableButton: 'W\u0142\u0105cz',
         withErrors: 'Z b\u0142\u0119dami',
         disabledAutomations: 'Wy\u0142\u0105czone automatyzacje',
-        tracesNotice: 'Domy\u015blnie HA przechowuje tylko <strong>5 ostatnich tras</strong> na automatyzacj\u0119. Trasy s\u0105 <strong>czyszczone po restarcie</strong> HA. Limit mo\u017cesz zwi\u0119kszy\u0107 przez <code>stored_traces</code> w konfiguracji automatyzacji.',
-        tracesNoticeDetail: '\u2139\uFE0F Trace s\u0105 dost\u0119pne tylko dla administratora Home Assistanta i pozostaj\u0105 lokalnie w przegl\u0105darce.',
+        tracesNotice: 'Domy\u015blnie HA przechowuje tylko <strong>5 ostatnich tras</strong> na automatyzacj\u0119. Starsze uruchomienia nie s\u0105 wtedy widoczne. Limit mo\u017cesz zwi\u0119kszy\u0107 przez <code>stored_traces</code> w konfiguracji automatyzacji.',
+        tracesNoticeDetail: '\u2139\uFE0F Trasy s\u0105 dost\u0119pne tylko dla administratora Home Assistanta i pozostaj\u0105 lokalnie w przegl\u0105darce.',
         closeButton: 'Zamknij',
         loadingData: '\u0141adowanie danych...',
         never: 'nigdy',
@@ -3143,6 +3235,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         state: 'Stan',
         descending: 'Malejąco',
         ascending: 'Rosnąco',
+        traceStatsAdminOnlyEmpty: 'Statystyki tras są dostępne dla administratora Home Assistanta.',
         noDailyTraceData: 'Wczytaj statystyki tras, aby zobaczy\u0107 zachowane wykonania z ostatnich 14 dni.',
         noTraceOptimizationData: 'Wczytaj statystyki tras, aby oceni\u0107 czasy i b\u0142\u0119dy w zachowanych wykonaniach.',
         noRetainedActivityData: 'Wczytaj statystyki tras w zak\u0142adce Wydajno\u015B\u0107 lub Optymalizacja, aby por\u00f3wna\u0107 zachowane wykonania.',
@@ -3217,8 +3310,9 @@ class HAAutomationAnalyzer extends HTMLElement {
         totalLabel: 'Total',
         active: 'Active',
         disabledLabel: 'Disabled',
-        unavailableBanner: 'automations have an unavailable or unknown state. State data does not identify the cause. Check Settings → System → Repairs and the Home Assistant log.',
-        unavailableBannerHousehold: 'automations have an unavailable or unknown state. State data does not identify the cause. An administrator can check Repairs and the Home Assistant log.',
+        unavailableSubject: { one: 'automation has an unavailable or unknown state.', other: 'automations have an unavailable or unknown state.' },
+        unavailableBanner: 'State data does not identify the cause. Check Settings → System → Repairs and the Home Assistant log.',
+        unavailableBannerHousehold: 'State data does not identify the cause. An administrator can check Repairs and the Home Assistant log.',
         showUnavailable: 'Show unavailable',
         showAllAutomations: 'Show all',
         errorsLabel: 'Trace errors',
@@ -3237,7 +3331,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         enableButton: 'Enable',
         withErrors: 'With errors',
         disabledAutomations: 'Disabled automations',
-        tracesNotice: 'By default HA stores only the <strong>last 5 traces</strong> per automation. Traces are <strong>cleared on restart</strong>. You can increase the limit with <code>stored_traces</code> in the automation configuration.',
+        tracesNotice: 'By default HA stores only the <strong>last 5 traces</strong> per automation. Older runs are then not shown. You can increase the limit with <code>stored_traces</code> in the automation configuration.',
         tracesNoticeDetail: '\u2139\uFE0F Traces require a Home Assistant administrator and remain local to your browser.',
         closeButton: 'Close',
         loadingData: 'Loading data...',
@@ -3262,6 +3356,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         state: 'State',
         descending: 'Descending',
         ascending: 'Ascending',
+        traceStatsAdminOnlyEmpty: 'Trace statistics are available to Home Assistant administrators.',
         noDailyTraceData: 'Load trace statistics to see retained executions from the last 14 days.',
         noTraceOptimizationData: 'Load trace statistics to evaluate timings and errors in retained executions.',
         noRetainedActivityData: 'Load trace statistics in Performance or Optimization to compare retained executions.',
@@ -4340,22 +4435,14 @@ class HAAutomationAnalyzer extends HTMLElement {
         : step.status === 'skipped' ? this._t.timelineSkipped : this._t.timelinePass;
       const relStr = aaDuration(step.offset_ms, this._hass, { signed: true }) || `+${step.offset_ms}ms`;
 
-      // Pretty path label: trigger/0 → Trigger 1, condition/0 → Condition 1, action/0/... → Action 1 > ...
-      const parts = stepPath.split('/');
-      let label = stepPath;
-      if (parts.length >= 2) {
-        const type = parts[0];
-        const num = parseInt(parts[1], 10);
-        const prefix = type.charAt(0).toUpperCase() + type.slice(1);
-        label = isNaN(num) ? prefix : `${prefix} ${num + 1}`;
-        if (parts.length > 2) label += ' › ' + parts.slice(2).join('/');
-      }
+      // Readable path label in the card language (5.3.5): trigger/4 → Wyzwalacz 5 / Trigger 5.
+      const label = aaStepLabel(stepPath, this._lang);
 
       return `<div class="tl-step ${idx === nodes.length - 1 ? 'tl-last' : ''}">
         <div class="tl-connector"><div class="tl-dot ${statusClass}"></div></div>
         <div class="tl-body">
           <div class="tl-row">
-            <span class="tl-path">${_esc(label)}</span>
+            <span class="tl-path" title="${_esc(label)}">${_esc(label)}</span>
             <span class="tl-badge ${statusClass}">${statusLabel}</span>
             ${relStr ? `<span class="tl-time">${relStr}</span>` : ''}
           </div>
@@ -4517,7 +4604,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       <h2 class="card-title">${_esc(model.title)}</h2>
       <p class="aa-chart-caption">${caveat}</p>
       ${key === 'exec-dist' && model.source ? `<p class="aa-chart-caption">${model.measuredCount}/${model.executionCount} ${pl ? 'wykonań z pomiarem czasu; pozostałe bez pomiaru.' : 'runs with duration measurements; remaining durations unavailable.'}</p>` : ''}
-      <p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(model.source || '—')}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at && Number.isFinite(Date.parse(model.observed_at)) ? this._formatDateTime(new Date(model.observed_at)) : '—')}</p>
+      <p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(aaSourceLabel(model.source, this._lang))}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at && Number.isFinite(Date.parse(model.observed_at)) ? this._formatDateTime(new Date(model.observed_at)) : '—')}</p>
       <div class="aa-chart-controls" role="group" aria-label="${pl ? 'Widok' : 'View'}">
         <button type="button" data-aa-chart-control="chart" aria-pressed="${state.view === 'chart'}">${pl ? 'Wykres' : 'Chart'}</button>
         <button type="button" data-aa-chart-control="data" aria-pressed="${state.view === 'data'}">${pl ? 'Dane' : 'Data'}</button>
@@ -5246,7 +5333,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           </div>
         </div>
         ${stats.unavailable > 0 ? `<div class="unavailable-banner" role="status">
-          <span><b>${stats.unavailable}</b> ${this._hass?.user?.is_admin === true ? this._t.unavailableBanner : this._t.unavailableBannerHousehold}</span>
+          <span><b>${stats.unavailable}</b> ${_esc(aaPluralPick(this._t.unavailableSubject, stats.unavailable, this._lang))} ${this._hass?.user?.is_admin === true ? this._t.unavailableBanner : this._t.unavailableBannerHousehold}</span>
           <button type="button" class="unavailable-toggle" id="aa-unavailable-toggle" aria-pressed="${this._showOnlyUnavailable}">${this._showOnlyUnavailable ? this._t.showAllAutomations : this._t.showUnavailable}</button>
         </div>` : ''}
         <div class="stats">
@@ -5290,7 +5377,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           <div class="filter-results-count">${filteredAutos.length} ${this._lang === 'pl' ? 'z' : 'of'} ${allAutos.length} ${this._t.automations}</div>
           <div class="auto-list-full">${filteredListHtml}</div>
         </div>
-        ${this._renderMeasuredChartV3('top-auto', 'top-automations-chart', this._t.noRetainedActivityData)}
+        ${this._renderMeasuredChartV3('top-auto', 'top-automations-chart', this._aaTraceEmptyV535(this._t.noRetainedActivityData))}
       `;
     } else if (this.currentTab === 'performance') {
       const hasExecData = this.executionTimes.length > 0;
@@ -5301,9 +5388,9 @@ class HAAutomationAnalyzer extends HTMLElement {
 
       activeTabContent = `
         ${this._renderTraceStatsControl()}
-        ${this._renderMeasuredChartV3('exec-dist', 'exec-dist-chart', this._t.noExecutionTimeData)}
+        ${this._renderMeasuredChartV3('exec-dist', 'exec-dist-chart', this._aaTraceEmptyV535(this._t.noExecutionTimeData))}
         ${this._renderMeasuredChartV3('trigger-type', 'trigger-type-chart', triggerEmptyMessage)}
-        ${this._renderMeasuredChartV3('sparkline', 'sparkline-chart', this._t.noDailyTraceData)}
+        ${this._renderMeasuredChartV3('sparkline', 'sparkline-chart', this._aaTraceEmptyV535(this._t.noDailyTraceData))}
         <div class="card">
           <h2 class="card-title">${this._t.statistics}</h2>
           <div class="stats">
@@ -5338,7 +5425,7 @@ class HAAutomationAnalyzer extends HTMLElement {
               <span class="badge badge-warn">${aaDuration(a.avgExecutionTime, this._hass)}</span>
 ${arrow}
             </div>`).join("")
-        : `<div class="empty-state">${hasTraceStatistics ? this._t.noSlowAutomations : this._t.noTraceOptimizationData}</div>`;
+        : `<div class="empty-state">${hasTraceStatistics ? this._t.noSlowAutomations : this._aaTraceEmptyV535(this._t.noTraceOptimizationData)}</div>`;
 
       const failedItems = failedPaginated.length > 0
         ? failedPaginated.map(a => `
@@ -5347,7 +5434,7 @@ ${arrow}
               <span class="badge badge-error">${_esc(a.reason || this._t.errorBadge)}</span>
 ${arrow}
             </div>`).join("")
-        : `<div class="empty-state">${hasTraceStatistics ? this._t.noFailedLabel : this._t.noTraceOptimizationData}</div>`;
+        : `<div class="empty-state">${hasTraceStatistics ? this._t.noFailedLabel : this._aaTraceEmptyV535(this._t.noTraceOptimizationData)}</div>`;
 
       const disabledItems = disabledPaginated.length > 0
         ? disabledPaginated.map(a => `
@@ -5684,7 +5771,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
           </div>
         
         </div>`}
-        ${!this._traceNoticeDismissed && this._layout?.show_help !== false ? `
+        ${!this._traceNoticeDismissed && this._layout?.show_help !== false && this._hass?.user?.is_admin === true ? `
         <div class="trace-notice-global" id="trace-storage-notice">
           <span class="trace-notice-icon">\u{1f4a1}</span>
           <div>
@@ -5794,11 +5881,21 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
 
   _paginateItems(items, tabName) {
     if (!this._currentPage[tabName]) this._currentPage[tabName] = 1;
+    // A page past the end (fewer items since the last render) shows the last page.
+    this._currentPage[tabName] = Math.min(this._currentPage[tabName], Math.max(1, Math.ceil(items.length / this._pageSize)));
     const start = (this._currentPage[tabName] - 1) * this._pageSize;
     return items.slice(start, start + this._pageSize);
   }
 
+  // 5.3.5: a household member cannot load trace statistics, so the empty
+  // states name who can see them instead of asking for an action.
+  _aaTraceEmptyV535(text) {
+    return this._hass?.user?.is_admin === true ? text : this._t.traceStatsAdminOnlyEmpty;
+  }
+
   _renderPagination(tabName, totalItems) {
+    // 5.3.5: no page row when every page size shows all items on one page.
+    if (totalItems <= 10) return '';
     if (!this._currentPage[tabName]) this._currentPage[tabName] = 1;
     const pageSize = this._pageSize;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -6068,7 +6165,8 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     const model = this._aaChartModelsV3['top-auto'];
     const data = model.rows;
     if (!data.length) return;
-    const labels = data.map(row => row.label.length > 35 ? row.label.slice(0, 33) + '…' : row.label);
+    // 5.3.5: full names; the y axis shortens each to its width with "…" at the end.
+    const labels = data.map(row => row.label);
     const values = data.map(row => row.value);
     const chartLabel = model.title;
     const colors = this._getComputedColors();
@@ -6104,7 +6202,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
         },
         scales: {
           x: { display: true, beginAtZero: true, ticks: { color: colors.secondary, font: { size: 12 } }, grid: { display: false }, border: { display: false } },
-          y: { display: true, ticks: { color: colors.secondary, font: { size: 12 } }, grid: { display: false }, border: { display: false } }
+          y: { display: true, ticks: { color: colors.secondary, font: { size: 12 }, callback: aaAxisLabelCallback }, grid: { display: false }, border: { display: false } }
         }
       }
     });

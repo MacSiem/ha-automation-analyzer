@@ -1,0 +1,75 @@
+// 5.3.5 (named exceptions to the byte-for-byte goldens): display fixes that
+// intentionally change text or remove an element. Applied to the older golden
+// markup so everything else must still match byte for byte.
+// - plain intro sentences; no "cleared on restart" claim (Home Assistant keeps
+//   traces across restarts); Polish "Trasy", not "Trace";
+// - chart sources in plain words instead of internal ids;
+// - household: no stored_traces administrator hint and empty states without an
+//   action they cannot take;
+// - no page row when every page size shows all items on one page;
+// - readable timeline step labels with the full label as a tooltip;
+// - grammatical count for unavailable automations.
+const TEXT = [
+  ['Surface slow / failing / suspicious automations.', 'Find slow, failing and suspicious automations.'],
+  ['<li>Overview shows total + health score + top failing.</li><li>Performance tab ranks by avg runtime.</li><li>Optimization tab suggests improvements (loops, redundant triggers).</li>',
+    '<li>Automations shows how many automations you have, a health score and the most common errors.</li><li>Performance sorts automations by their average run time.</li><li>Optimization suggests improvements, such as loops and unnecessary triggers.</li>'],
+  ['Sprawdź wolne automatyzacje i błędy.', 'Znajdź wolne, nieudane i podejrzane automatyzacje.'],
+  ['<li>Przegląd pokazuje liczbę automatyzacji', '<li>Automatyzacje pokazują liczbę automatyzacji'],
+  ['Traces are <strong>cleared on restart</strong>. You can', 'Older runs are then not shown. You can'],
+  ['Trasy są <strong>czyszczone po restarcie</strong> HA. Limit', 'Starsze uruchomienia nie są wtedy widoczne. Limit'],
+  ['ℹ️ Trace są dostępne', 'ℹ️ Trasy są dostępne'],
+  ['Source: home_assistant.aa_trace_summary_v1', 'Source: automation traces kept by Home Assistant'],
+  ['Source: home_assistant.trace_ws_v1', 'Source: automation traces kept by Home Assistant'],
+  ['Source: home_assistant.automation_configuration', 'Source: automation configuration in Home Assistant'],
+  ['Źródło: home_assistant.aa_trace_summary_v1', 'Źródło: zachowane trasy automatyzacji w Home Assistant'],
+  ['Źródło: home_assistant.trace_ws_v1', 'Źródło: zachowane trasy automatyzacji w Home Assistant'],
+  ['Źródło: home_assistant.automation_configuration', 'Źródło: konfiguracja automatyzacji w Home Assistant'],
+  ['</b> automations have an unavailable or unknown state.', '</b> automation has an unavailable or unknown state.', /<b>1<\/b> automations have/],
+  ['</b> automatyzacji ma stan niedostępny lub nieznany.', '</b> automatyzacja ma stan niedostępny lub nieznany.', /<b>1<\/b> automatyzacji ma/]
+];
+const HOUSEHOLD_EMPTY = {
+  en: ['Load trace statistics in Performance or Optimization to compare retained executions.', 'Load trace statistics to see retained executions from the last 14 days.',
+    'Load trace statistics to evaluate timings and errors in retained executions.', 'No execution time data — too few runs with complete data'],
+  pl: ['Wczytaj statystyki tras w zakładce Wydajność lub Optymalizacja, aby porównać zachowane wykonania.', 'Wczytaj statystyki tras, aby zobaczyć zachowane wykonania z ostatnich 14 dni.',
+    'Wczytaj statystyki tras, aby ocenić czasy i błędy w zachowanych wykonaniach.', 'Brak danych o czasach wykonania — zbyt mało uruchomień z pełnymi danymi']
+};
+const HOUSEHOLD_EMPTY_TEXT = { en: 'Trace statistics are available to Home Assistant administrators.', pl: 'Statystyki tras są dostępne dla administratora Home Assistanta.' };
+const TRACE_NOTICE = /\n\s*<div class="trace-notice-global" id="trace-storage-notice">[\s\S]*?<button class="trace-notice-dismiss"[^>]*>×<\/button>\n\s*<\/div>\n\s*/;
+const SINGLE_PAGE = /\n\s*<div class="pagination">\n\s*<div class="pagination-nav">[\s\S]*?<span class="pagination-info">\d+ \/ 1 \(([1-9]|10)\)<\/span>[\s\S]*?<\/select>\n\s*<\/div>/g;
+const TL_PATH = /<span class="tl-path">([^<]*)<\/span>/g;
+
+const STEP_WORDS = {
+  pl: { Trigger: 'Wyzwalacz', Condition: 'Warunek', Action: 'Akcja', conditions: 'warunek', sequence: 'krok', repeat: 'powtórz', choose: 'opcja', default: 'domyślnie', then: 'wtedy', else: 'w przeciwnym razie', parallel: 'równolegle', if: 'jeśli', while: 'dopóki', until: 'aż do' },
+  en: { Trigger: 'Trigger', Condition: 'Condition', Action: 'Action', conditions: 'condition', sequence: 'step', repeat: 'repeat', choose: 'option', default: 'default', then: 'then', else: 'else', parallel: 'parallel', if: 'if', while: 'while', until: 'until' }
+};
+// Old label "Action 1 › repeat/sequence/0" → new "Action 1 › repeat › step 1".
+function stepLabel(old, lang) {
+  const words = STEP_WORDS[lang];
+  const [head, rest] = old.split(' › ');
+  const [type, number] = head.split(' ');
+  const out = [number ? `${words[type] ?? type} ${number}` : (words[type] ?? type)];
+  if (rest) for (const part of rest.split('/')) {
+    if (/^\d+$/.test(part) && out.length && !/ \d+$/.test(out[out.length - 1])) out[out.length - 1] += ` ${Number(part) + 1}`;
+    else out.push(/^\d+$/.test(part) ? String(Number(part) + 1) : (words[part] ?? part));
+  }
+  return out.join(' › ');
+}
+
+export function apply535Copy(html, { household = false, lang } = {}) {
+  const pl = lang ? lang === 'pl' : /Automatyzacje|automatyzacji/.test(html);
+  let out = html;
+  for (const [from, to, guard] of TEXT) {
+    if (guard) { if (guard.test(out)) out = out.split(from).join(to); }
+    else out = out.split(from).join(to);
+  }
+  if (household) {
+    out = out.replace(TRACE_NOTICE, '\n        \n        ');
+    for (const text of HOUSEHOLD_EMPTY[pl ? 'pl' : 'en']) out = out.split(text).join(HOUSEHOLD_EMPTY_TEXT[pl ? 'pl' : 'en']);
+  }
+  out = out.replace(SINGLE_PAGE, '');
+  out = out.replace(TL_PATH, (_, label) => {
+    const next = stepLabel(label, pl ? 'pl' : 'en');
+    return `<span class="tl-path" title="${next}">${next}</span>`;
+  });
+  return out;
+}

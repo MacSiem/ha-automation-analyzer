@@ -163,14 +163,14 @@ test('Polish first-run guidance and support controls follow the card language', 
   hass.language = 'pl';
   const card = shell.mount(hass);
   await waitForLoaded(card);
-  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Sprawdź wolne automatyzacje i błędy/);
-  assert.match(card.shadowRoot.querySelector('.intro-steps').textContent, /Przegląd/);
+  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Znajdź wolne, nieudane i podejrzane automatyzacje/);
+  assert.match(card.shadowRoot.querySelector('.intro-steps').textContent, /Automatyzacje pokazują/);
   assert.equal(card.shadowRoot.querySelector('.intro-dismiss').getAttribute('aria-label'), 'Ukryj wskazówki');
   assert.equal(card.shadowRoot.querySelector('.donate-section a').textContent, 'Opcjonalne wsparcie HA Tools');
   assert.equal(card.shadowRoot.querySelector('.support-dismiss').getAttribute('aria-label'), 'Ukryj odnośnik wsparcia');
   card._lang = 'en';
   card.render();
-  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Surface slow/);
+  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Find slow, failing and suspicious automations/);
   assert.equal(card.shadowRoot.querySelector('.intro-dismiss').getAttribute('aria-label'), 'Dismiss');
   assert.equal(card.shadowRoot.querySelector('.donate-section a').textContent, 'Optional support for HA Tools');
   assert.equal(card.shadowRoot.querySelector('.support-dismiss').getAttribute('aria-label'), 'Dismiss support link');
@@ -1110,7 +1110,7 @@ test('unavailable automations are reported, lower the score and are not queried 
   assert.ok(card._calculateHealthScore() <= 74, 'an unavailable automation must not score as Excellent');
   const banner = card.shadowRoot.querySelector('.unavailable-banner');
   assert.ok(banner, 'banner is rendered');
-  assert.match(banner.textContent, /1\s+automations have an unavailable or unknown state/);
+  assert.match(banner.textContent, /1\s+automation has an unavailable or unknown state/);
   assert.match(banner.textContent, /State data does not identify the cause/);
   const toggle = card.shadowRoot.getElementById('aa-unavailable-toggle');
   assert.equal(toggle.getAttribute('aria-pressed'), 'false');
@@ -1166,8 +1166,8 @@ for (const autoRefresh of [false, true]) {
 test('ordinary locale refresh updates first-run and nonadmin trace notice independently', {concurrency:false}, async t=>{
  const shell=createShell();t.after(()=>shell.dispose());shell.startCase();const adminHass=createHassFixture({label:'locale-admin'}),guestHass=createHassFixture({label:'locale-guest'});guestHass.user={id:'qa-guest',is_admin:false};guestHass.language='pl';
  const admin=shell.mount(adminHass,{auto_refresh:false,show_support:false}),guest=shell.mount(guestHass,{auto_refresh:false,show_support:false});await waitForLoaded(admin);await waitForLoaded(guest);
- const a=adminHass.__calls.length,b=guestHass.__calls.length;admin.hass={...adminHass,language:'pl'};assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);
- guest.hass={...guestHass,language:'en'};assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Surface slow/);assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);assert.equal(adminHass.__calls.length,a);assert.equal(guestHass.__calls.length,b);admin.remove();guest.remove();shell.assertForeignUnchanged();assert.deepEqual(shell.errors,[]);
+ const a=adminHass.__calls.length,b=guestHass.__calls.length;admin.hass={...adminHass,language:'pl'};assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Znajdź wolne/);assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Znajdź wolne/);
+ guest.hass={...guestHass,language:'en'};assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Find slow, failing and suspicious automations/);assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Znajdź wolne/);assert.equal(adminHass.__calls.length,a);assert.equal(guestHass.__calls.length,b);admin.remove();guest.remove();shell.assertForeignUnchanged();assert.deepEqual(shell.errors,[]);
 });
 
 test('card options choose the initial tab and apply disabled changes without resetting a user selection', { concurrency: false }, async t => {

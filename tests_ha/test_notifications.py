@@ -76,9 +76,9 @@ async def test_new_problems_create_one_notification_without_repeats(hass: HomeAs
     shown = _shown(hass)
     assert list(shown) == [NOTIFICATION]
     message = shown[NOTIFICATION]["message"]
-    assert shown[NOTIFICATION]["title"] == "Automation Analyzer: 2 automation(s) with a new problem"
+    assert shown[NOTIFICATION]["title"] == "Automation Analyzer: 2 automations with a new problem"
     # Every HA user sees it: counts and what to do, never automation names.
-    assert "2 automation(s) have a new problem (1 with a failed run in the last 24 hours, 1 unavailable)" in message
+    assert "2 automations have a new problem (1 with a failed run in the last 24 hours, 1 unavailable)" in message
     for name in ("Hall light", "Porch", "Quiet", "automation."):
         assert name not in message, name
     assert "What to do: an administrator opens Automation Analyzer in the sidebar" in message
@@ -98,10 +98,10 @@ async def test_new_problems_create_one_notification_without_repeats(hass: HomeAs
     hass.states.async_set("automation.quiet", "unavailable", {"id": "quiet", "friendly_name": "Quiet"})
     await _analyze(hass)
     shown = _shown(hass)[NOTIFICATION]
-    assert shown["title"] == "Automation Analyzer: 1 automation(s) with a new problem"
+    assert shown["title"] == "Automation Analyzer: 1 automation with a new problem"
     assert "(0 with a failed run in the last 24 hours, 1 unavailable)" in shown["message"]
     assert "Quiet" not in shown["message"] and "Porch" not in shown["message"]
-    assert "3 automation(s) have a problem now" in shown["message"]
+    assert "3 automations have a problem now" in shown["message"]
 
 
 async def test_phone_lists_at_most_five_names_and_ha_none(hass: HomeAssistant) -> None:
@@ -113,7 +113,7 @@ async def test_phone_lists_at_most_five_names_and_ha_none(hass: HomeAssistant) -
     assert [f"Rule {index}" in text for index in range(7)] == [True] * 5 + [False] * 2
     assert "… and 2 more" in text
     assert "Rule" not in _shown(hass)[NOTIFICATION]["message"]
-    assert "7 automation(s) have a new problem" in _shown(hass)[NOTIFICATION]["message"]
+    assert "7 automations have a new problem" in _shown(hass)[NOTIFICATION]["message"]
 
 
 async def test_notification_disappears_when_no_problem_remains(hass: HomeAssistant, hass_storage) -> None:
@@ -139,13 +139,13 @@ async def test_fewer_problems_rewrite_the_notification_quietly(hass: HomeAssista
     phone = _phone(hass, "mobile_app_admin")
     _three_unavailable(hass)
     await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_admin"]})
-    assert _shown(hass)[NOTIFICATION]["title"] == "Automation Analyzer: 3 automation(s) with a new problem"
+    assert _shown(hass)[NOTIFICATION]["title"] == "Automation Analyzer: 3 automations with a new problem"
     assert len(phone) == 1
     hass.states.async_set("automation.door", "on", {"id": "door", "friendly_name": "Door"})
     await _analyze(hass)
     shown = _shown(hass)[NOTIFICATION]
-    assert shown["title"] == "Automation Analyzer: 2 automation(s) with a problem"
-    assert "2 automation(s) have a problem now (0 with a failed run in the last 24 hours, 2 unavailable)" in shown["message"]
+    assert shown["title"] == "Automation Analyzer: 2 automations with a problem"
+    assert "2 automations have a problem now (0 with a failed run in the last 24 hours, 2 unavailable)" in shown["message"]
     assert "Porch" not in shown["message"] and "Hall" not in shown["message"]
     assert len(phone) == 1, "fewer problems are not sent to phones"
     # The same problems again: the notification is not written again.
@@ -173,7 +173,7 @@ async def test_a_reload_corrects_the_notification_shown_before(hass: HomeAssista
     hass.states.async_set("automation.door", "on", {"id": "door", "friendly_name": "Door"})
     await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert _shown(hass)[NOTIFICATION]["title"] == "Automation Analyzer: 2 automation(s) with a problem"
+    assert _shown(hass)[NOTIFICATION]["title"] == "Automation Analyzer: 2 automations with a problem"
     assert len(phone) == 1
     # Nothing left after a reload: the notification is removed.
     for item in ("porch", "hall"):
@@ -323,3 +323,27 @@ async def test_removal_leaves_no_notification_repair_or_memory(hass: HomeAssista
     assert NOTIFICATION not in _shown(hass)
     assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE) is None
     assert notifications.STORE_KEY not in hass_storage
+
+
+def test_english_counts_are_singular_or_plural_without_placeholders():
+    """5.3.5: "1 automation has", "2 automations have"; never "automation(s)"."""
+    from custom_components.ha_automation_analyzer.notifications import open_texts, texts
+
+    one = {"new": ["unavailable:automation.a"], "names": {"unavailable:automation.a": "A"}, "total": 1}
+    title, message, phone = texts(one, "en")
+    assert title == "Automation Analyzer: 1 automation with a new problem"
+    assert message.startswith("1 automation has a new problem (0 with a failed run in the last 24 hours, 1 unavailable); "
+                              "1 automation has a problem now.")
+    assert phone.startswith("1 automation has a new problem; 1 automation has a problem now.")
+    two = {"new": ["error:automation.a", "unavailable:automation.b"],
+           "names": {"error:automation.a": "A", "unavailable:automation.b": "B"}, "total": 2}
+    title, message, _ = texts(two, "en")
+    assert title == "Automation Analyzer: 2 automations with a new problem"
+    assert message.startswith("2 automations have a new problem")
+    title, message = open_texts({"unavailable:automation.a"}, "en")
+    assert title == "Automation Analyzer: 1 automation with a problem"
+    assert message.startswith("1 automation has a problem now")
+    for text in (*texts(one, "en"), *texts(two, "en"), *open_texts({"unavailable:automation.a"}, "en")):
+        assert "(s)" not in text
+    pl_title, _, _ = texts(one, "pl")
+    assert pl_title == "Automation Analyzer: nowy problem w automatyzacjach (1)"

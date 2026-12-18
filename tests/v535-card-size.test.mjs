@@ -20,7 +20,9 @@ const read = file => readFileSync(new URL(`../${file}`, import.meta.url));
 const removed = JSON.parse(readFileSync(new URL('./fixtures/v535-removed-css.json', import.meta.url), 'utf8'));
 // 5.3.4 shipped 581 382 bytes. Chart.js 4.5.1 (about 209 kB) and the vendored
 // shared modules (about 83 kB) are fixed parts of the bundle and are not touched.
-const SIZE_BUDGET = 565000;
+// 5.3.5 display fixes (tab picker by card width, chart axis labels, plurals,
+// readable step labels, plain source names) add about 6 kB.
+const SIZE_BUDGET = 572000;
 
 test('the card bundle stays under its size budget and both copies are identical', () => {
   const [card, installed] = SOURCES.map(read);

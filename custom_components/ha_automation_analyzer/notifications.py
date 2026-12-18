@@ -49,10 +49,10 @@ KINDS = ("error", "unavailable")
 
 TEXT = {
     "en": {
-        "title": "Automation Analyzer: {new} automation(s) with a new problem",
+        "title": "Automation Analyzer: {new} {new_noun} with a new problem",
         "message": (
-            "{new} automation(s) have a new problem ({errors} with a failed run in the last 24 hours, "
-            "{unavailable} unavailable); {total} automation(s) have a problem now.\n\n"
+            "{new} {new_noun} {new_has} a new problem ({errors} with a failed run in the last 24 hours, "
+            "{unavailable} unavailable); {total} {total_noun} {total_has} a problem now.\n\n"
             "What to do: an administrator opens Automation Analyzer in the sidebar to see which automations "
             "they are, then opens the automation in Settings → Automations & scenes. For a failed run, "
             "Traces (top right) shows the step that failed. An unavailable automation usually has an error "
@@ -60,12 +60,12 @@ TEXT = {
             "the cause.\n\n"
             "This notification disappears by itself when no automation has a problem."),
         "phone": (
-            "{new} automation(s) have a new problem; {total} automation(s) have a problem now.\n\n{items}\n\n"
+            "{new} {new_noun} {new_has} a new problem; {total} {total_noun} {total_has} a problem now.\n\n{items}\n\n"
             "What to do: open the automation in Settings → Automations & scenes and look at its Traces; for an "
             "unavailable automation check Settings → System → Logs."),
-        "title_open": "Automation Analyzer: {total} automation(s) with a problem",
+        "title_open": "Automation Analyzer: {total} {total_noun} with a problem",
         "message_open": (
-            "{total} automation(s) have a problem now ({errors} with a failed run in the last 24 hours, "
+            "{total} {total_noun} {total_has} a problem now ({errors} with a failed run in the last 24 hours, "
             "{unavailable} unavailable). Some of the problems reported earlier are solved.\n\n"
             "What to do: an administrator opens Automation Analyzer in the sidebar to see which automations "
             "they are, then opens the automation in Settings → Automations & scenes. For a failed run, "
@@ -149,6 +149,17 @@ def evaluate(problems: dict[str, Any], announced: set[str]) -> dict[str, Any]:
     return {"active": set(current) | kept, "new": new, "names": current, "total": len(entities)}
 
 
+def _counted(values: dict[str, Any]) -> dict[str, Any]:
+    """English noun and verb for the counts (5.3.5): "1 automation has", "2 automations have"."""
+    out = dict(values)
+    for key in ("new", "total"):
+        if key in values:
+            one = values[key] == 1
+            out[f"{key}_noun"] = "automation" if one else "automations"
+            out[f"{key}_has"] = "has" if one else "have"
+    return out
+
+
 def texts(details: dict[str, Any], lang: str) -> tuple[str, str, str]:
     """Title, the Home Assistant message (counts only) and the phone message (with names)."""
     words = TEXT[lang]
@@ -160,6 +171,7 @@ def texts(details: dict[str, Any], lang: str) -> tuple[str, str, str]:
     kinds = [key.partition(":")[0] for key in new]
     values = {"new": count, "total": details["total"], "items": "\n".join(lines),
               "errors": kinds.count("error"), "unavailable": kinds.count("unavailable")}
+    values = _counted(values)
     return words["title"].format(**values), words["message"].format(**values), words["phone"].format(**values)
 
 
@@ -169,6 +181,7 @@ def open_texts(active: set[str], lang: str) -> tuple[str, str]:
     kinds = [key.partition(":")[0] for key in active]
     values = {"total": len({key.partition(":")[2] for key in active}),
               "errors": kinds.count("error"), "unavailable": kinds.count("unavailable")}
+    values = _counted(values)
     return words["title_open"].format(**values), words["message_open"].format(**values)
 
 

@@ -10,6 +10,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { renderNoVariant } from './helpers/no-variant-render.mjs';
 import { assertOnlyUnusedCssRemoved } from './helpers/css-diff.mjs';
+import { apply535Copy } from './helpers/v535-copy.mjs';
 
 const golden = JSON.parse(readFileSync(new URL('./fixtures/no-variant-render-5.3.0.json', import.meta.url), 'utf8'));
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
@@ -46,7 +47,9 @@ for (const file of SOURCES) {
         html = html.split('class="auto-item-full" data-aa-readonly=""').join('class="auto-item-full" role="button" tabindex="0"');
         assert.notEqual(html, before, `${expected.name}: household rows are read-only`);
       } else assert.ok(!html.includes('data-aa-readonly'), `${expected.name}: administrator rows stay buttons`);
-      assertOnlyUnusedCssRemoved(normalizeReadTime(expected.html), normalizeReadTime(html), expected.name);
+      // 5.3.5 (named exceptions): display fixes listed in tests/helpers/v535-copy.mjs.
+      const fixed = apply535Copy(expected.html, { household: expected.name.startsWith('household'), lang: expected.name.includes('Polish') ? 'pl' : 'en' });
+      assertOnlyUnusedCssRemoved(normalizeReadTime(fixed), normalizeReadTime(html), expected.name);
     }
   });
 }
