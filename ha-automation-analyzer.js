@@ -4599,7 +4599,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     // 5.3.5: without data for this role (household, trace charts) only the
     // neutral text remains; a chart without a source has no source line.
     if (!row && this._hass?.user?.is_admin !== true) {
-      return `<section class="card aa-measured-chart" data-aa-chart="${key}" aria-label="${_esc(model.title)}">
+      return `<section class="card aa-measured-chart chart-unavailable-card" data-aa-chart="${key}" aria-label="${_esc(model.title)}">
       <h2 class="card-title">${_esc(model.title)}</h2>
       <div class="chart-empty">${_esc(emptyText)}</div>
     </section>`;

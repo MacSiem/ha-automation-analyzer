@@ -214,6 +214,7 @@ test('10: household: no source or read-time line and no chart controls without d
       assert.doesNotMatch(text, /(?:Źródło|Source): —|(?:Odczyt|Read): —/, `${language} ${tab}`);
       for (const section of household.root.querySelectorAll('[data-aa-chart]')) {
         assert.equal(section.querySelector('.aa-chart-source, .aa-chart-controls, .aa-chart-caption'), null, `${language} ${tab} ${section.dataset.aaChart}: only the neutral text`);
+        assert.ok(section.classList.contains('chart-unavailable-card'), `${language} ${tab} ${section.dataset.aaChart}: no empty chart height`);
         assert.match(section.querySelector('.chart-empty').textContent, language === 'pl' ? /administrator/i : /administrator/i);
       }
     }

@@ -79,7 +79,9 @@ export function apply535Copy(html, { household = false, lang } = {}) {
   if (household) {
     out = out.replace(/\n\s*<div class="stat">\n\s*<div class="stat-value" id="aa-trace-errors-value">—<\/div>\n\s*<div class="stat-label">[^<]*<\/div>\n\s*<\/div>/, '\n          ')
       .replace('<div class="stats">', '<div class="stats aa-stats-3">')
-      .replace(/(<section class="card aa-measured-chart" data-aa-chart="[^"]*"[^>]*>\n\s*<h2 class="card-title">[^<]*<\/h2>)(?:(?!<\/section>)[\s\S])*?\n\s*(<div class="chart-empty">[^<]*<\/div>)\s*<\/section>/g,
+      .replace(/<section class="card aa-measured-chart"( data-aa-chart="[^"]*"[^>]*>\n\s*<h2 class="card-title">[^<]*<\/h2>(?:(?!<\/section>)[\s\S])*?\n\s*<div class="chart-empty">)/g,
+        '<section class="card aa-measured-chart chart-unavailable-card"$1')
+      .replace(/(<section class="card aa-measured-chart chart-unavailable-card" data-aa-chart="[^"]*"[^>]*>\n\s*<h2 class="card-title">[^<]*<\/h2>)(?:(?!<\/section>)[\s\S])*?\n\s*(<div class="chart-empty">[^<]*<\/div>)\s*<\/section>/g,
         '$1\n      $2\n    </section>');
   }
   out = out.replace(TL_PATH, (_, label) => {
