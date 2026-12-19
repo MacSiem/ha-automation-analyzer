@@ -15,9 +15,17 @@
           "show_panel": "Show sidebar panel",
           "expose_health_score": "Share health score entity",
           "expose_disabled_automations": "Share disabled automations entity",
-          "expose_automations_with_errors": "Share automations with errors entity"
+          "expose_automations_with_errors": "Share automations with errors entity",
+          "notify_problems": "Notify about automations with a new problem",
+          "notify_services": "Also send to these notify services (phones)",
+          "send_test_notification": "Send a test notification after saving"
         },
-        "description": "Enabled entities and their history are visible under standard Home Assistant permissions, including to household members. Turning them off does not delete history. If you disabled an entity in Home Assistant, enable it there too."
+        "data_description": {
+          "notify_problems": "One Home Assistant notification when an automation newly has a failed run in the last 24 hours or becomes unavailable. Every Home Assistant user sees it, so it shows only the number of automations and what to do; administrators see the names in Automation Analyzer. On by default.",
+          "notify_services": "Phones of administrators: they get the same notice with up to five automation names. Services that no longer exist are skipped; Settings → System → Repairs then shows which one to change.",
+          "send_test_notification": "Sends one test message to Home Assistant notifications and to the services chosen above."
+        },
+        "description": "Enabled entities and their history are visible under standard Home Assistant permissions, including to household members. Turning them off does not delete history. If you disabled an entity in Home Assistant, enable it there too. Notifications: when an analysis finds an automation with a new problem, Automation Analyzer creates one Home Assistant notification and removes it when no automation has a problem."
       }
     }
   },
@@ -68,6 +76,12 @@
     },
     "refresh_failed": {
       "message": "The automation summary could not be refreshed."
+    }
+  },
+  "issues": {
+    "notify_service_missing": {
+      "title": "Automation Analyzer cannot send to a notify service",
+      "description": "Automation Analyzer is set to also send its notifications to {services}, but Home Assistant has no such service any more (for example the phone was removed or renamed in the Companion app). Notifications still appear in Home Assistant; only that service is skipped.\n\nWhat to do: open Settings → Devices & services → Automation Analyzer → Configure and choose an existing service or clear the choice, then save. This issue disappears by itself after the next analysis once every chosen service exists."
     }
   }
 }

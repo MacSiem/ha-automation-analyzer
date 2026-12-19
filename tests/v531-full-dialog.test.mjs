@@ -15,7 +15,8 @@ const installDialogHarness = require('./helpers/native-dialog.cjs');
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const DIALOG = 'ha-tools-full-card-dialog-v1';
-const LAYOUT_SHA = '23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5';
+// 5.3.5: d057bff plus the name title of the button/tile variants (ha-tools-shared 1.0.4).
+const LAYOUT_SHA = '45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14';
 
 function shellFor(t, source = SOURCES[0]) {
   const shell = createShell({ source: read(source) });

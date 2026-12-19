@@ -15,9 +15,17 @@
           "show_panel": "Pokaż panel boczny",
           "expose_health_score": "Udostępnij encję wyniku zdrowia",
           "expose_disabled_automations": "Udostępnij encję wyłączonych automatyzacji",
-          "expose_automations_with_errors": "Udostępnij encję automatyzacji z błędami"
+          "expose_automations_with_errors": "Udostępnij encję automatyzacji z błędami",
+          "notify_problems": "Powiadamiaj o automatyzacjach z nowym problemem",
+          "notify_services": "Wysyłaj też do tych usług powiadomień (telefony)",
+          "send_test_notification": "Wyślij powiadomienie testowe po zapisaniu"
         },
-        "description": "Włączone encje i ich historia są widoczne zgodnie ze standardowymi uprawnieniami Home Assistant, także dla domowników. Wyłączenie nie usuwa historii. Encję wyłączoną wcześniej w Home Assistant włącz także w jej ustawieniach."
+        "data_description": {
+          "notify_problems": "Jedno powiadomienie Home Assistant, gdy automatyzacja ma nowe nieudane uruchomienie w ostatnich 24 godzinach albo staje się niedostępna. Widzi je każdy użytkownik Home Assistant, więc podaje tylko liczbę automatyzacji i co zrobić; nazwy administrator zobaczy w Automation Analyzer. Domyślnie włączone.",
+          "notify_services": "Telefony administratorów: dostają tę samą wiadomość z nazwami do pięciu automatyzacji. Usługi, których już nie ma, są pomijane; Ustawienia → System → Problemy pokażą wtedy, którą zmienić.",
+          "send_test_notification": "Wysyła jedną wiadomość testową do powiadomień Home Assistant i do usług wybranych powyżej."
+        },
+        "description": "Włączone encje i ich historia są widoczne zgodnie ze standardowymi uprawnieniami Home Assistant, także dla domowników. Wyłączenie nie usuwa historii. Encję wyłączoną wcześniej w Home Assistant włącz także w jej ustawieniach. Powiadomienia: gdy analiza znajdzie automatyzację z nowym problemem, Automation Analyzer tworzy jedno powiadomienie Home Assistant i usuwa je, gdy żadna automatyzacja nie ma problemu."
       }
     }
   },
@@ -68,6 +76,12 @@
     },
     "refresh_failed": {
       "message": "Nie udało się odświeżyć podsumowania automatyzacji."
+    }
+  },
+  "issues": {
+    "notify_service_missing": {
+      "title": "Automation Analyzer nie może wysłać do usługi powiadomień",
+      "description": "Automation Analyzer ma wysyłać powiadomienia także do {services}, ale takiej usługi nie ma już w Home Assistant (na przykład telefon usunięto albo zmieniono jego nazwę w aplikacji Companion). Powiadomienia nadal pojawiają się w Home Assistant; pomijana jest tylko ta usługa.\n\nCo zrobić: otwórz Ustawienia → Urządzenia oraz usługi → Automation Analyzer → Konfiguruj i wybierz istniejącą usługę albo usuń wybór, potem zapisz. Ten problem zniknie sam po następnej analizie, gdy każda wybrana usługa będzie istnieć."
     }
   }
 }

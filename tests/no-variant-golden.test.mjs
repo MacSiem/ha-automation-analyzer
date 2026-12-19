@@ -4,15 +4,19 @@
 // tests/helpers/no-variant-render.mjs with a stopped clock and a pinned time
 // zone; the version string is the only part replaced. Style blocks added after
 // 5.3.0 are named in ADDED_CSS and removed from the current render before comparing.
+// Since 5.3.5 unused CSS rules may be missing (tests/helpers/css-diff.mjs).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { renderNoVariant } from './helpers/no-variant-render.mjs';
+import { assertOnlyUnusedCssRemoved } from './helpers/css-diff.mjs';
+import { apply535Copy } from './helpers/v535-copy.mjs';
 
 const golden = JSON.parse(readFileSync(new URL('./fixtures/no-variant-render-5.3.0.json', import.meta.url), 'utf8'));
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
 // 5.3.1: the search field takes its own row in a narrow card.
-const ADDED_CSS = ['_AA_FILTER_CSS_V531', '_AA_TAB_ROW_CSS'];
+// 5.3.5: card controls (disabled chart buttons, household rows, pagination row).
+const ADDED_CSS = ['_AA_FILTER_CSS_V531', '_AA_TAB_ROW_CSS', '_AA_KIT_CSS_V535'];
 
 for (const file of SOURCES) {
   test(`${file}: cards without variant render byte for byte as 5.3.0 (DOM, grid and card size)`, async () => {
@@ -34,7 +38,18 @@ for (const file of SOURCES) {
       assert.equal(now[index].size, expected.size, expected.name);
       // The snapshot read time intentionally follows the profile instead of raw ISO.
       const normalizeReadTime = value => value.replace(/(<p class="aa-chart-source">[^<]*<br>[^<]* · (?:Read|Odczyt): )[^<]*/g, '$1<profile time>');
-      assert.equal(normalizeReadTime(html), normalizeReadTime(expected.html), expected.name);
+      // 5.3.5 (V8): the markup stays byte for byte; the stylesheet may only lose
+      // rules that match no element of the render (dead shared CSS).
+      // 5.3.5 (named exception): a household member's automation rows are no
+      // longer buttons into the administrator-only editor.
+      if (expected.name.startsWith('household')) {
+        const before = html;
+        html = html.split('class="auto-item-full" data-aa-readonly=""').join('class="auto-item-full" role="button" tabindex="0"');
+        assert.notEqual(html, before, `${expected.name}: household rows are read-only`);
+      } else assert.ok(!html.includes('data-aa-readonly'), `${expected.name}: administrator rows stay buttons`);
+      // 5.3.5 (named exceptions): display fixes listed in tests/helpers/v535-copy.mjs.
+      const fixed = apply535Copy(expected.html, { household: expected.name.startsWith('household'), lang: expected.name.includes('Polish') ? 'pl' : 'en' });
+      assertOnlyUnusedCssRemoved(normalizeReadTime(fixed), normalizeReadTime(html), expected.name);
     }
   });
 }

@@ -15,7 +15,7 @@ from homeassistant.helpers.typing import ConfigType
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 
-from . import frontend, websocket_api
+from . import frontend, notifications, websocket_api
 from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, DOMAIN, SERVICE_REFRESH
 from .coordinator import AutomationAnalyzerCoordinator
 
@@ -108,17 +108,26 @@ async def _async_options_updated(hass: HomeAssistant, entry: AutomationAnalyzerC
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> bool:
-    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        # The entry stays loaded, so the card and the panel stay too.
+        return False
     await frontend.async_unregister(hass, entry.runtime_data.frontend)
     entry.runtime_data.frontend = None
     if entry.disabled_by is not None:
         # Disabled: hand the card back to the Dashboard download (if any), as on removal.
         await _async_hand_back_card(hass)
-    return unloaded
+    return True
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> None:
     _delete_retired_issues(hass)
+    # 5.3.5: nothing of the notifications stays behind (notification, repair, memory).
+    notifications.dismiss(hass)
+    ir.async_delete_issue(hass, DOMAIN, notifications.ISSUE_NOTIFY_SERVICE_MISSING)
+    try:
+        await notifications.notification_store(hass).async_remove()
+    except Exception:  # noqa: BLE001 - removal must not fail on a storage error
+        _LOGGER.warning("Automation Analyzer notification memory could not be removed", exc_info=True)
     await _async_hand_back_card(hass)
     await frontend.async_unregister_card(hass)
 

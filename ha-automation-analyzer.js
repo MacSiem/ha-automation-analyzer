@@ -1,4 +1,4 @@
-/* HA Tools split — ha-automation-analyzer v5.3.4 — single-tool standalone repo */
+/* HA Tools split — ha-automation-analyzer v5.3.5 — single-tool standalone repo */
 (function() {
 'use strict';
 
@@ -405,7 +405,7 @@ function createExportDialog(options) {
 // Component-local XSS protection: never reads from or publishes a global helper.
 const _esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 
-// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 23dc9e1be8262e1f655f74cdb2d1e1de19738d269f8810832cf1f5a31af2a9a5
+// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14
 // HA_CARD_LAYOUT_START
 // HA Tools card layout DB1 1.0.3 (ha-tools-shared shared/ha-tools-card-layout.js):
 // variants, sections grid, appearance, tap/hold/double actions, small-card
@@ -997,7 +997,7 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
     const line = showState && (s.value || s.secondary) ? `<span class="hat-l-line">${s.value ? `<span class="hat-l-value">${esc(s.value)}</span>` : ''}${s.secondary && variant !== 'compact' ? `<span class="hat-l-secondary">${esc(s.secondary)}</span>` : ''}</span>` : '';
     const main = `<div class="hat-l-main" role="button" tabindex="0" data-hat-open data-hat-name="${esc(dialogName)}" aria-label="${esc(spoken || name || icon)}">`
       + (showIcon ? `<span class="hat-l-icon" aria-hidden="true"><ha-icon icon="${esc(icon)}"></ha-icon></span>` : '')
-      + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name">${esc(name)}</span>` : ''}${line}</span></div>`;
+      + `<span class="hat-l-text">${showName && name ? `<span class="hat-l-name" title="${esc(name)}">${esc(name)}</span>` : ''}${line}</span></div>`;
     const summaryRow = variant === 'compact' && showState && s.secondary ? `<div class="hat-l-summary">${esc(s.secondary)}</div>` : '';
     const buttons = actions.length ? `<div class="hat-l-actions">${actions.map(a => `<button type="button" data-hat-action="${esc(a.id)}" aria-label="${esc(a.label)}"${variant === 'button' ? ` title="${esc(a.label)}"` : ''}${a.disabled ? ' disabled' : ''}>${a.icon ? `<ha-icon icon="${esc(a.icon)}" aria-hidden="true"></ha-icon>` : ''}<span class="hat-l-action-label">${esc(a.label)}</span></button>`).join('')}</div>` : '';
     return `<div class="hat-l" data-variant="${variant}" data-appearance="${esc(APPEARANCES.includes(n.appearance) ? n.appearance : 'card')}" data-state="${s.state}"${style ? ` style="${esc(style)}"` : ''}>${main}${summaryRow}${buttons}</div>`;
@@ -1930,10 +1930,6 @@ const AA_TRACE_CONTRACT = Object.freeze({
 /* ===== HA Tools split — inline shared infrastructure ===== */
 // Bento Design System CSS (inline copy — keeps tool standalone)
 const HA_AUTOMATION_ANALYZER_BENTO_CSS = `
-/* ═══════════════════════════════════════════════
-   HA Tools — Bento Design System v2.0 (Premium)
-   ═══════════════════════════════════════════════ */
-
 /* keyboard a11y */
 :focus-visible { outline: 2px solid var(--bento-primary, #6366f1); outline-offset: 2px; border-radius: 3px; }
 
@@ -2040,7 +2036,7 @@ const HA_AUTOMATION_ANALYZER_BENTO_CSS = `
     --bento-grad-rainbow: linear-gradient(135deg, #818cf8, #a78bfa 50%, #f472b6);
     color-scheme: dark !important;
   }
-:host(.bento-dark) .card, :host(.bento-dark) .card-container, :host(.bento-dark) .main-card, :host(.bento-dark) .panel-card {
+:host(.bento-dark) .card {
     background: var(--bento-card) !important; color: var(--bento-text) !important; border-color: var(--bento-border) !important;
   }
 :host(.bento-dark) input, :host(.bento-dark) select, :host(.bento-dark) textarea { background: var(--bento-bg-2); color: var(--bento-text); border-color: var(--bento-border); }
@@ -2069,22 +2065,11 @@ const HA_AUTOMATION_ANALYZER_BENTO_CSS = `
   padding: 20px 24px 0;
   display: flex; align-items: center; gap: 12px;
 }
-.header-icon { font-size: 24px; }
-.header-title {
-  font-size: 18px; font-weight: 700; letter-spacing: -0.02em;
-  color: var(--bento-text);
-}
-.header-badge {
-  margin-left: auto;
-  background: var(--bento-grad-primary); color: #fff;
-  font-size: 11px; padding: 4px 10px; border-radius: var(--bento-radius-pill);
-  font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
-  box-shadow: 0 4px 14px -2px var(--bento-primary-glow);
-}
+
 .content { padding: 20px 24px 24px; }
 
 /* ── Tabs (modern pill style) ────────────────── */
-.tabs, .tab-bar, .tab-nav, .tab-header {
+.tabs {
   display: flex !important; gap: 4px !important;
   padding: 4px !important;
   background: var(--bento-bg-2) !important;
@@ -2095,7 +2080,7 @@ const HA_AUTOMATION_ANALYZER_BENTO_CSS = `
   flex-wrap: wrap !important; border-bottom: 0 !important;
   width: 100%; max-width: 100%; box-sizing: border-box;
 }
-.tab, .tab-btn, .tab-button, .dtab {
+.tab, .tab-btn {
   padding: 8px 16px !important;
   border: none !important; background: transparent !important; cursor: pointer !important;
   font-size: 13px !important; font-weight: 600 !important;
@@ -2107,11 +2092,11 @@ const HA_AUTOMATION_ANALYZER_BENTO_CSS = `
   white-space: nowrap !important; flex: 1 1 auto !important; text-align: center !important; min-height: 40px !important;
   letter-spacing: -0.005em !important;
 }
-.tab:hover, .tab-btn:hover, .tab-button:hover, .dtab:hover {
+.tab:hover, .tab-btn:hover {
   color: var(--bento-text) !important;
   background: var(--bento-card) !important;
 }
-.tab.active, .tab-btn.active, .tab-button.active, .dtab.active {
+.tab.active, .tab-btn.active {
   background: var(--bento-card) !important;
   color: var(--bento-primary) !important;
   box-shadow: var(--bento-shadow-sm) !important;
@@ -2124,101 +2109,24 @@ const HA_AUTOMATION_ANALYZER_BENTO_CSS = `
   to   { opacity: 1; transform: translateY(0); }
 }
 
-/* ── Stat / KPI cards (premium) ──────────────── */
-.stat-card, .stat-item, .metric-card, .kpi-card {
-  background: var(--bento-bg-2) !important;
-  border: 1px solid var(--bento-border) !important;
-  border-radius: var(--bento-radius-sm) !important;
-  padding: 18px !important;
-  text-align: left !important;
-  transition: transform var(--bento-trans), box-shadow var(--bento-trans), border-color var(--bento-trans);
-  position: relative; overflow: hidden;
-}
-.stat-card::before, .metric-card::before, .kpi-card::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
-  background: var(--bento-grad-primary);
-  opacity: 0; transition: opacity var(--bento-trans);
-}
-.stat-card:hover, .stat-item:hover, .metric-card:hover, .kpi-card:hover {
-  transform: translateY(-2px); box-shadow: var(--bento-shadow-lg); border-color: var(--bento-primary-light);
-}
-.stat-card:hover::before, .metric-card:hover::before, .kpi-card:hover::before { opacity: 1; }
-.stat-icon { font-size: 22px; margin-bottom: 6px; opacity: 0.85; }
-.stat-value, .stat-val, .metric-value, .kpi-val {
+.stat-value {
   font-size: 26px; font-weight: 800; line-height: 1.1;
   letter-spacing: -0.02em; color: var(--bento-text);
   font-feature-settings: "tnum" 1;
 }
-.stat-label, .stat-lbl, .metric-label, .kpi-lbl {
+.stat-label {
   font-size: 11px; color: var(--bento-text-secondary);
   margin-top: 4px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600;
 }
-.stat-num {
-  font-size: 24px; font-weight: 800; color: var(--bento-primary);
-  font-feature-settings: "tnum" 1; letter-spacing: -0.02em;
-}
-.stat-sub { font-size: 12px; color: var(--bento-text-muted); font-weight: 500; }
 
-/* ── Overview grid ───────────────────────────── */
-.overview-grid, .stats-grid, .summary-grid, .stat-cards, .kpi-grid, .metrics-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 12px; margin-bottom: 20px;
-}
-
-/* ── Section headers ─────────────────────────── */
-.section-header, .section-title {
-  display: flex; align-items: center; justify-content: space-between;
-  position: relative; padding-left: 12px;
-  font-size: 12px; font-weight: 700; color: var(--bento-text-secondary);
-  text-transform: uppercase; letter-spacing: 0.08em;
-  margin: 16px 0 10px;
-}
-.section-header::before, .section-title::before {
-  content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--bento-primary);
-  position: absolute; left: 0; top: 50%; transform: translateY(-50%); flex-shrink: 0;
-}
-
-/* ── Loading / Empty / Info ──────────────────── */
-.loading-bar {
-  height: 3px; border-radius: var(--bento-radius-pill);
-  background: linear-gradient(90deg, var(--bento-primary), var(--bento-primary-2), transparent);
-  background-size: 200% 100%;
-  animation: bentoLoad 1.5s linear infinite; margin-bottom: 12px;
-}
-@keyframes bentoLoad { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-
-.empty-state, .no-data, .no-results {
+.empty-state {
   text-align: center; color: var(--bento-text-secondary);
   padding: 40px 20px; font-size: 14px;
   background: var(--bento-bg-2); border-radius: var(--bento-radius-md);
   border: 1px dashed var(--bento-border);
 }
-.info-note, .tip-box {
-  font-size: 13px; color: var(--bento-text-secondary);
-  background: var(--bento-primary-light);
-  border-radius: var(--bento-radius-sm); padding: 12px 14px;
-  border-left: 3px solid var(--bento-primary); margin-top: 12px;
-  line-height: 1.55;
-}
-.last-updated {
-  font-size: 11px; color: var(--bento-text-muted);
-  text-align: right; margin-top: 12px; font-feature-settings: "tnum" 1;
-}
 
-/* ── Buttons (premium) ───────────────────────── */
-.refresh-btn {
-  background: var(--bento-bg-2); border: 1px solid var(--bento-border);
-  border-radius: var(--bento-radius-pill); padding: 6px 14px;
-  font-size: 12px; color: var(--bento-text-secondary);
-  cursor: pointer; font-weight: 600; transition: all var(--bento-trans);
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif;
-}
-.refresh-btn:hover {
-  background: var(--bento-card); color: var(--bento-primary);
-  border-color: var(--bento-primary); transform: translateY(-1px);
-  box-shadow: var(--bento-shadow-sm);
-}
-.toggle-btn, .action-btn {
+.toggle-btn {
   background: var(--bento-grad-primary); border: none;
   border-radius: var(--bento-radius-xs); padding: 8px 16px;
   font-size: 13px; color: #fff; cursor: pointer; font-weight: 600;
@@ -2226,50 +2134,22 @@ const HA_AUTOMATION_ANALYZER_BENTO_CSS = `
   letter-spacing: -0.005em;
   box-shadow: 0 4px 12px -2px var(--bento-primary-glow);
 }
-.toggle-btn:hover, .action-btn:hover {
+.toggle-btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 20px -4px var(--bento-primary-glow);
 }
-.send-btn, .btn-primary {
-  width: 100%;
-  background: var(--bento-grad-primary); color: #fff;
-  border: none; border-radius: var(--bento-radius-sm);
-  padding: 12px 20px; font-size: 14px; font-weight: 700;
-  cursor: pointer; font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, system-ui, sans-serif;
-  letter-spacing: -0.01em;
-  transition: all var(--bento-trans);
-  box-shadow: 0 4px 14px -2px var(--bento-primary-glow);
-}
-.send-btn:hover, .btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px -6px var(--bento-primary-glow);
-}
-.send-btn:active, .btn-primary:active { transform: translateY(0); }
-.send-btn:disabled, .btn-primary:disabled {
-  opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none;
-}
 
 /* ── Badges / Status (modern pill) ───────────── */
-.badge, .status-badge, .tag, .chip {
+.badge, .tag {
   padding: 4px 12px; border-radius: var(--bento-radius-pill);
   font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;
   letter-spacing: 0.04em; text-transform: uppercase;
   border: 1px solid;
 }
-.badge-ok, .badge-success { background: var(--bento-success-light); color: var(--bento-success); border-color: var(--bento-success-border); }
-.badge-er, .badge-error   { background: var(--bento-error-light);   color: var(--bento-error);   border-color: var(--bento-error-border); }
-.badge-warn, .badge-warning { background: var(--bento-warning-light); color: var(--bento-warning); border-color: var(--bento-warning-border); }
-.badge-info { background: var(--bento-info-light); color: var(--bento-info); border-color: var(--bento-info-border); }
 
-.count-badge {
-  font-size: 11px; font-weight: 700; padding: 3px 10px;
-  border-radius: var(--bento-radius-pill); display: inline-flex; align-items: center;
-  font-feature-settings: "tnum" 1;
-}
-.error-badge { background: var(--bento-error-light); color: var(--bento-error); border: 1px solid var(--bento-error-border); }
-.warn-badge  { background: var(--bento-warning-light); color: var(--bento-warning); border: 1px solid var(--bento-warning-border); }
-.info-badge  { background: var(--bento-primary-light); color: var(--bento-primary); border: 1px solid var(--bento-border); }
-.ok-badge    { background: var(--bento-success-light); color: var(--bento-success); border: 1px solid var(--bento-success-border); }
+.badge-error { background: var(--bento-error-light);   color: var(--bento-error);   border-color: var(--bento-error-border); }
+.badge-warn { background: var(--bento-warning-light); color: var(--bento-warning); border-color: var(--bento-warning-border); }
+.badge-info { background: var(--bento-info-light); color: var(--bento-info); border-color: var(--bento-info-border); }
 
 /* ── Tables (modern) ─────────────────────────── */
 table { width: 100%; border-collapse: separate; border-spacing: 0; }
@@ -2320,54 +2200,6 @@ pre {
   box-shadow: var(--bento-shadow-md);
 }
 
-/* ── Grid layouts ────────────────────────────── */
-.schedule-grid, .send-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-}
-.schedule-card, .send-card, .info-card {
-  background: var(--bento-bg-2); border: 1px solid var(--bento-border);
-  border-radius: var(--bento-radius-sm); padding: 16px;
-  transition: all var(--bento-trans);
-}
-.schedule-card:hover, .send-card:hover, .info-card:hover {
-  border-color: var(--bento-primary-light); transform: translateY(-1px);
-  box-shadow: var(--bento-shadow-md);
-}
-
-/* ── Log entries ─────────────────────────────── */
-.log-entry {
-  display: flex; flex-wrap: wrap; align-items: flex-start;
-  gap: 4px 8px; padding: 10px 12px;
-  border-radius: var(--bento-radius-sm); margin-bottom: 6px;
-  font-size: 12.5px; min-width: 0; overflow: hidden;
-  border: 1px solid transparent; transition: all var(--bento-trans-fast);
-}
-.error-entry { background: var(--bento-error-light); border-color: var(--bento-error-border); }
-.warn-entry  { background: var(--bento-warning-light); border-color: var(--bento-warning-border); }
-.log-time { color: var(--bento-text-muted); font-feature-settings: "tnum" 1; flex-shrink: 0; font-family: "JetBrains Mono", monospace; }
-.log-domain {
-  font-weight: 700; flex-shrink: 1; min-width: 0; max-width: 100%;
-  overflow: hidden; text-overflow: ellipsis; word-break: break-all;
-}
-.error-domain { color: var(--bento-error); }
-.warn-domain  { color: var(--bento-warning); }
-.log-msg {
-  color: var(--bento-text-secondary); flex-basis: 100%;
-  word-break: break-word; overflow-wrap: anywhere;
-  white-space: pre-wrap; min-width: 0; line-height: 1.55;
-}
-
-/* ── Send status ─────────────────────────────── */
-.send-status {
-  padding: 12px 16px; border-radius: var(--bento-radius-sm);
-  margin-top: 14px; font-size: 13px; font-weight: 600;
-  text-align: center; letter-spacing: -0.005em;
-  border: 1px solid;
-}
-.send-status.sending { background: var(--bento-primary-light); color: var(--bento-primary); border-color: var(--bento-border); }
-.send-status.success { background: var(--bento-success-light); color: var(--bento-success); border-color: var(--bento-success-border); }
-.send-status.error   { background: var(--bento-error-light);   color: var(--bento-error);   border-color: var(--bento-error-border); }
-
 /* ── Scrollbar ───────────────────────────────── */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -2375,37 +2207,18 @@ pre {
 ::-webkit-scrollbar-thumb:hover { background: var(--bento-text-muted); background-clip: content-box; }
 
 /* ── Animations ──────────────────────────────── */
-@keyframes bentoSpin  { to { transform: rotate(360deg); } }
-@keyframes bentoPulse { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
 @keyframes bentoSlideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes bentoStaggerIn { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-
-/* Apply stagger to grids of stat-cards */
-.stats-grid > *, .overview-grid > *, .summary-grid > * {
-  animation: bentoStaggerIn 0.35s cubic-bezier(0.4, 0, 0.2, 1) both;
-}
-.stats-grid > *:nth-child(1)  { animation-delay: 0.02s; }
-.stats-grid > *:nth-child(2)  { animation-delay: 0.06s; }
-.stats-grid > *:nth-child(3)  { animation-delay: 0.10s; }
-.stats-grid > *:nth-child(4)  { animation-delay: 0.14s; }
-.stats-grid > *:nth-child(5)  { animation-delay: 0.18s; }
-.stats-grid > *:nth-child(6)  { animation-delay: 0.22s; }
 
 /* ── Mobile — 768 px ─────────────────────────── */
 @media (max-width: 768px) {
   .content { padding: 16px; }
   .header { padding: 16px 16px 0; }
   .tabs { gap: 2px !important; padding: 3px !important; }
-  .tab, .tab-button, .tab-btn { padding: 6px 12px !important; font-size: 12px !important; }
-  .overview-grid, .stats-grid, .summary-grid, .stat-cards, .kpi-grid, .metrics-grid {
-    grid-template-columns: repeat(2, 1fr); gap: 10px;
-  }
-  .stat-value, .stat-val, .kpi-val, .metric-val { font-size: 22px; }
-  .stat-label, .stat-lbl, .kpi-lbl, .metric-lbl { font-size: 10px; }
-  .send-grid, .schedule-grid { grid-template-columns: 1fr; }
-  .log-entry { flex-wrap: wrap; gap: 2px 6px; padding: 8px 10px; }
-  .log-domain { max-width: 60%; font-size: 11.5px; }
-  .log-msg { flex-basis: 100%; max-width: 100%; font-size: 11.5px; }
+  .tab, .tab-btn { padding: 6px 12px !important; font-size: 12px !important; }
+
+  .stat-value { font-size: 22px; }
+  .stat-label { font-size: 10px; }
+
   pre { padding: 12px; font-size: 11.5px; }
   h2 { font-size: 18px; }
   h3 { font-size: 15px; }
@@ -2414,20 +2227,20 @@ pre {
 }
 @media (max-width: 480px) {
   .tabs { gap: 1px !important; padding: 2px !important; }
-  .tab, .tab-button, .tab-btn { padding: 5px 10px !important; font-size: 11px !important; }
-  .overview-grid, .stats-grid, .summary-grid { grid-template-columns: 1fr 1fr; }
-  .stat-value, .stat-val, .kpi-val { font-size: 18px; }
+  .tab, .tab-btn { padding: 5px 10px !important; font-size: 11px !important; }
+
+  .stat-value { font-size: 18px; }
 }
 `;
 // Card-owned first-run guidance and support footer. Never mutates document or foreign cards.
 const _LOCAL_INTRO_KEY = 'ha-intro-dismissed-ha-automation-analyzer';
 const _LOCAL_INTRO = {
-  headline: 'Surface slow / failing / suspicious automations.',
-  steps: ['Overview shows total + health score + top failing.', 'Performance tab ranks by avg runtime.', 'Optimization tab suggests improvements (loops, redundant triggers).']
+  headline: 'Find slow, failing and suspicious automations.',
+  steps: ['Automations shows how many automations you have, a health score and the most common errors.', 'Performance sorts automations by their average run time.', 'Optimization suggests improvements, such as loops and unnecessary triggers.']
 };
 const _LOCAL_INTRO_PL = {
-  headline: 'Sprawdź wolne automatyzacje i błędy.',
-  steps: ['Przegląd pokazuje liczbę automatyzacji, ocenę i najczęstsze błędy.', 'Wydajność porządkuje automatyzacje według średniego czasu wykonania.', 'Optymalizacja wskazuje możliwe usprawnienia, w tym pętle i zbędne wyzwalacze.']
+  headline: 'Znajdź wolne, nieudane i podejrzane automatyzacje.',
+  steps: ['Automatyzacje pokazują liczbę automatyzacji, ocenę i najczęstsze błędy.', 'Wydajność porządkuje automatyzacje według średniego czasu wykonania.', 'Optymalizacja wskazuje możliwe usprawnienia, w tym pętle i zbędne wyzwalacze.']
 };
 const _LOCAL_SUPPORT_KEY = 'ha-automation-analyzer-support-dismissed';
 // Same native-handler navigation pattern as Trace Viewer; card width owns the switch.
@@ -2455,7 +2268,16 @@ function _aaBindNavigation(card, restoreFocus) {
     const currentNav = root.querySelector('.tabs'), picker = root.querySelector('.aa-tab-picker');
     if (!card.isConnected || !currentNav || !picker) return;
     const currentSelect = picker.querySelector('select'), active = root.activeElement;
-    const narrow = width > 0 && width < 280;
+    // 5.3.5: the card's own width decides, not the viewport. Below 280 px, or
+    // whenever the tab labels do not fit in one row (a narrow dashboard column
+    // on a wide screen), the tab picker replaces the tab row.
+    let narrow = width > 0 && width < 280;
+    if (!narrow && width > 0) {
+      const navWasHidden = currentNav.hidden, pickerWasHidden = picker.hidden;
+      currentNav.hidden = false; picker.hidden = true;
+      narrow = currentNav.scrollWidth > currentNav.clientWidth + 1;
+      currentNav.hidden = navWasHidden; picker.hidden = pickerWasHidden;
+    }
     const fromTab = currentNav.contains(active), fromPicker = active === currentSelect;
     currentNav.hidden = narrow; picker.hidden = !narrow;
     if (narrow && fromTab) currentSelect.focus({ preventScroll: true });
@@ -2525,6 +2347,7 @@ const _AA_LIST_CSS_V53 = `
 
 const _AA_TAB_ROW_CSS = `
 .tabs { flex-wrap:nowrap !important;overflow-x:auto !important;overflow-y:hidden !important;padding:4px !important;max-width:100%; }
+.tabs .tab-btn { flex:1 0 auto !important;min-width:max-content !important; }
 @container (max-width: 500px) { .tabs .tab-btn { padding-inline:4px !important; } }
 `;
 
@@ -2534,6 +2357,20 @@ const _AA_FILTER_CSS_V531 = `
 @container (max-width: 500px) {
   .filter-bar input[type="text"] { flex:1 1 100%; min-width:0; }
 }
+`;
+
+// 5.3.5: card controls. A disabled chart Previous/Next looks disabled; a
+// household member's automation rows are not links (no pointer or arrow); the
+// page arrows and page number stay on one row, only the page size wraps.
+const _AA_KIT_CSS_V535 = `
+.aa-measured-chart button:disabled { opacity:.5;cursor:not-allowed; }
+.auto-item[data-aa-readonly],.auto-item-full[data-aa-readonly] { cursor:default; }
+.auto-item[data-aa-readonly]:hover,.auto-item-full[data-aa-readonly]:hover { border-color:var(--bento-border);background:var(--bento-card); }
+.pagination-nav { display:flex;flex-wrap:nowrap;align-items:center;gap:inherit;flex:0 1 auto;min-width:0;max-width:100%; }
+.pagination-nav .pagination-btn { flex:0 0 auto;white-space:nowrap; }
+.pagination-nav .pagination-info { flex:0 1 auto;min-width:0; }
+.stats.aa-stats-3 { display:flex !important;flex-wrap:wrap; }
+.stats.aa-stats-3 > .stat { flex:1 1 120px;min-width:0; }
 `;
 
 function _aaShapeNodesV53(nodes) {
@@ -2717,7 +2554,12 @@ function aaFormatDateTime(hass, date, options = {}) {
   let timeZone = locale.time_zone === 'local' ? undefined : (hass?.config?.time_zone || 'UTC');
   try { if (timeZone) new Intl.DateTimeFormat('en', { timeZone }); } catch (_) { timeZone = 'UTC'; }
   const hourCycle = locale.time_format === 'system' ? new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hourCycle : undefined;
-  const fields = Object.keys(options).length ? options : { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' };
+  let fields = Object.keys(options).length ? options : { year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' };
+  // A 12-hour clock shows "9:05 AM", not "09:05 AM" (5.3.5).
+  if (fields.hour === '2-digit') {
+    const cycle = new Intl.DateTimeFormat(language, { hour: 'numeric', hour12, hourCycle }).resolvedOptions().hourCycle;
+    if (cycle === 'h11' || cycle === 'h12') fields = { ...fields, hour: 'numeric' };
+  }
   return new Intl.DateTimeFormat(language, { ...fields, timeZone, hour12, hourCycle }).format(date);
 }
 // Clock of the last analysis in the user's HA time settings; a date is added
@@ -2863,6 +2705,114 @@ function aaNumberLocale(hass) {
   if (AA_NUMBER_LOCALES[format]) return AA_NUMBER_LOCALES[format];
   return hass?.locale?.language || hass?.language || undefined;
 }
+// 5.3.5: plural forms (EN one/other; PL one/few/many) for counted phrases.
+function aaPluralPick(forms, count, lang) {
+  if (!forms || typeof forms !== 'object') return '';
+  const n = Math.abs(Number(count)) || 0;
+  if (lang === 'pl') {
+    if (n === 1) return forms.one;
+    const last = n % 10, lastTwo = n % 100;
+    return last >= 2 && last <= 4 && !(lastTwo >= 12 && lastTwo <= 14) ? forms.few : forms.many;
+  }
+  return n === 1 ? forms.one : forms.other;
+}
+
+// 5.3.5: a trace step path ("action/1/repeat/sequence/0") as readable words in
+// the card language, numbered from 1: "Akcja 2 › powtórz › krok 1".
+const _AA_STEP_WORDS = {
+  pl: { trigger: 'Wyzwalacz', condition: 'Warunek', action: 'Akcja', conditions: 'warunek', sequence: 'krok', repeat: 'powtórz',
+    choose: 'opcja', default: 'domyślnie', then: 'wtedy', else: 'w przeciwnym razie', parallel: 'równolegle', if: 'jeśli',
+    while: 'dopóki', until: 'aż do', triggers: 'wyzwalacz', actions: 'akcja' },
+  en: { trigger: 'Trigger', condition: 'Condition', action: 'Action', conditions: 'condition', sequence: 'step', repeat: 'repeat',
+    choose: 'option', default: 'default', then: 'then', else: 'else', parallel: 'parallel', if: 'if',
+    while: 'while', until: 'until', triggers: 'trigger', actions: 'action' }
+};
+function aaStepLabel(path, lang) {
+  const words = _AA_STEP_WORDS[lang === 'pl' ? 'pl' : 'en'];
+  const parts = String(path ?? '').split('/').filter(part => part !== '');
+  if (!parts.length) return String(path ?? '');
+  const out = [];
+  for (const part of parts) {
+    if (/^\d+$/.test(part)) {
+      const number = String(Number(part) + 1);
+      if (out.length && !/ \d+$/.test(out[out.length - 1])) out[out.length - 1] += ` ${number}`;
+      else out.push(number);
+    } else out.push(Object.hasOwn(words, part) ? words[part] : part);
+  }
+  return out.join(' › ');
+}
+
+// 5.3.5: shorten a chart axis label with "…" at the end so it fits maxWidth
+// (measured by `measure(text)` in pixels); the start of the name is never cut.
+function aaFitLabel(text, maxWidth, measure) {
+  const value = String(text ?? '');
+  if (!(maxWidth > 0) || typeof measure !== 'function' || measure(value) <= maxWidth) return value;
+  let low = 0, high = value.length;
+  while (low < high) {
+    const mid = Math.ceil((low + high) / 2);
+    if (measure(value.slice(0, mid).trimEnd() + '…') <= maxWidth) low = mid; else high = mid - 1;
+  }
+  return low > 0 ? value.slice(0, low).trimEnd() + '…' : '…';
+}
+
+// 5.3.5: Chart.js gives a vertical axis at most half of the chart width; a
+// longer name was drawn past the left edge and lost its first letters. Each
+// category label is shortened to that width (minus tick padding) instead.
+function aaAxisLabelCallback(value) {
+  const scale = this;
+  const label = typeof scale?.getLabelForValue === 'function' ? scale.getLabelForValue(value) : value;
+  const width = Number(scale?.chart?.width) || 0;
+  const ctx = scale?.ctx;
+  if (!width || !ctx || typeof ctx.measureText !== 'function') return label;
+  const font = scale.options?.ticks?.font || {};
+  const family = font.family || "'Helvetica Neue', 'Helvetica', 'Arial', sans-serif";
+  const spec = `${font.style || 'normal'} ${font.weight || 'normal'} ${font.size || 12}px ${family}`;
+  const padding = (Number(scale.options?.ticks?.padding) || 3) + 14;
+  return aaFitLabel(label, Math.max(24, width / 2 - padding), text => {
+    ctx.save(); ctx.font = spec; const measured = ctx.measureText(text).width; ctx.restore(); return measured;
+  });
+}
+
+// 5.3.5: chart sources in plain words; the internal ids stay in the data model.
+const _AA_SOURCE_LABELS = {
+  'home_assistant.aa_trace_summary_v1': { pl: 'zachowane trasy automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
+  'home_assistant.trace_ws_v1': { pl: 'zachowane trasy automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
+  'home_assistant.automation_configuration': { pl: 'konfiguracja automatyzacji w Home Assistant', en: 'automation configuration in Home Assistant' }
+};
+function aaSourceLabel(source, lang) {
+  if (!source) return '—';
+  const known = _AA_SOURCE_LABELS[source];
+  if (known) return known[lang === 'pl' ? 'pl' : 'en'];
+  return lang === 'pl' ? 'Home Assistant' : 'Home Assistant';
+}
+
+// 5.3.5: one locale-aware relative time for every "… ago" text: under a
+// minute "przed chwilą" / "just now", then "2 min temu", "1 godz. temu",
+// "wczoraj" / "2 minutes ago", "1 hour ago", "yesterday"; a week or more is a date.
+function aaRelativeTime(date, lang, justNow, now = Date.now()) {
+  const time = date instanceof Date ? date.getTime() : Number(date);
+  if (!Number.isFinite(time)) return null;
+  const minutes = Math.floor(Math.max(0, now - time) / 60000);
+  if (minutes < 1) return justNow;
+  const pl = lang === 'pl';
+  let value = minutes, unit = 'minute';
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    value = hours; unit = 'hour';
+    if (hours >= 24) {
+      const day = d => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
+      value = Math.max(1, Math.round((day(now) - day(time)) / 86400000)); unit = 'day';
+      if (value >= 7) return null;
+    }
+  }
+  try {
+    return new Intl.RelativeTimeFormat(pl ? 'pl' : 'en', { numeric: 'auto', style: pl ? 'short' : 'long' }).format(-value, unit);
+  } catch (e) {
+    const short = { minute: pl ? 'min' : 'min', hour: pl ? 'godz.' : 'h', day: pl ? 'dni' : 'd' }[unit];
+    return pl ? `${value} ${short} temu` : `${value} ${short} ago`;
+  }
+}
+
 function aaDuration(ms, hass, { signed = false } = {}) {
   if (typeof ms !== 'number' || !Number.isFinite(ms)) return '';
   const locale = aaNumberLocale(hass);
@@ -3260,7 +3210,6 @@ class HAAutomationAnalyzer extends HTMLElement {
         conditions: 'Warunki',
         lastTriggered: 'Ostatnie uruchomienie',
         never: 'Nigdy',
-        errorCountRecent: 'b\u0142\u0105d(y) w ostatnich uruchomieniach',
         justNow: 'przed chwil\u0105',
         excellent: 'Doskona\u0142y',
         good: 'Dobry',
@@ -3269,17 +3218,17 @@ class HAAutomationAnalyzer extends HTMLElement {
         totalLabel: '\u0141\u0105cznie',
         active: 'Aktywnych',
         disabledLabel: 'Wy\u0142\u0105czonych',
-        unavailableBanner: 'automatyzacji ma stan niedostępny lub nieznany. Same stany nie wskazują przyczyny. Sprawdź Ustawienia → Naprawy i log Home Assistanta.',
+        unavailableSubject: { one: 'automatyzacja ma stan niedostępny lub nieznany.', few: 'automatyzacje mają stan niedostępny lub nieznany.', many: 'automatyzacji ma stan niedostępny lub nieznany.' },
+        unavailableBanner: 'Same stany nie wskazują przyczyny. Sprawdź Ustawienia → System → Problemy i log Home Assistanta.',
+        unavailableBannerHousehold: 'Same stany nie wskazują przyczyny. Administrator może sprawdzić Problemy i log Home Assistanta.',
         showUnavailable: 'Pokaż niedostępne',
         showAllAutomations: 'Pokaż wszystkie',
         errorsLabel: 'B\u0142\u0119dy w trasach',
         searchPlaceholder: 'Szukaj automatyzacji\u2026',
         runsTodayOption: 'Zachowane dzi\u015B',
         executionTime: 'Czas wykonania',
-        descendingAscending: 'Malej\u0105co/Rosn\u0105co',
         allTime: 'Ca\u0142y czas',
         today: 'Dzi\u015B',
-        mostActiveTodayTitle: 'Aktywno\u015B\u0107 zachowanych tras',
         executionTimeDistribution: 'Rozk\u0142ad czas\u00f3w wykonania',
         noExecutionTimeData: 'Brak danych o czasach wykonania \u2014 zbyt ma\u0142o uruchomie\u0144 z pe\u0142nymi danymi',
         noTriggerData: 'Brak danych o wyzwalaczach \u2014 konfiguracja automatyzacji niedost\u0119pna',
@@ -3288,30 +3237,15 @@ class HAAutomationAnalyzer extends HTMLElement {
         errorBadge: 'b\u0142\u0105d',
         disabledBadge: 'wy\u0142\u0105czona',
         enableButton: 'W\u0142\u0105cz',
-        noFailedAutomations: 'Brak nieudanych automatyzacji',
-        noDisabledAutomations: 'Brak wy\u0142\u0105czonych automatyzacji',
-        allRecent: 'Wszystkie automatyzacje by\u0142y ostatnio aktywne',
         withErrors: 'Z b\u0142\u0119dami',
-        automationsWithErrors: 'Automatyzacje z b\u0142\u0119dami',
         disabledAutomations: 'Wy\u0142\u0105czone automatyzacje',
-        tracesNotice: 'Domy\u015blnie HA przechowuje tylko <strong>5 ostatnich tras</strong> na automatyzacj\u0119. Trasy s\u0105 <strong>czyszczone po restarcie</strong> HA. Limit mo\u017cesz zwi\u0119kszy\u0107 przez <code>stored_traces</code> w konfiguracji automatyzacji.',
-        tracesNoticeDetail: '\u2139\uFE0F Trace s\u0105 dost\u0119pne tylko dla administratora Home Assistanta i pozostaj\u0105 lokalnie w przegl\u0105darce.',
+        tracesNotice: 'Domy\u015blnie HA przechowuje tylko <strong>5 ostatnich tras</strong> na automatyzacj\u0119. Starsze uruchomienia nie s\u0105 wtedy widoczne. Limit mo\u017cesz zwi\u0119kszy\u0107 przez <code>stored_traces</code> w konfiguracji automatyzacji.',
+        tracesNoticeDetail: '\u2139\uFE0F Trasy s\u0105 dost\u0119pne tylko dla administratora Home Assistanta i pozostaj\u0105 lokalnie w przegl\u0105darce.',
         closeButton: 'Zamknij',
         loadingData: '\u0141adowanie danych...',
-        fetchingTraces: 'Pobieranie tras wykonania...',
         never: 'nigdy',
-        minutesAgo: 'm temu',
-        minutesAgoEn: 'm ago',
-        hoursAgoSuffix: 'h temu',
-        hoursAgoSuffixEn: 'h ago',
-        daysAgoSuffix: 'd temu',
-        daysAgoSuffixEn: 'd ago',
-        secondsAgo: 's temu',
-        secondsAgoEn: 's ago',
         todayCount: 'Zachowane uruchomienia dzi\u015B',
         averageTime: '\u015Aredni czas',
-        todayRunsOption: 'Zachowane dzi\u015B',
-        todayRunsOptionEn: 'Retained today',
         noFailedLabel: '\u2705 Brak b\u0142\u0119d\u00f3w w zachowanych trasach',
         noDisabledLabel: '\u2705 Brak wy\u0142\u0105czonych automatyzacji',
         noStaleLabel: '\u2705 Wszystkie automatyzacje by\u0142y ostatnio aktywne',
@@ -3322,7 +3256,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         state: 'Stan',
         descending: 'Malejąco',
         ascending: 'Rosnąco',
-        dailyExecutions: 'Zachowane wykonania (14 dni)',
+        traceStatsAdminOnlyEmpty: 'Statystyki tras są dostępne dla administratora Home Assistanta.',
         noDailyTraceData: 'Wczytaj statystyki tras, aby zobaczy\u0107 zachowane wykonania z ostatnich 14 dni.',
         noTraceOptimizationData: 'Wczytaj statystyki tras, aby oceni\u0107 czasy i b\u0142\u0119dy w zachowanych wykonaniach.',
         noRetainedActivityData: 'Wczytaj statystyki tras w zak\u0142adce Wydajno\u015B\u0107 lub Optymalizacja, aby por\u00f3wna\u0107 zachowane wykonania.',
@@ -3333,7 +3267,6 @@ class HAAutomationAnalyzer extends HTMLElement {
         retainedRuns: 'Zachowane wykonania',
         triggerTypes: 'Typ\u00f3w wyzwalaczy',
         noSlowAutomations: '\u2705 Brak wolnych automatyzacji w zachowanych trasach',
-        noFailedAutomations2: '\u2705 Brak nieudanych automatyzacji',
         slowAutomationsTitle: '\u26A0\uFE0F Wolne zachowane wykonania (&gt;800ms)',
         failedAutomationsTitle: '\u274C B\u0142\u0119dy w zachowanych trasach',
         disabledAutomationsTitle: '\u23F8\uFE0F Wy\u0142\u0105czone automatyzacje',
@@ -3344,16 +3277,11 @@ class HAAutomationAnalyzer extends HTMLElement {
         inactiveStat: 'Nieaktywnych (&gt;30d)',
         lastUpdated: 'Ostatnia aktualizacja: ',
         automations: 'automatyzacji',
-        tabOverview: 'Przegl\u0105d',
         tabPerformance: 'Wydajno\u015B\u0107',
         tabOptimization: 'Optymalizacja',
-        phaseLoadingAutomations: 'Wczytywanie automatyzacji...',
-        phaseLoadingMetadata: 'Pobieranie metadanych...',
-        phaseLoadingTraces: 'Pobieranie tras wykonania...',
         phaseReadingStates: 'Odczytywanie stan\u00f3w automatyzacji...',
         phaseLoadingConfig: 'Pobieranie konfiguracji automatyzacji...',
         systemHealth: 'Stan systemu automatyzacji',
-        triggerTypesTitle: 'Typy wyzwalaczy',
         tabTimeline: 'Oś czasu',
         timelineTitle: 'Linia czasu automatyzacji',
         timelineSelectPrompt: 'Wybierz automatyzację, aby zobaczyć jej ostatnią trasę wykonania.',
@@ -3395,7 +3323,6 @@ class HAAutomationAnalyzer extends HTMLElement {
         conditions: 'Conditions',
         lastTriggered: 'Last triggered',
         never: 'Never',
-        errorCountRecent: 'error(s) in recent runs',
         justNow: 'just now',
         excellent: 'Excellent',
         good: 'Good',
@@ -3404,17 +3331,17 @@ class HAAutomationAnalyzer extends HTMLElement {
         totalLabel: 'Total',
         active: 'Active',
         disabledLabel: 'Disabled',
-        unavailableBanner: 'automations have an unavailable or unknown state. State data does not identify the cause. Check Settings → Repairs and the Home Assistant log.',
+        unavailableSubject: { one: 'automation has an unavailable or unknown state.', other: 'automations have an unavailable or unknown state.' },
+        unavailableBanner: 'State data does not identify the cause. Check Settings → System → Repairs and the Home Assistant log.',
+        unavailableBannerHousehold: 'State data does not identify the cause. An administrator can check Repairs and the Home Assistant log.',
         showUnavailable: 'Show unavailable',
         showAllAutomations: 'Show all',
         errorsLabel: 'Trace errors',
         searchPlaceholder: 'Search automations\u2026',
         runsTodayOption: 'Retained today',
         executionTime: 'Execution time',
-        descendingAscending: 'Descending/Ascending',
         allTime: 'All time',
         today: 'Today',
-        mostActiveTodayTitle: 'Retained trace activity',
         executionTimeDistribution: 'Execution time distribution',
         noExecutionTimeData: 'No execution time data \u2014 too few runs with complete data',
         noTriggerData: 'No trigger data \u2014 automation configuration unavailable',
@@ -3423,30 +3350,15 @@ class HAAutomationAnalyzer extends HTMLElement {
         errorBadge: 'error',
         disabledBadge: 'disabled',
         enableButton: 'Enable',
-        noFailedAutomations: 'No failed automations',
-        noDisabledAutomations: 'No disabled automations',
-        allRecent: 'All automations were recently active',
         withErrors: 'With errors',
-        automationsWithErrors: 'Automations with errors',
         disabledAutomations: 'Disabled automations',
-        tracesNotice: 'By default HA stores only the <strong>last 5 traces</strong> per automation. Traces are <strong>cleared on restart</strong>. You can increase the limit with <code>stored_traces</code> in the automation configuration.',
+        tracesNotice: 'By default HA stores only the <strong>last 5 traces</strong> per automation. Older runs are then not shown. You can increase the limit with <code>stored_traces</code> in the automation configuration.',
         tracesNoticeDetail: '\u2139\uFE0F Traces require a Home Assistant administrator and remain local to your browser.',
         closeButton: 'Close',
         loadingData: 'Loading data...',
-        fetchingTraces: 'Fetching execution traces...',
         never: 'never',
-        minutesAgo: 'm ago',
-        minutesAgoEn: 'm ago',
-        hoursAgoSuffix: 'h ago',
-        hoursAgoSuffixEn: 'h ago',
-        daysAgoSuffix: 'd ago',
-        daysAgoSuffixEn: 'd ago',
-        secondsAgo: 's ago',
-        secondsAgoEn: 's ago',
         todayCount: 'Retained runs today',
         averageTime: 'Average time',
-        todayRunsOption: 'Retained today',
-        todayRunsOptionEn: 'Retained today',
         noFailedLabel: '\u2705 No errors in retained traces',
         noDisabledLabel: '\u2705 No disabled automations',
         noStaleLabel: '\u2705 All automations were recently active',
@@ -3457,7 +3369,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         state: 'State',
         descending: 'Descending',
         ascending: 'Ascending',
-        dailyExecutions: 'Retained executions (14 days)',
+        traceStatsAdminOnlyEmpty: 'Trace statistics are available to Home Assistant administrators.',
         noDailyTraceData: 'Load trace statistics to see retained executions from the last 14 days.',
         noTraceOptimizationData: 'Load trace statistics to evaluate timings and errors in retained executions.',
         noRetainedActivityData: 'Load trace statistics in Performance or Optimization to compare retained executions.',
@@ -3468,7 +3380,6 @@ class HAAutomationAnalyzer extends HTMLElement {
         retainedRuns: 'Retained runs',
         triggerTypes: 'Trigger types',
         noSlowAutomations: '\u2705 No slow automations in retained traces',
-        noFailedAutomations2: '\u2705 No failed automations',
         slowAutomationsTitle: '\u26A0\uFE0F Slow retained executions (&gt;800ms)',
         failedAutomationsTitle: '\u274C Errors in retained traces',
         disabledAutomationsTitle: '\u23F8\uFE0F Disabled automations',
@@ -3479,16 +3390,11 @@ class HAAutomationAnalyzer extends HTMLElement {
         inactiveStat: 'Inactive (&gt;30d)',
         lastUpdated: 'Last updated: ',
         automations: 'automations',
-        tabOverview: 'Overview',
         tabPerformance: 'Performance',
         tabOptimization: 'Optimization',
-        phaseLoadingAutomations: 'Loading automations...',
-        phaseLoadingMetadata: 'Fetching metadata...',
-        phaseLoadingTraces: 'Fetching execution traces...',
         phaseReadingStates: 'Reading automation states...',
         phaseLoadingConfig: 'Fetching automation configuration...',
         systemHealth: 'Automation system health',
-        triggerTypesTitle: 'Trigger Types',
         tabTimeline: 'Timeline',
         timelineTitle: 'Automation trace timeline',
         timelineSelectPrompt: 'Select an automation to view its latest trace.',
@@ -3837,13 +3743,6 @@ class HAAutomationAnalyzer extends HTMLElement {
     }).slice(0, count);
   }
 
-  getRecentlyTriggered(count = 10) {
-    return Array.from(this.automationStats.values())
-      .filter(a => a.lastTriggered && a.state === "on")
-      .sort((a, b) => b.lastTriggered.getTime() - a.lastTriggered.getTime())
-      .slice(0, count);
-  }
-
   getStaleAutomations(daysThreshold = 30) {
     const now = Date.now();
     return Array.from(this.automationStats.values())
@@ -3911,34 +3810,19 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   _formatLastUpdated() {
     if (!this._lastUpdated) return this._t.never;
-    const diff = Date.now() - this._lastUpdated;
-    const seconds = Math.floor(diff / 1000);
-    const minutes = Math.floor(seconds / 60);
-    const suffix = this._lang === 'pl' ? this._t.secondsAgo : this._t.secondsAgoEn;
-    const minuteSuffix = this._lang === 'pl' ? this._t.minutesAgo : this._t.minutesAgoEn;
-    if (seconds < 60) return `${seconds}${suffix}`;
-    if (minutes < 60) return `${minutes}${minuteSuffix}`;
+    if (Date.now() - this._lastUpdated < 3600000) return aaRelativeTime(this._lastUpdated, this._lang, this._t.justNow);
     return this._formatDateTime(this._lastUpdated, { hour: "2-digit", minute: "2-digit" });
   }
 
   _formatTimeSince(date) {
     if (!date) return this._t.never;
-    const diff = Date.now() - date.getTime();
-    const mins = Math.floor(diff / 60000);
-    const hours = Math.floor(mins / 60);
-    const days = Math.floor(hours / 24);
-    const minuteSuffix = this._lang === 'pl' ? this._t.minutesAgo : this._t.minutesAgoEn;
-    const hourSuffix = this._lang === 'pl' ? this._t.hoursAgoSuffix : this._t.hoursAgoSuffixEn;
-    const daySuffix = this._lang === 'pl' ? this._t.daysAgoSuffix : this._t.daysAgoSuffixEn;
-    if (mins < 1) return this._t.justNow;
-    if (mins < 60) return `${mins}${minuteSuffix}`;
-    if (hours < 24) return `${hours}${hourSuffix}`;
-    if (days < 7) return `${days}${daySuffix}`;
-    return this._formatDateTime(date, { day: "numeric", month: "short" });
+    return aaRelativeTime(date, this._lang, this._t.justNow) ?? this._formatDateTime(date, { day: "numeric", month: "short" });
   }
 
   _navigateToAutomation(automationId) {
     if (typeof automationId !== 'string' || !automationId) return;
+    // The automation editor (/config) is for administrators only (5.3.5).
+    if (this._hass?.user?.is_admin !== true) return;
     const path = `/config/automation/edit/${encodeURIComponent(automationId)}`;
     // Method 1: HA frontend navigate (works in dashboard cards)
     if (this._hass && typeof this._hass.navigate === "function") {
@@ -4547,22 +4431,14 @@ class HAAutomationAnalyzer extends HTMLElement {
         : step.status === 'skipped' ? this._t.timelineSkipped : this._t.timelinePass;
       const relStr = aaDuration(step.offset_ms, this._hass, { signed: true }) || `+${step.offset_ms}ms`;
 
-      // Pretty path label: trigger/0 → Trigger 1, condition/0 → Condition 1, action/0/... → Action 1 > ...
-      const parts = stepPath.split('/');
-      let label = stepPath;
-      if (parts.length >= 2) {
-        const type = parts[0];
-        const num = parseInt(parts[1], 10);
-        const prefix = type.charAt(0).toUpperCase() + type.slice(1);
-        label = isNaN(num) ? prefix : `${prefix} ${num + 1}`;
-        if (parts.length > 2) label += ' › ' + parts.slice(2).join('/');
-      }
+      // Readable path label in the card language (5.3.5): trigger/4 → Wyzwalacz 5 / Trigger 5.
+      const label = aaStepLabel(stepPath, this._lang);
 
       return `<div class="tl-step ${idx === nodes.length - 1 ? 'tl-last' : ''}">
         <div class="tl-connector"><div class="tl-dot ${statusClass}"></div></div>
         <div class="tl-body">
           <div class="tl-row">
-            <span class="tl-path">${_esc(label)}</span>
+            <span class="tl-path" title="${_esc(label)}">${_esc(label)}</span>
             <span class="tl-badge ${statusClass}">${statusLabel}</span>
             ${relStr ? `<span class="tl-time">${relStr}</span>` : ''}
           </div>
@@ -4720,11 +4596,19 @@ class HAAutomationAnalyzer extends HTMLElement {
     const isConfig = key === 'trigger-type';
     const caveat = isConfig ? (pl ? 'Typy odczytane z konfiguracji automatyzacji.' : 'Types read from automation configuration.')
       : (pl ? 'Zachowane trasy mogą obejmować tylko część historii. Zero oznacza brak wykonań w tym odczycie.' : 'Retained traces may cover only part of the history. Zero means no runs in this snapshot.');
+    // 5.3.5: without data for this role (household, trace charts) only the
+    // neutral text remains; a chart without a source has no source line.
+    if (!row && this._hass?.user?.is_admin !== true) {
+      return `<section class="card aa-measured-chart chart-unavailable-card" data-aa-chart="${key}" aria-label="${_esc(model.title)}">
+      <h2 class="card-title">${_esc(model.title)}</h2>
+      <div class="chart-empty">${_esc(emptyText)}</div>
+    </section>`;
+    }
     return `<section class="card aa-measured-chart" data-aa-chart="${key}" aria-label="${_esc(model.title)}">
       <h2 class="card-title">${_esc(model.title)}</h2>
       <p class="aa-chart-caption">${caveat}</p>
       ${key === 'exec-dist' && model.source ? `<p class="aa-chart-caption">${model.measuredCount}/${model.executionCount} ${pl ? 'wykonań z pomiarem czasu; pozostałe bez pomiaru.' : 'runs with duration measurements; remaining durations unavailable.'}</p>` : ''}
-      <p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(model.source || '—')}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at && Number.isFinite(Date.parse(model.observed_at)) ? this._formatDateTime(new Date(model.observed_at)) : '—')}</p>
+      ${model.source ? `<p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(aaSourceLabel(model.source, this._lang))}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at && Number.isFinite(Date.parse(model.observed_at)) ? this._formatDateTime(new Date(model.observed_at)) : '—')}</p>` : ''}
       <div class="aa-chart-controls" role="group" aria-label="${pl ? 'Widok' : 'View'}">
         <button type="button" data-aa-chart-control="chart" aria-pressed="${state.view === 'chart'}">${pl ? 'Wykres' : 'Chart'}</button>
         <button type="button" data-aa-chart-control="data" aria-pressed="${state.view === 'data'}">${pl ? 'Dane' : 'Data'}</button>
@@ -4834,7 +4718,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     // Keep the live native dialog connected so its top-layer state and frozen bytes survive repaint.
     this._buildChartModelsV3();
     const styles = `
-      
+
 /* ===== BENTO DESIGN SYSTEM (local fallback) ===== */
 .aa-measured-chart { min-width: 0; overflow-wrap: anywhere; }
 .aa-chart-caption, .aa-chart-source, .aa-chart-selected { font-size: 13px; line-height: 1.5; margin: 8px 0; }
@@ -4848,7 +4732,6 @@ class HAAutomationAnalyzer extends HTMLElement {
 .aa-chart-data caption { text-align: left; padding: 8px 0; }
 .aa-chart-data th, .aa-chart-data td { padding: 8px 4px; text-align: left; border-bottom: 1px solid var(--bento-border); overflow-wrap: anywhere; }
 .aa-chart-data th:last-child, .aa-chart-data td:last-child { width: 28%; text-align: right; }
-
 
 :host {
   --bento-primary: #3B82F6;
@@ -4982,7 +4865,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         height: auto; min-height: 0; margin-bottom: 0; overflow: visible;
       }
       .card.chart-unavailable-card { min-height: 0; }
-      .card.chart-empty-card { min-height: 0; }
+
       .chart-unavailable {
         display: flex; align-items: center; min-height: 44px;
         padding: var(--aa-space-3); box-sizing: border-box;
@@ -5048,7 +4931,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         flex: 1; min-width: 0; overflow: hidden;
         text-overflow: ellipsis; white-space: nowrap;
       }
-      .auto-meta { font-size: 11px; color: var(--bento-text-secondary); white-space: nowrap; }
+
       .badge {
         font-size: 11px; font-weight: 600;
         padding: 3px 8px; border-radius: 999px;
@@ -5057,7 +4940,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       .badge-warn { background: #fef3c7; color: #92400e; }
       .badge-error { background: #fee2e2; color: #991b1b; }
       .badge-info { background: #dbeafe; color: #1e40af; }
-      .badge-ok { background: #d1fae5; color: #065f46; }
+
       .badge-stale { background: #f3e8ff; color: #6b21a8; }
       .auto-arrow { color: var(--bento-text-secondary); font-size: 14px; }
       .toggle-btn {
@@ -5128,20 +5011,9 @@ class HAAutomationAnalyzer extends HTMLElement {
         border-color: color-mix(in srgb, var(--bento-primary) 20%, transparent);
         border-top-color: var(--bento-primary);
       }
-      .trace-notice {
-        display: flex; align-items: flex-start; gap: var(--aa-space-3);
-        padding: var(--aa-space-3) var(--aa-space-4);
-        background: color-mix(in srgb, var(--bento-primary) 8%, var(--bento-card));
-        border: 1px solid color-mix(in srgb, var(--bento-primary) 25%, var(--bento-border));
-        border-radius: var(--bento-radius-sm); margin-bottom: var(--aa-space-4);
-        font-size: 13px; color: var(--bento-text); line-height: 1.5;
-      }
+
       .trace-notice-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
-      .trace-notice a {
-        color: var(--bento-primary); text-decoration: underline;
-        cursor: pointer; font-weight: 500;
-      }
-      .trace-notice a:hover { opacity: 0.8; }
+
       .trace-notice-dismiss {
         margin-left: auto; background: none; border: none;
         color: var(--bento-text-secondary); cursor: pointer; font-size: 16px;
@@ -5291,13 +5163,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         font-size: 12px; color: var(--bento-text-secondary);
         margin-bottom: var(--aa-space-4); align-items: center;
       }
-      .tl-meta-badge {
-        display: inline-flex; align-items: center; gap: 4px;
-        padding: 3px 9px; border-radius: 999px; font-size: 11px;
-        font-weight: 600; border: 1px solid;
-      }
-      .tl-meta-badge.ok { background: var(--bento-success-light, rgba(16,185,129,.1)); color: var(--bento-success, #10b981); border-color: var(--bento-success-border, rgba(16,185,129,.25)); }
-      .tl-meta-badge.err { background: var(--bento-error-light, rgba(239,68,68,.1)); color: var(--bento-error, #ef4444); border-color: var(--bento-error-border, rgba(239,68,68,.25)); }
+
       /* Vertical timeline */
       .tl-list { display: flex; flex-direction: column; position: relative; }
       .tl-step {
@@ -5345,21 +5211,14 @@ class HAAutomationAnalyzer extends HTMLElement {
         font-size: 12px; color: #475569; font-family: "JetBrains Mono", ui-monospace, monospace;
         white-space: nowrap; flex-shrink: 0;
       }
-      .tl-error-msg {
-        margin-top: 4px; font-size: 12px; color: #991b1b;
-        background: var(--bento-error-light, rgba(239,68,68,.08));
-        border-radius: var(--bento-radius-xs); padding: 5px 9px;
-        border: 1px solid var(--bento-error-border, rgba(239,68,68,.2));
-        word-break: break-word;
-      }
+
       /* Text colors are independent of the decorative status dots. */
       .tl-badge.tl-pass { color: #166534; }
       .tl-badge.tl-fail { color: #991b1b; }
       .tl-badge.tl-skip { color: #475569; }
       .tl-badge.tl-changed { color: #92400e; }
       :host(.bento-dark) .tl-badge.tl-pass { color: #86efac; }
-      :host(.bento-dark) .tl-badge.tl-fail,
-      :host(.bento-dark) .tl-error-msg { color: #fca5a5; }
+      :host(.bento-dark) .tl-badge.tl-fail { color: #fca5a5; }
       :host(.bento-dark) .tl-badge.tl-skip,
       :host(.bento-dark) .tl-time { color: #cbd5e1; }
       :host(.bento-dark) .tl-badge.tl-changed { color: #fcd34d; }
@@ -5446,6 +5305,11 @@ class HAAutomationAnalyzer extends HTMLElement {
     let activeTabContent = '';
 
     // Only build content for the active tab
+    // Only administrators open an automation in the editor (5.3.5).
+    const editable = this._hass?.user?.is_admin === true;
+    const arrow = editable ? `
+              <span class="auto-arrow">\u203A</span>` : '';
+    const listItem = id => `<div class="auto-item"${editable ? '' : ' data-aa-readonly'} data-automation-id="${_esc(id)}">`;
     if (this.currentTab === 'overview') {
       const filteredListHtml = filteredAutos.length > 0
         ? filteredAutos.map(a => {
@@ -5453,7 +5317,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             const timeStr = this._formatTimeSince(a.lastTriggered);
             const execStr = typeof a.avgExecutionTime === "number" ? aaDuration(a.avgExecutionTime, this._hass) : "";
             const countStr = a.todayCount > 0 ? `${a.todayCount}\u00d7` : "";
-            return `<div class="auto-item-full" role="button" tabindex="0" data-automation-id="${_esc(a.automationId)}">
+            return `<div class="auto-item-full"${editable ? ' role="button" tabindex="0"' : ' data-aa-readonly'} data-automation-id="${_esc(a.automationId)}">
               <span class="auto-state-dot ${stateClass}"></span>
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               ${countStr ? `<span class="auto-detail">${this._t.todayCount}: ${countStr}</span>` : ""}
@@ -5473,10 +5337,10 @@ class HAAutomationAnalyzer extends HTMLElement {
           </div>
         </div>
         ${stats.unavailable > 0 ? `<div class="unavailable-banner" role="status">
-          <span><b>${stats.unavailable}</b> ${this._t.unavailableBanner}</span>
+          <span><b>${stats.unavailable}</b> ${_esc(aaPluralPick(this._t.unavailableSubject, stats.unavailable, this._lang))} ${this._hass?.user?.is_admin === true ? this._t.unavailableBanner : this._t.unavailableBannerHousehold}</span>
           <button type="button" class="unavailable-toggle" id="aa-unavailable-toggle" aria-pressed="${this._showOnlyUnavailable}">${this._showOnlyUnavailable ? this._t.showAllAutomations : this._t.showUnavailable}</button>
         </div>` : ''}
-        <div class="stats">
+        <div class="stats${stats.failed === null && this._hass?.user?.is_admin !== true ? ' aa-stats-3' : ''}">
           <div class="stat">
             <div class="stat-value">${stats.total}</div>
             <div class="stat-label">${this._t.totalLabel}</div>
@@ -5489,10 +5353,10 @@ class HAAutomationAnalyzer extends HTMLElement {
             <div class="stat-value">${stats.disabled}</div>
             <div class="stat-label">${this._t.disabledLabel}</div>
           </div>
-          <div class="stat">
+          ${stats.failed === null && this._hass?.user?.is_admin !== true ? '' : `<div class="stat">
             <div class="stat-value" id="aa-trace-errors-value">${stats.failed === null ? '\u2014' : stats.failed}</div>
             <div class="stat-label">${this._t.errorsLabel}</div>
-          </div>
+          </div>`}
         </div>
         <div class="card" style="margin-top:var(--aa-space-4)">
           <h2 class="card-title">${this._lang === 'pl' ? 'Automatyzacje' : 'Automations'} (${allAutos.length})</h2>
@@ -5517,7 +5381,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           <div class="filter-results-count">${filteredAutos.length} ${this._lang === 'pl' ? 'z' : 'of'} ${allAutos.length} ${this._t.automations}</div>
           <div class="auto-list-full">${filteredListHtml}</div>
         </div>
-        ${this._renderMeasuredChartV3('top-auto', 'top-automations-chart', this._t.noRetainedActivityData)}
+        ${this._renderMeasuredChartV3('top-auto', 'top-automations-chart', this._aaTraceEmptyV535(this._t.noRetainedActivityData))}
       `;
     } else if (this.currentTab === 'performance') {
       const hasExecData = this.executionTimes.length > 0;
@@ -5526,28 +5390,27 @@ class HAAutomationAnalyzer extends HTMLElement {
       const triggerEmptyMessage = hasConfiguration ? this._t.noConfiguredTriggers
         : this._configAccess === 'admin_required' ? this._t.triggerConfigAdminRequired : this._t.noTriggerData;
 
+      // 5.3.5: a household member gets no tile whose value only their role hides.
+      const roleLimited = this._hass?.user?.is_admin !== true;
+      const perfTiles = [
+        [stats.avgTime === null ? null : aaDuration(stats.avgTime, this._hass), this._t.avgTimeLabel],
+        [hasCompletedTraceSnapshot ? this.executionTimes.length : null, this._t.withTimeData],
+        [hasConfiguration ? this.triggerTypes.size : null, this._t.triggerTypes],
+      ].filter(([value]) => value !== null || !roleLimited).map(([value, label]) => [value === null ? '\u2014' : value, label]);
       activeTabContent = `
         ${this._renderTraceStatsControl()}
-        ${this._renderMeasuredChartV3('exec-dist', 'exec-dist-chart', this._t.noExecutionTimeData)}
+        ${this._renderMeasuredChartV3('exec-dist', 'exec-dist-chart', this._aaTraceEmptyV535(this._t.noExecutionTimeData))}
         ${this._renderMeasuredChartV3('trigger-type', 'trigger-type-chart', triggerEmptyMessage)}
-        ${this._renderMeasuredChartV3('sparkline', 'sparkline-chart', this._t.noDailyTraceData)}
-        <div class="card">
+        ${this._renderMeasuredChartV3('sparkline', 'sparkline-chart', this._aaTraceEmptyV535(this._t.noDailyTraceData))}
+        ${perfTiles.length ? `<div class="card">
           <h2 class="card-title">${this._t.statistics}</h2>
-          <div class="stats">
+          <div class="stats">${perfTiles.map(([value, label]) => `
             <div class="stat">
-              <div class="stat-value">${stats.avgTime === null ? '\u2014' : aaDuration(stats.avgTime, this._hass)}</div>
-              <div class="stat-label">${this._t.avgTimeLabel}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-value">${hasCompletedTraceSnapshot ? this.executionTimes.length : '\u2014'}</div>
-              <div class="stat-label">${this._t.withTimeData}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-value">${hasConfiguration ? this.triggerTypes.size : '\u2014'}</div>
-              <div class="stat-label">${this._t.triggerTypes}</div>
-            </div>
+              <div class="stat-value">${value}</div>
+              <div class="stat-label">${label}</div>
+            </div>`).join('')}
           </div>
-        </div>
+        </div>` : ''}
       `;
     } else if (this.currentTab === 'optimization') {
       const optData = this.getOptimizationData();
@@ -5560,52 +5423,52 @@ class HAAutomationAnalyzer extends HTMLElement {
 
       const slowItems = slowPaginated.length > 0
         ? slowPaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-warn">${aaDuration(a.avgExecutionTime, this._hass)}</span>
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
-        : `<div class="empty-state">${hasTraceStatistics ? this._t.noSlowAutomations : this._t.noTraceOptimizationData}</div>`;
+        : `<div class="empty-state">${hasTraceStatistics ? this._t.noSlowAutomations : this._aaTraceEmptyV535(this._t.noTraceOptimizationData)}</div>`;
 
       const failedItems = failedPaginated.length > 0
         ? failedPaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-error">${_esc(a.reason || this._t.errorBadge)}</span>
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
-        : `<div class="empty-state">${hasTraceStatistics ? this._t.noFailedLabel : this._t.noTraceOptimizationData}</div>`;
+        : `<div class="empty-state">${hasTraceStatistics ? this._t.noFailedLabel : this._aaTraceEmptyV535(this._t.noTraceOptimizationData)}</div>`;
 
       const disabledItems = disabledPaginated.length > 0
         ? disabledPaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-info">${this._t.disabledBadge}</span>
               ${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable">${this._t.enableButton}</button>` : ''}
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
         : `<div class="empty-state">${this._t.noDisabledLabel}</div>`;
 
       const staleItems = stalePaginated.length > 0
         ? stalePaginated.map(a => `
-            <div class="auto-item" data-automation-id="${_esc(a.automationId)}">
+            ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-stale">${this._formatTimeSince(a.lastTriggered)}</span>
-              <span class="auto-arrow">\u203A</span>
+${arrow}
             </div>`).join("")
         : `<div class="empty-state">${this._t.noStaleLabel}</div>`;
 
       activeTabContent = `
         ${this._renderTraceStatsControl()}
         <div class="opt-summary">
-          <div class="opt-stat warn">
+          ${hasTraceStatistics || this._hass?.user?.is_admin === true ? `<div class="opt-stat warn">
             <div class="opt-stat-value">${hasTraceStatistics ? optData.slow.length : '\u2014'}</div>
             <div class="opt-stat-label">${this._t.slowStat}</div>
           </div>
           <div class="opt-stat error">
             <div class="opt-stat-value">${hasTraceStatistics ? optData.failed.length : '\u2014'}</div>
             <div class="opt-stat-label">${this._t.withErrorsStat}</div>
-          </div>
+          </div>` : ''}
           <div class="opt-stat info">
             <div class="opt-stat-value">${optData.disabled.length}</div>
             <div class="opt-stat-label">${this._t.disabledStat}</div>
@@ -5818,43 +5681,17 @@ class HAAutomationAnalyzer extends HTMLElement {
     const lastUpdatedText = this._formatLastUpdated();
     const template = `
       <style>${HA_AUTOMATION_ANALYZER_BENTO_CSS}${createUiV3({ language: this._lang }).css}
-/* === HA Tools split — premium banners (donate / intro / prereq) === */
-
 /* Donation footer — diamond top */
 .donate-section {  margin: 24px 0 4px; padding: 20px 24px; position: relative; overflow: hidden;  background: linear-gradient(135deg, rgba(99,102,241,0.06), rgba(236,72,153,0.06));  border: 1px solid rgba(99,102,241,0.18); border-radius: var(--bento-radius-md, 18px);  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;  font-family: 'Inter', -apple-system, sans-serif;}
 .donate-section:not([data-source="own-card"])::before {  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;  background: linear-gradient(90deg, #6366f1, #8b5cf6, #ec4899);}
-.donate-section .donate-text { flex: 1; min-width: 240px; }
+
 .donate-section h3 {  margin: 0 0 6px; font-size: 16px; font-weight: 700; letter-spacing: -0.02em;  background: linear-gradient(135deg, #6366f1, #ec4899);  -webkit-background-clip: text; background-clip: text; color: transparent;}
 .donate-section p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--bento-text-secondary, #57534e); letter-spacing: -0.005em; }
-.donate-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
-.donate-btn {  display: inline-flex; align-items: center; gap: 6px; padding: 10px 18px;  border-radius: 12px; font-weight: 700; font-size: 13px; letter-spacing: -0.005em;  text-decoration: none; transition: transform 0.2s cubic-bezier(0.4,0,0.2,1), box-shadow 0.2s, filter 0.2s;  border: 1px solid transparent;}
-.donate-btn:hover { transform: translateY(-2px); filter: brightness(1.05); }
-.donate-btn.coffee {  background: linear-gradient(135deg, #FFDD00, #FFC700); color: #000;  box-shadow: 0 4px 14px -2px rgba(255, 221, 0, 0.4);}
-.donate-btn.coffee:hover { box-shadow: 0 8px 24px -4px rgba(255, 221, 0, 0.55); }
-.donate-btn.paypal {  background: linear-gradient(135deg, #0070ba, #005ea6); color: #fff;  box-shadow: 0 4px 14px -2px rgba(0, 112, 186, 0.45);}
-.donate-btn.paypal:hover { box-shadow: 0 8px 24px -4px rgba(0, 112, 186, 0.6); }
+
 :host(.bento-dark) .donate-section { background: linear-gradient(135deg, rgba(129,140,248,0.10), rgba(244,114,182,0.10)); border-color: rgba(129,140,248,0.25); }
 :host(.bento-dark) .donate-section h3 { background: linear-gradient(135deg, #a5b4fc, #f9a8d4); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :host(.bento-dark) .donate-section p { color: #d6d3d1; }
-@media (max-width: 600px) {  .donate-section { flex-direction: column; text-align: center; padding: 18px; }  .donate-buttons { justify-content: center; width: 100%; } }
-
-/* Prereq banner — premium */
-.prereq-banner {  display: flex; align-items: flex-start; gap: 14px; padding: 16px 20px;  border-radius: var(--bento-radius-sm, 12px); margin: 0 0 16px;  font-size: 13px; line-height: 1.55; border: 1px solid;  font-family: 'Inter', sans-serif; letter-spacing: -0.005em;  position: relative; overflow: hidden;}
-.prereq-banner::before {  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;}
-.prereq-banner.prereq-error { background: rgba(239,68,68,0.06); border-color: rgba(239,68,68,0.25); color: #991b1b; }
-.prereq-banner.prereq-error::before { background: linear-gradient(180deg, #ef4444, #f87171); }
-.prereq-banner.prereq-info  { background: rgba(99,102,241,0.06); border-color: rgba(99,102,241,0.25); color: #4338ca; }
-.prereq-banner.prereq-info::before  { background: linear-gradient(180deg, #6366f1, #8b5cf6); }
-.prereq-banner .prereq-icon { font-size: 22px; line-height: 1; padding-top: 2px; flex-shrink: 0; }
-.prereq-banner .prereq-text { flex: 1; min-width: 0; }
-.prereq-banner .prereq-text strong { font-weight: 700; letter-spacing: -0.01em; }
-.prereq-banner code {  background: rgba(0,0,0,0.06); padding: 1px 7px; border-radius: 5px;  font-size: 12px; font-family: 'JetBrains Mono', ui-monospace, monospace;  border: 1px solid rgba(0,0,0,0.08);}
-.prereq-banner .prereq-cta {  display: inline-flex; align-items: center; padding: 8px 16px; border-radius: 10px;  background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff !important;  text-decoration: none; font-weight: 700; font-size: 12.5px; flex-shrink: 0;  letter-spacing: -0.005em;  box-shadow: 0 4px 14px -2px rgba(99,102,241,0.45);  transition: all 0.2s cubic-bezier(0.4,0,0.2,1);}
-.prereq-banner .prereq-cta:hover { transform: translateY(-1px); box-shadow: 0 8px 24px -4px rgba(99,102,241,0.6); }
-:host(.bento-dark) .prereq-banner.prereq-error { background: rgba(248,113,113,0.10); border-color: rgba(248,113,113,0.30); color: #fca5a5; }
-:host(.bento-dark) .prereq-banner.prereq-info { background: rgba(129,140,248,0.10); border-color: rgba(129,140,248,0.30); color: #c7d2fe; }
-:host(.bento-dark) .prereq-banner code { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.10); }
-@media (max-width: 600px) {  .prereq-banner { flex-direction: column; align-items: stretch; padding-left: 20px; }  .prereq-banner .prereq-cta { align-self: flex-start; } }
+@media (max-width: 600px) {  .donate-section { flex-direction: column; text-align: center; padding: 18px; }   }
 
 /* First-run intro banner — premium */
 .intro-banner {  position: relative; padding: 18px 52px 18px 22px; margin: 0 0 18px;  background: linear-gradient(135deg, rgba(99,102,241,0.08), rgba(236,72,153,0.06));  border: 1px solid rgba(99,102,241,0.20);  border-radius: var(--bento-radius-sm, 12px);  font-size: 13px; line-height: 1.55; overflow: hidden;  font-family: 'Inter', sans-serif; letter-spacing: -0.005em;  animation: bentoSlideIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);}
@@ -5895,11 +5732,10 @@ ${styles}
         @media (max-width: 768px) {
           .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; gap: 2px; }
           .tab, .tab-btn, .tab-btn { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
-          .card, .card-container { padding: 14px; }
-          .stats, .stats-grid, .summary-grid, .stat-cards, .kpi-grid, .metrics-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-          .stat-val, .kpi-val, .metric-val { font-size: 18px; }
-          .stat-lbl, .kpi-lbl, .metric-lbl { font-size: 10px; }
-          .panels, .board { flex-direction: column; }
+          .card { padding: 14px; }
+          .stats { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+
+          .panels { flex-direction: column; }
           .column { min-width: unset; }
           h2 { font-size: 18px; }
           h3 { font-size: 15px; }
@@ -5911,8 +5747,8 @@ ${styles}
         @media (max-width: 480px) {
           .tabs { gap: 1px; }
           .tab, .tab-btn, .tab-btn { padding: 5px 8px; font-size: 11px; }
-          .stats, .stats-grid, .summary-grid, .stat-cards, .kpi-grid, .metrics-grid { grid-template-columns: 1fr 1fr; }
-          .stat-val, .kpi-val, .metric-val { font-size: 16px; }
+          .stats { grid-template-columns: 1fr 1fr; }
+
           .canvas-wrap { height: 240px; }
           .auto-name { max-width: 140px; font-size: 12px; }
           .pagination { gap: 4px; padding: 8px; flex-direction: column; align-items: stretch; }
@@ -5921,7 +5757,7 @@ ${styles}
           .page-size-select { font-size: 11px; padding: 4px 24px 4px 6px; }
         }
 
-${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
+${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_AA_KIT_CSS_V535}
 </style>
       ${this._layout?.show_help === false ? '' : _renderLocalIntro(this._lang)}
       
@@ -5938,7 +5774,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
           </div>
         
         </div>`}
-        ${!this._traceNoticeDismissed && this._layout?.show_help !== false ? `
+        ${!this._traceNoticeDismissed && this._layout?.show_help !== false && this._hass?.user?.is_admin === true ? `
         <div class="trace-notice-global" id="trace-storage-notice">
           <span class="trace-notice-icon">\u{1f4a1}</span>
           <div>
@@ -6048,11 +5884,21 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
 
   _paginateItems(items, tabName) {
     if (!this._currentPage[tabName]) this._currentPage[tabName] = 1;
+    // A page past the end (fewer items since the last render) shows the last page.
+    this._currentPage[tabName] = Math.min(this._currentPage[tabName], Math.max(1, Math.ceil(items.length / this._pageSize)));
     const start = (this._currentPage[tabName] - 1) * this._pageSize;
     return items.slice(start, start + this._pageSize);
   }
 
+  // 5.3.5: a household member cannot load trace statistics, so the empty
+  // states name who can see them instead of asking for an action.
+  _aaTraceEmptyV535(text) {
+    return this._hass?.user?.is_admin === true ? text : this._t.traceStatsAdminOnlyEmpty;
+  }
+
   _renderPagination(tabName, totalItems) {
+    // 5.3.5: no page row when every page size shows all items on one page.
+    if (totalItems <= 10) return '';
     if (!this._currentPage[tabName]) this._currentPage[tabName] = 1;
     const pageSize = this._pageSize;
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -6060,9 +5906,11 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
     this._currentPage[tabName] = page;
     return `
       <div class="pagination">
+        <div class="pagination-nav">
         <button class="pagination-btn" data-page-direction="previous" data-page-tab="${tabName}" data-page="${page - 1}" ${page <= 1 ? 'disabled' : ''}>${this._lang === 'pl' ? '‹ Poprzednia' : '‹ Previous'}</button>
         <span class="pagination-info">${page} / ${totalPages} (${totalItems})</span>
         <button class="pagination-btn" data-page-direction="next" data-page-tab="${tabName}" data-page="${page + 1}" ${page >= totalPages ? 'disabled' : ''}>${this._lang === 'pl' ? 'Następna ›' : 'Next ›'}</button>
+        </div>
         <select class="page-size-select" aria-label="${this._lang === 'pl' ? 'Wyniki na stronie' : 'Results per page'}" data-page-tab="${tabName}" data-action="page-size">
           ${[10,15,25,50].map(s => `<option value="${s}" ${s === pageSize ? 'selected' : ''}>${s}/${this._lang === 'pl' ? 'str.' : 'page'}</option>`).join('')}
         </select>
@@ -6320,7 +6168,8 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
     const model = this._aaChartModelsV3['top-auto'];
     const data = model.rows;
     if (!data.length) return;
-    const labels = data.map(row => row.label.length > 35 ? row.label.slice(0, 33) + '…' : row.label);
+    // 5.3.5: full names; the y axis shortens each to its width with "…" at the end.
+    const labels = data.map(row => row.label);
     const values = data.map(row => row.value);
     const chartLabel = model.title;
     const colors = this._getComputedColors();
@@ -6356,7 +6205,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}
         },
         scales: {
           x: { display: true, beginAtZero: true, ticks: { color: colors.secondary, font: { size: 12 } }, grid: { display: false }, border: { display: false } },
-          y: { display: true, ticks: { color: colors.secondary, font: { size: 12 } }, grid: { display: false }, border: { display: false } }
+          y: { display: true, ticks: { color: colors.secondary, font: { size: 12 }, callback: aaAxisLabelCallback }, grid: { display: false }, border: { display: false } }
         }
       }
     });

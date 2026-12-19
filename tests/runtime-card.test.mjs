@@ -92,7 +92,7 @@ test('Performance distinguishes unknown statistics from accepted empty configura
     card.hass = { ...hass, user: { id: 'household', is_admin: false } };
     await card._loadAndRender();
     await waitForLoaded(card);
-    assert.deepEqual(values(), ['—', '—', '—']);
+    assert.deepEqual(values(), [], '5.3.5: a household member gets no tile whose value only their role hides');
     assert.match(card.shadowRoot.textContent, language === 'pl' ? /konfiguracja wymaga uprawnień administratora/ : /configuration requires administrator access/);
     card.remove();
   }
@@ -138,7 +138,7 @@ test('role or account changes immediately revoke configuration and retained stat
     assert.equal(card._configCache.size, 0);
     assert.equal(card.triggerTypes.size, 0);
     assert.equal(card._traceStatsCapability, null);
-    assert.deepEqual([...card.shadowRoot.querySelectorAll('.stats .stat-value')].map(node => node.textContent.trim()), ['—', '—', '—']);
+    assert.deepEqual([...card.shadowRoot.querySelectorAll('.stats .stat-value')].map(node => node.textContent.trim()), user.is_admin ? ['—', '—', '—'] : [], '5.3.5: no role-limited tiles for a household member');
     assert.equal(card.shadowRoot.querySelector('#trigger-type-chart'), null);
     assert.equal(hass.__calls.length, before, 'role or account invalidation does not prefetch');
     await card._loadAndRender();
@@ -163,14 +163,14 @@ test('Polish first-run guidance and support controls follow the card language', 
   hass.language = 'pl';
   const card = shell.mount(hass);
   await waitForLoaded(card);
-  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Sprawdź wolne automatyzacje i błędy/);
-  assert.match(card.shadowRoot.querySelector('.intro-steps').textContent, /Przegląd/);
+  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Znajdź wolne, nieudane i podejrzane automatyzacje/);
+  assert.match(card.shadowRoot.querySelector('.intro-steps').textContent, /Automatyzacje pokazują/);
   assert.equal(card.shadowRoot.querySelector('.intro-dismiss').getAttribute('aria-label'), 'Ukryj wskazówki');
   assert.equal(card.shadowRoot.querySelector('.donate-section a').textContent, 'Opcjonalne wsparcie HA Tools');
   assert.equal(card.shadowRoot.querySelector('.support-dismiss').getAttribute('aria-label'), 'Ukryj odnośnik wsparcia');
   card._lang = 'en';
   card.render();
-  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Surface slow/);
+  assert.match(card.shadowRoot.querySelector('.intro-headline').textContent, /Find slow, failing and suspicious automations/);
   assert.equal(card.shadowRoot.querySelector('.intro-dismiss').getAttribute('aria-label'), 'Dismiss');
   assert.equal(card.shadowRoot.querySelector('.donate-section a').textContent, 'Optional support for HA Tools');
   assert.equal(card.shadowRoot.querySelector('.support-dismiss').getAttribute('aria-label'), 'Dismiss support link');
@@ -1110,7 +1110,7 @@ test('unavailable automations are reported, lower the score and are not queried 
   assert.ok(card._calculateHealthScore() <= 74, 'an unavailable automation must not score as Excellent');
   const banner = card.shadowRoot.querySelector('.unavailable-banner');
   assert.ok(banner, 'banner is rendered');
-  assert.match(banner.textContent, /1\s+automations have an unavailable or unknown state/);
+  assert.match(banner.textContent, /1\s+automation has an unavailable or unknown state/);
   assert.match(banner.textContent, /State data does not identify the cause/);
   const toggle = card.shadowRoot.getElementById('aa-unavailable-toggle');
   assert.equal(toggle.getAttribute('aria-pressed'), 'false');
@@ -1166,8 +1166,8 @@ for (const autoRefresh of [false, true]) {
 test('ordinary locale refresh updates first-run and nonadmin trace notice independently', {concurrency:false}, async t=>{
  const shell=createShell();t.after(()=>shell.dispose());shell.startCase();const adminHass=createHassFixture({label:'locale-admin'}),guestHass=createHassFixture({label:'locale-guest'});guestHass.user={id:'qa-guest',is_admin:false};guestHass.language='pl';
  const admin=shell.mount(adminHass,{auto_refresh:false,show_support:false}),guest=shell.mount(guestHass,{auto_refresh:false,show_support:false});await waitForLoaded(admin);await waitForLoaded(guest);
- const a=adminHass.__calls.length,b=guestHass.__calls.length;admin.hass={...adminHass,language:'pl'};assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);
- guest.hass={...guestHass,language:'en'};assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Surface slow/);assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Sprawdź/);assert.equal(adminHass.__calls.length,a);assert.equal(guestHass.__calls.length,b);admin.remove();guest.remove();shell.assertForeignUnchanged();assert.deepEqual(shell.errors,[]);
+ const a=adminHass.__calls.length,b=guestHass.__calls.length;admin.hass={...adminHass,language:'pl'};assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Znajdź wolne/);assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Znajdź wolne/);
+ guest.hass={...guestHass,language:'en'};assert.match(guest.shadowRoot.querySelector('.intro-headline').textContent,/Find slow, failing and suspicious automations/);assert.match(admin.shadowRoot.querySelector('.intro-headline').textContent,/Znajdź wolne/);assert.equal(adminHass.__calls.length,a);assert.equal(guestHass.__calls.length,b);admin.remove();guest.remove();shell.assertForeignUnchanged();assert.deepEqual(shell.errors,[]);
 });
 
 test('card options choose the initial tab and apply disabled changes without resetting a user selection', { concurrency: false }, async t => {
@@ -1218,7 +1218,8 @@ test('timeline and last-updated clock respect local/server and 12/24 preferences
   const instant = new Date('2026-01-15T12:34:00Z');
   for (const language of ['en', 'pl']) for (const time_zone of ['local', 'server']) for (const time_format of ['12', '24']) {
     card._hass = { ...hass, language, locale: { language, time_zone, time_format } };
-    const options = { hour: '2-digit', minute: '2-digit', hour12: time_format === '12', ...(time_zone === 'server' ? { timeZone: 'Europe/Warsaw' } : {}) };
+    // 5.3.5: a 12-hour clock has no leading zero ("1:34 PM").
+    const options = { hour: time_format === '12' ? 'numeric' : '2-digit', minute: '2-digit', hour12: time_format === '12', ...(time_zone === 'server' ? { timeZone: 'Europe/Warsaw' } : {}) };
     const expected = new Intl.DateTimeFormat(language, options).format(instant);
     assert.equal(card._formatDateTime(instant, { hour: '2-digit', minute: '2-digit' }), expected, `${language}/${time_zone}/${time_format}`);
     card._lastUpdated = instant;

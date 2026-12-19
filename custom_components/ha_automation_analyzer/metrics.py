@@ -30,6 +30,60 @@ def _moment(value: Any) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def errored_config_ids(
+    traces: Iterable[Any], config_ids: set[str], now: datetime,
+) -> set[str]:
+    """Config IDs of current automations with a failed run in the last 24 hours."""
+    now = now.astimezone(timezone.utc)
+    errored: set[str] = set()
+    window_start = now - ERROR_WINDOW
+    for row in traces:
+        if not isinstance(row, dict) or row.get("script_execution") != "error":
+            continue
+        item_id = row.get("item_id")
+        # Traces of removed automations can outlive them; count current ones only.
+        if item_id not in config_ids:
+            continue
+        timestamp = row.get("timestamp")
+        start = _moment(timestamp.get("start")) if isinstance(timestamp, dict) else None
+        if start is not None and window_start <= start <= now:
+            errored.add(item_id)
+    return errored
+
+
+def problem_automations(
+    states: Iterable[Any], traces: list[dict[str, Any]] | None, now: datetime,
+) -> dict[str, Any]:
+    """Automations with a problem, by the same rules as the counts.
+
+    ``errors``: a failed run in the last 24 hours (``with_errors_24h``);
+    ``unavailable``: state unavailable or unknown (``unavailable``). Both map
+    entity_id to the friendly name. ``errors_known`` is False when the trace
+    list could not be read, so errors are unknown rather than resolved.
+    """
+    by_config_id: dict[str, str] = {}
+    names: dict[str, str] = {}
+    unavailable: dict[str, str] = {}
+    for state in states:
+        entity_id = getattr(state, "entity_id", None)
+        if not isinstance(entity_id, str):
+            continue
+        attributes = getattr(state, "attributes", None) or {}
+        name = attributes.get("friendly_name")
+        names[entity_id] = name if isinstance(name, str) and name else entity_id
+        config_id = attributes.get("id")
+        if isinstance(config_id, str) and config_id:
+            by_config_id[config_id] = entity_id
+        if getattr(state, "state", None) in UNAVAILABLE_STATES:
+            unavailable[entity_id] = names[entity_id]
+    errors: dict[str, str] = {}
+    if traces is not None:
+        for config_id in errored_config_ids(traces, set(by_config_id), now):
+            entity_id = by_config_id[config_id]
+            errors[entity_id] = names[entity_id]
+    return {"errors": errors, "unavailable": unavailable, "errors_known": traces is not None}
+
+
 def summarize_automations(
     states: Iterable[Any], traces: list[dict[str, Any]] | None, now: datetime,
 ) -> dict[str, int | None]:
@@ -61,20 +115,7 @@ def summarize_automations(
 
     with_errors: int | None = None
     if traces is not None:
-        errored: set[str] = set()
-        window_start = now - ERROR_WINDOW
-        for row in traces:
-            if not isinstance(row, dict) or row.get("script_execution") != "error":
-                continue
-            item_id = row.get("item_id")
-            # Traces of removed automations can outlive them; count current ones only.
-            if item_id not in config_ids:
-                continue
-            timestamp = row.get("timestamp")
-            start = _moment(timestamp.get("start")) if isinstance(timestamp, dict) else None
-            if start is not None and window_start <= start <= now:
-                errored.add(item_id)
-        with_errors = len(errored)
+        with_errors = len(errored_config_ids(traces, config_ids, now))
 
     return {
         "automations": total,

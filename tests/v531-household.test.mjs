@@ -61,6 +61,44 @@ test('an administrator gets the Enable button next to a disabled automation', as
 });
 
 for (const source of SOURCES) {
+  test(`${source}: the Polish unavailable banner names Home Assistant's Problemy page for administrators`, async t => {
+    const shell = createShell({ source: read(source) });
+    t.after(() => shell.dispose());
+    const { hass } = householdHass();
+    const card = shell.mount(hass, {});
+    await waitFor(() => !card._loadingInProgress && card.automationStats.size === 3, 'load');
+    await flushTurns(20);
+    const banner = card.shadowRoot.querySelector('.unavailable-banner');
+    assert.ok(banner, 'the unavailable automation is reported');
+    // 5.3.5: a household member cannot open Settings; the note says an administrator can check.
+    assert.match(banner.textContent, /Administrator może sprawdzić Problemy i log Home Assistanta\./);
+    assert.doesNotMatch(banner.textContent, /Ustawienia →|Naprawy/);
+    card.hass = { ...hass, user: { ...hass.user, id: 'admin', is_admin: true, is_owner: true } };
+    await flushTurns(20);
+    const adminBanner = card.shadowRoot.querySelector('.unavailable-banner');
+    assert.match(adminBanner.textContent, /Sprawdź Ustawienia → System → Problemy i log Home Assistanta\./);
+    assert.doesNotMatch(adminBanner.textContent, /Naprawy/);
+  });
+
+  test(`${source}: the English unavailable banner names Settings → System → Repairs for administrators`, async t => {
+    const shell = createShell({ source: read(source) });
+    t.after(() => shell.dispose());
+    const { hass } = householdHass();
+    hass.language = 'en'; hass.locale = { ...hass.locale, language: 'en' };
+    const card = shell.mount(hass, {});
+    await waitFor(() => !card._loadingInProgress && card.automationStats.size === 3, 'load');
+    await flushTurns(20);
+    const banner = card.shadowRoot.querySelector('.unavailable-banner');
+    assert.ok(banner, 'the unavailable automation is reported');
+    assert.match(banner.textContent, /An administrator can check Repairs and the Home Assistant log\./);
+    assert.doesNotMatch(banner.textContent, /Settings →/);
+    card.hass = { ...hass, user: { ...hass.user, id: 'admin', is_admin: true, is_owner: true } };
+    await flushTurns(20);
+    const adminBanner = card.shadowRoot.querySelector('.unavailable-banner');
+    assert.match(adminBanner.textContent, /Check Settings → System → Repairs and the Home Assistant log\./);
+    assert.doesNotMatch(adminBanner.textContent, /Settings → Repairs/);
+  });
+
   test(`${source}: compact summary shows unavailable automations with trace errors withheld`, async t => {
     const shell = createShell({ source: read(source) });
     t.after(() => shell.dispose());

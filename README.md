@@ -47,6 +47,7 @@ privacy-minimized trace summary:
 | Health score, activity and configuration analysis | Selecting or comparing Timeline runs (admin only) |
 | Configuration-derived trigger/action/condition counts (administrators; read with `automation/config`) | Exporting a redacted local diagnostic file |
 | No trace requests on Overview | Increasing `stored_traces` for deeper retained history |
+| One notification for automations with a new problem (integration; can be turned off) | Notify services (phones) for the same notification |
 
 ## Screenshots
 
@@ -63,7 +64,7 @@ Dark mode follows your Home Assistant theme automatically.*
 
 ## Installation
 
-Current version: **5.3.4**. Requires Home Assistant 2025.2 or newer.
+Current version: **5.3.5**. Requires Home Assistant 2025.2 or newer.
 
 **New installation.** In HACS, download **Automation Analyzer**. When HACS lists it
 as an **Integration**, restart Home Assistant and add **Automation Analyzer** in
@@ -97,7 +98,7 @@ copy the folder `custom_components/ha_automation_analyzer` to
 - **YAML-managed resources** are never edited. The integration adds the card as
   a frontend module only when your resources do not list a copy that can load.
   To list the integration's copy yourself, use
-  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.4` with `type: module`.
+  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.5` with `type: module`.
 - Removing or disabling the integration hands the card back to the Dashboard
   entry, if it is still installed.
 
@@ -110,7 +111,7 @@ integration. Your cards keep their settings.
 
 ## Instalacja
 
-Aktualna wersja: **5.3.4**. Wymaga Home Assistant 2025.2 lub nowszego.
+Aktualna wersja: **5.3.5**. Wymaga Home Assistant 2025.2 lub nowszego.
 
 **Nowa instalacja.** W HACS pobierz **Automation Analyzer**. Gdy HACS pokazuje go
 jako **Integration**, uruchom Home Assistant ponownie i dodaj **Automation
@@ -144,7 +145,7 @@ skopiuj folder `custom_components/ha_automation_analyzer` do
 - **Zasoby zarządzane w YAML** nie są edytowane. Integracja dodaje kartę jako
   moduł frontendu tylko wtedy, gdy zasoby nie wskazują działającej kopii.
   Kopię integracji możesz wpisać sam:
-  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.4` z `type: module`.
+  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.5` z `type: module`.
 - Usunięcie lub wyłączenie integracji oddaje kartę wpisowi Dashboard, jeśli jest
   zainstalowany.
 
@@ -351,6 +352,44 @@ script:
             in 30 days, {{ summary.unavailable }} unavailable.
 ```
 
+### Notifications
+
+Nothing to set up. With the integration installed, every analysis (every 5
+minutes, after a restart and after **Refresh analysis**) checks whether an
+automation **newly** has a problem: a failed run in the last 24 hours or the
+state unavailable. These are the same rules as the *Automations with errors* and
+*Unavailable automations* counts. Automation Analyzer then creates **one** Home
+Assistant notification: how many automations have a new problem (failed runs and
+unavailable ones) and what to do (an administrator opens Automation Analyzer in
+the sidebar to see which automations they are, then opens the automation in
+Settings → Automations & scenes and looks at its Traces; for an unavailable
+automation Settings → System → Logs shows the cause). The same problem is not
+announced again, also not after a restart, and the notification disappears by
+itself when no automation has a problem any more.
+
+Like every Home Assistant notification, every user sees it, including household
+members, so it never contains automation names. In the integration options
+(Settings → Devices & services → Automation Analyzer → Configure) you can turn it
+off, choose notify services (administrators' phones) that get the same notice with
+up to five automation names, and send a test notification. A chosen service that no longer exists is
+skipped with a warning in the log, and Settings → System → Repairs shows which
+service to change. Removing the integration also removes the notification, the repair and the
+notification memory.
+
+PL: Bez konfiguracji. Po każdej analizie (co 5 minut, po restarcie i po
+**Odśwież analizę**) integracja sprawdza, czy któraś automatyzacja ma **nowy**
+problem: nieudane uruchomienie w ostatnich 24 godzinach albo stan niedostępny
+(te same zasady co liczniki błędów i niedostępnych automatyzacji). Tworzy wtedy
+**jedno** powiadomienie Home Assistant: ile automatyzacji ma nowy problem i co
+zrobić (administrator sprawdza nazwy w Automation Analyzer w pasku bocznym). Ten
+sam problem nie jest zgłaszany ponownie, także po restarcie, a powiadomienie znika
+samo, gdy żadna automatyzacja nie ma problemu. Widzi je każdy użytkownik, także
+domownicy, dlatego nie zawiera nazw automatyzacji. W Opcjach integracji można je
+wyłączyć, wybrać telefony administratorów (usługi `notify`), które dostaną tę samą
+wiadomość z nazwami do pięciu automatyzacji, i wysłać powiadomienie testowe. Usługa, której już nie ma, jest
+pomijana z ostrzeżeniem w logu, a Ustawienia → System → Problemy pokazują, którą
+zmienić.
+
 ## FAQ
 
 **Do I have to configure anything?**
@@ -407,7 +446,11 @@ Home Assistant instance and browser. The optional integration provides
 administrators a summary from retained traces with counts, durations, local dates
 and automation IDs. The summary omits raw actions, trigger payloads and run IDs.
 Shared sensors and the `ha_automation_analyzer_updated` event report counts from
-automation states. Timeline reads one selected full trace and immediately
+automation states. The problem notification (on by default, see
+[Notifications](#notifications)) is visible to every Home Assistant user and holds
+counts only; automation names go only to notify services an administrator chose.
+The integration keeps the list of announced automation IDs in its own storage in
+Home Assistant. Timeline reads one selected full trace and immediately
 normalizes it to the allowed
 structure. The local diagnostic export omits Home Assistant identifiers, names,
 absolute timestamps, variables, configuration and action payloads.

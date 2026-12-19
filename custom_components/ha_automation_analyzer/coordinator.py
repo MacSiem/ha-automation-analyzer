@@ -13,7 +13,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, EVENT_UPDATED, RESTRICTED_OPTIONS
-from .metrics import PUBLIC_COUNT_KEYS, calculate_health_score, summarize_automations
+from .metrics import PUBLIC_COUNT_KEYS, calculate_health_score, problem_automations, summarize_automations
+from .notifications import ProblemNotifier
 from .summary import summarize_traces
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,6 +33,8 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._options = entry.options
         # When the counts were last computed; read by the last analysis sensor.
         self.last_analysis: datetime | None = None
+        # 5.3.5: one HA notification for automations with a new problem.
+        self.notifier = ProblemNotifier(hass, entry.options)
 
     async def _async_setup(self) -> None:
         # Core saves its in-memory traces on shutdown. Restore existing traces
@@ -40,6 +43,7 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await async_restore_traces(self.hass)
         except Exception:  # noqa: BLE001 - shared counts are independent of trace storage
             _LOGGER.debug("Automation traces could not be restored")
+        await self.notifier.async_load()
 
     async def _async_update_data(self) -> dict[str, Any]:
         now = dt_util.utcnow()
@@ -47,7 +51,8 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Withhold restricted metrics from shared HA state and events even when
         # their registry entries are enabled. The admin trace API is independent.
         traces = None
-        if any(self._options.get(RESTRICTED_OPTIONS[key], False) for key in ("health_score", "automations_with_errors")):
+        notify = self.notifier.config["enabled"]
+        if notify or any(self._options.get(RESTRICTED_OPTIONS[key], False) for key in ("health_score", "automations_with_errors")):
             try:
                 traces = await async_list_traces(self.hass, "automation", None)
             except Exception:  # noqa: BLE001 - unrelated metrics remain available
@@ -71,4 +76,11 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if self._published is not None and counts != self._published:
                 self.hass.bus.async_fire(EVENT_UPDATED, dict(counts))
             self._published = counts
+            # Names stay in the notification; entity states keep counts only.
+            try:
+                problems = problem_automations(states, traces, now) if notify else {}
+            except Exception:  # noqa: BLE001 - notifications never break the counts
+                _LOGGER.exception("Automation Analyzer problem list failed")
+            else:
+                await self.notifier.async_evaluate(problems)
         return counts
