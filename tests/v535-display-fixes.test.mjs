@@ -25,8 +25,8 @@ function declaration(name) {
   for (; i < SOURCE.length; i++) { if (SOURCE[i] === '{') depth++; else if (SOURCE[i] === '}' && --depth === 0) break; }
   return SOURCE.slice(start, i + 1) + (SOURCE[i + 1] === ';' ? ';' : '');
 }
-const helpers = () => new Function(['_AA_STEP_WORDS', 'aaPluralPick', 'aaStepLabel', 'aaFitLabel', 'aaAxisLabelCallback']
-  .map(declaration).join('\n') + '\nreturn { aaPluralPick, aaStepLabel, aaFitLabel, aaAxisLabelCallback };')();
+const helpers = () => new Function(['_AA_STEP_WORDS', 'aaPluralPick', 'aaStepLabel', 'aaFitLabel', 'aaAxisLabelCallback', 'aaRelativeTime']
+  .map(declaration).join('\n') + '\nreturn { aaPluralPick, aaStepLabel, aaFitLabel, aaAxisLabelCallback, aaRelativeTime };')();
 
 function shellWithObserver(t) {
   const observers = [];
@@ -155,7 +155,8 @@ test('6: no internal source ids in any tab, administrator or household, English 
       assert.doesNotMatch(f.root.textContent, /home_assistant\.[a-z_]+/, `${language} ${admin ? 'admin' : 'household'} ${tab}`);
     }
     f.card.setActiveTab('performance'); await flushTurns();
-    assert.match(f.root.textContent, language === 'pl' ? /Źródło: konfiguracja automatyzacji w Home Assistant/ : /Source: automation configuration in Home Assistant/);
+    // A household member has no configuration data, so no source line at all (second review).
+    if (admin) assert.match(f.root.textContent, language === 'pl' ? /Źródło: konfiguracja automatyzacji w Home Assistant/ : /Source: automation configuration in Home Assistant/);
   }
 });
 
@@ -174,5 +175,70 @@ test('7: household gets no stored_traces hint and no "load statistics" action; o
     assert.ok(admin.root.querySelector('#trace-storage-notice'), `${language}: the administrator keeps the hint`);
     admin.card.setActiveTab('optimization'); await flushTurns();
     assert.equal(admin.root.querySelectorAll('.pagination').length, 0, `${language}: administrator, one page, no page row`);
+  }
+});
+
+// Second review (on 2571720): relative times, role-limited source lines and tiles.
+test('9: one locale-aware relative time: "przed chwilą", "2 min temu", "1 godz. temu", "wczoraj" / "just now", "2 minutes ago"', async t => {
+  const { aaRelativeTime } = helpers();
+  assert.equal(typeof aaRelativeTime, 'function');
+  const now = new Date(2026, 11, 19, 12, 0, 0).getTime();
+  const ago = ms => new Date(now - ms);
+  const cases = [[30e3, 'przed chwilą', 'just now'], [2 * 60e3, '2 min temu', '2 minutes ago'], [61 * 60e3, '1 godz. temu', '1 hour ago'],
+    [5 * 3600e3, '5 godz. temu', '5 hours ago'], [26 * 3600e3, 'wczoraj', 'yesterday'], [4 * 86400e3, '4 dni temu', '4 days ago']];
+  for (const [ms, pl, en] of cases) {
+    assert.equal(aaRelativeTime(ago(ms), 'pl', 'przed chwilą', now), pl);
+    assert.equal(aaRelativeTime(ago(ms), 'en', 'just now', now), en);
+  }
+  assert.equal(aaRelativeTime(ago(10 * 86400e3), 'pl', 'przed chwilą', now), null, 'a week or more is shown as a date');
+  for (const language of ['pl', 'en']) {
+    const { shell } = shellWithObserver(t);
+    const hass = createHassFixture({ label: 'times', lastTriggered: '2026-08-31T09:58:00.000Z' });
+    hass.language = language;
+    const card = shell.mount(hass, { auto_refresh: false, show_support: false });
+    await waitFor(() => !card._loadingInProgress && card.automationStats.size > 0, 'card loaded');
+    await flushTurns();
+    const text = card.shadowRoot.textContent;
+    assert.doesNotMatch(text, /\b\d+[smhd] (?:temu|ago)\b/, `${language}: no "2m temu" / "0s ago" abbreviations`);
+    assert.match(card.shadowRoot.querySelector('[data-aa-last-updated]').textContent, language === 'pl' ? /Ostatnia aktualizacja: przed chwilą/ : /Last updated: just now/);
+    assert.match(text, language === 'pl' ? /2 min temu/ : /2 minutes ago/);
+  }
+});
+
+test('10: household: no source or read-time line and no chart controls without data; administrators keep the chart, no "Source: —"', async t => {
+  for (const language of ['pl', 'en']) {
+    const household = await mount(t, { language, admin: false });
+    for (const tab of ['overview', 'performance']) {
+      household.card.setActiveTab(tab); await flushTurns();
+      const text = household.root.textContent;
+      assert.doesNotMatch(text, /(?:Źródło|Source): —|(?:Odczyt|Read): —/, `${language} ${tab}`);
+      for (const section of household.root.querySelectorAll('[data-aa-chart]')) {
+        assert.equal(section.querySelector('.aa-chart-source, .aa-chart-controls, .aa-chart-caption'), null, `${language} ${tab} ${section.dataset.aaChart}: only the neutral text`);
+        assert.match(section.querySelector('.chart-empty').textContent, language === 'pl' ? /administrator/i : /administrator/i);
+      }
+    }
+    const admin = await mount(t, { language });
+    assert.doesNotMatch(admin.root.textContent, /(?:Źródło|Source): —/, `${language}: no empty source line for an administrator either`);
+    assert.ok(admin.root.querySelector('[data-aa-chart="top-auto"] .aa-chart-controls'), `${language}: the administrator keeps chart controls`);
+  }
+});
+
+test('11: household gets no tile whose value only their role hides; three overview tiles stay balanced', async t => {
+  for (const language of ['pl', 'en']) {
+    const household = await mount(t, { language, admin: false });
+    const tiles = () => [...household.root.querySelectorAll('.stats .stat-value, .opt-stat-value')].map(node => node.textContent.trim());
+    assert.equal(household.root.querySelector('#aa-trace-errors-value'), null, `${language}: no trace-errors tile`);
+    assert.equal(household.root.querySelectorAll('.stats.aa-stats-3 > .stat').length, 3);
+    assert.ok(!tiles().includes('—'), `${language} overview: ${tiles()}`);
+    for (const tab of ['performance', 'optimization']) {
+      household.card.setActiveTab(tab); await flushTurns();
+      assert.ok(!tiles().includes('—'), `${language} ${tab}: ${tiles()}`);
+    }
+    assert.equal(household.root.querySelectorAll('.opt-stat').length, 2, `${language}: disabled and inactive remain`);
+    const css = household.root.querySelector('style').textContent;
+    assert.match(css, /\.stats\.aa-stats-3 \{ display:flex !important;flex-wrap:wrap; \}/);
+    const admin = await mount(t, { language });
+    assert.equal(admin.root.querySelectorAll('.stats > .stat').length, 4, `${language}: the administrator keeps four tiles`);
+    assert.ok(admin.root.querySelector('#aa-trace-errors-value'));
   }
 });

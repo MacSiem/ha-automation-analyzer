@@ -2369,6 +2369,8 @@ const _AA_KIT_CSS_V535 = `
 .pagination-nav { display:flex;flex-wrap:nowrap;align-items:center;gap:inherit;flex:0 1 auto;min-width:0;max-width:100%; }
 .pagination-nav .pagination-btn { flex:0 0 auto;white-space:nowrap; }
 .pagination-nav .pagination-info { flex:0 1 auto;min-width:0; }
+.stats.aa-stats-3 { display:flex !important;flex-wrap:wrap; }
+.stats.aa-stats-3 > .stat { flex:1 1 120px;min-width:0; }
 `;
 
 function _aaShapeNodesV53(nodes) {
@@ -2782,6 +2784,33 @@ function aaSourceLabel(source, lang) {
   const known = _AA_SOURCE_LABELS[source];
   if (known) return known[lang === 'pl' ? 'pl' : 'en'];
   return lang === 'pl' ? 'Home Assistant' : 'Home Assistant';
+}
+
+// 5.3.5: one locale-aware relative time for every "… ago" text: under a
+// minute "przed chwilą" / "just now", then "2 min temu", "1 godz. temu",
+// "wczoraj" / "2 minutes ago", "1 hour ago", "yesterday"; a week or more is a date.
+function aaRelativeTime(date, lang, justNow, now = Date.now()) {
+  const time = date instanceof Date ? date.getTime() : Number(date);
+  if (!Number.isFinite(time)) return null;
+  const minutes = Math.floor(Math.max(0, now - time) / 60000);
+  if (minutes < 1) return justNow;
+  const pl = lang === 'pl';
+  let value = minutes, unit = 'minute';
+  if (minutes >= 60) {
+    const hours = Math.floor(minutes / 60);
+    value = hours; unit = 'hour';
+    if (hours >= 24) {
+      const day = d => { const c = new Date(d); c.setHours(0, 0, 0, 0); return c.getTime(); };
+      value = Math.max(1, Math.round((day(now) - day(time)) / 86400000)); unit = 'day';
+      if (value >= 7) return null;
+    }
+  }
+  try {
+    return new Intl.RelativeTimeFormat(pl ? 'pl' : 'en', { numeric: 'auto', style: pl ? 'short' : 'long' }).format(-value, unit);
+  } catch (e) {
+    const short = { minute: pl ? 'min' : 'min', hour: pl ? 'godz.' : 'h', day: pl ? 'dni' : 'd' }[unit];
+    return pl ? `${value} ${short} temu` : `${value} ${short} ago`;
+  }
 }
 
 function aaDuration(ms, hass, { signed = false } = {}) {
@@ -3215,14 +3244,6 @@ class HAAutomationAnalyzer extends HTMLElement {
         closeButton: 'Zamknij',
         loadingData: '\u0141adowanie danych...',
         never: 'nigdy',
-        minutesAgo: 'm temu',
-        minutesAgoEn: 'm ago',
-        hoursAgoSuffix: 'h temu',
-        hoursAgoSuffixEn: 'h ago',
-        daysAgoSuffix: 'd temu',
-        daysAgoSuffixEn: 'd ago',
-        secondsAgo: 's temu',
-        secondsAgoEn: 's ago',
         todayCount: 'Zachowane uruchomienia dzi\u015B',
         averageTime: '\u015Aredni czas',
         noFailedLabel: '\u2705 Brak b\u0142\u0119d\u00f3w w zachowanych trasach',
@@ -3336,14 +3357,6 @@ class HAAutomationAnalyzer extends HTMLElement {
         closeButton: 'Close',
         loadingData: 'Loading data...',
         never: 'never',
-        minutesAgo: 'm ago',
-        minutesAgoEn: 'm ago',
-        hoursAgoSuffix: 'h ago',
-        hoursAgoSuffixEn: 'h ago',
-        daysAgoSuffix: 'd ago',
-        daysAgoSuffixEn: 'd ago',
-        secondsAgo: 's ago',
-        secondsAgoEn: 's ago',
         todayCount: 'Retained runs today',
         averageTime: 'Average time',
         noFailedLabel: '\u2705 No errors in retained traces',
@@ -3797,30 +3810,13 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   _formatLastUpdated() {
     if (!this._lastUpdated) return this._t.never;
-    const diff = Date.now() - this._lastUpdated;
-    const seconds = Math.floor(diff / 1000);
-    const minutes = Math.floor(seconds / 60);
-    const suffix = this._lang === 'pl' ? this._t.secondsAgo : this._t.secondsAgoEn;
-    const minuteSuffix = this._lang === 'pl' ? this._t.minutesAgo : this._t.minutesAgoEn;
-    if (seconds < 60) return `${seconds}${suffix}`;
-    if (minutes < 60) return `${minutes}${minuteSuffix}`;
+    if (Date.now() - this._lastUpdated < 3600000) return aaRelativeTime(this._lastUpdated, this._lang, this._t.justNow);
     return this._formatDateTime(this._lastUpdated, { hour: "2-digit", minute: "2-digit" });
   }
 
   _formatTimeSince(date) {
     if (!date) return this._t.never;
-    const diff = Date.now() - date.getTime();
-    const mins = Math.floor(diff / 60000);
-    const hours = Math.floor(mins / 60);
-    const days = Math.floor(hours / 24);
-    const minuteSuffix = this._lang === 'pl' ? this._t.minutesAgo : this._t.minutesAgoEn;
-    const hourSuffix = this._lang === 'pl' ? this._t.hoursAgoSuffix : this._t.hoursAgoSuffixEn;
-    const daySuffix = this._lang === 'pl' ? this._t.daysAgoSuffix : this._t.daysAgoSuffixEn;
-    if (mins < 1) return this._t.justNow;
-    if (mins < 60) return `${mins}${minuteSuffix}`;
-    if (hours < 24) return `${hours}${hourSuffix}`;
-    if (days < 7) return `${days}${daySuffix}`;
-    return this._formatDateTime(date, { day: "numeric", month: "short" });
+    return aaRelativeTime(date, this._lang, this._t.justNow) ?? this._formatDateTime(date, { day: "numeric", month: "short" });
   }
 
   _navigateToAutomation(automationId) {
@@ -4600,11 +4596,19 @@ class HAAutomationAnalyzer extends HTMLElement {
     const isConfig = key === 'trigger-type';
     const caveat = isConfig ? (pl ? 'Typy odczytane z konfiguracji automatyzacji.' : 'Types read from automation configuration.')
       : (pl ? 'Zachowane trasy mogą obejmować tylko część historii. Zero oznacza brak wykonań w tym odczycie.' : 'Retained traces may cover only part of the history. Zero means no runs in this snapshot.');
+    // 5.3.5: without data for this role (household, trace charts) only the
+    // neutral text remains; a chart without a source has no source line.
+    if (!row && this._hass?.user?.is_admin !== true) {
+      return `<section class="card aa-measured-chart" data-aa-chart="${key}" aria-label="${_esc(model.title)}">
+      <h2 class="card-title">${_esc(model.title)}</h2>
+      <div class="chart-empty">${_esc(emptyText)}</div>
+    </section>`;
+    }
     return `<section class="card aa-measured-chart" data-aa-chart="${key}" aria-label="${_esc(model.title)}">
       <h2 class="card-title">${_esc(model.title)}</h2>
       <p class="aa-chart-caption">${caveat}</p>
       ${key === 'exec-dist' && model.source ? `<p class="aa-chart-caption">${model.measuredCount}/${model.executionCount} ${pl ? 'wykonań z pomiarem czasu; pozostałe bez pomiaru.' : 'runs with duration measurements; remaining durations unavailable.'}</p>` : ''}
-      <p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(aaSourceLabel(model.source, this._lang))}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at && Number.isFinite(Date.parse(model.observed_at)) ? this._formatDateTime(new Date(model.observed_at)) : '—')}</p>
+      ${model.source ? `<p class="aa-chart-source">${pl ? 'Źródło' : 'Source'}: ${_esc(aaSourceLabel(model.source, this._lang))}<br>${_esc(model.timezone)}${model.timezoneKnown ? '' : (pl ? ' (strefa HA niedostępna)' : ' (HA timezone unavailable)')} · ${pl ? 'Odczyt' : 'Read'}: ${_esc(model.observed_at && Number.isFinite(Date.parse(model.observed_at)) ? this._formatDateTime(new Date(model.observed_at)) : '—')}</p>` : ''}
       <div class="aa-chart-controls" role="group" aria-label="${pl ? 'Widok' : 'View'}">
         <button type="button" data-aa-chart-control="chart" aria-pressed="${state.view === 'chart'}">${pl ? 'Wykres' : 'Chart'}</button>
         <button type="button" data-aa-chart-control="data" aria-pressed="${state.view === 'data'}">${pl ? 'Dane' : 'Data'}</button>
@@ -5336,7 +5340,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           <span><b>${stats.unavailable}</b> ${_esc(aaPluralPick(this._t.unavailableSubject, stats.unavailable, this._lang))} ${this._hass?.user?.is_admin === true ? this._t.unavailableBanner : this._t.unavailableBannerHousehold}</span>
           <button type="button" class="unavailable-toggle" id="aa-unavailable-toggle" aria-pressed="${this._showOnlyUnavailable}">${this._showOnlyUnavailable ? this._t.showAllAutomations : this._t.showUnavailable}</button>
         </div>` : ''}
-        <div class="stats">
+        <div class="stats${stats.failed === null && this._hass?.user?.is_admin !== true ? ' aa-stats-3' : ''}">
           <div class="stat">
             <div class="stat-value">${stats.total}</div>
             <div class="stat-label">${this._t.totalLabel}</div>
@@ -5349,10 +5353,10 @@ class HAAutomationAnalyzer extends HTMLElement {
             <div class="stat-value">${stats.disabled}</div>
             <div class="stat-label">${this._t.disabledLabel}</div>
           </div>
-          <div class="stat">
+          ${stats.failed === null && this._hass?.user?.is_admin !== true ? '' : `<div class="stat">
             <div class="stat-value" id="aa-trace-errors-value">${stats.failed === null ? '\u2014' : stats.failed}</div>
             <div class="stat-label">${this._t.errorsLabel}</div>
-          </div>
+          </div>`}
         </div>
         <div class="card" style="margin-top:var(--aa-space-4)">
           <h2 class="card-title">${this._lang === 'pl' ? 'Automatyzacje' : 'Automations'} (${allAutos.length})</h2>
@@ -5386,28 +5390,27 @@ class HAAutomationAnalyzer extends HTMLElement {
       const triggerEmptyMessage = hasConfiguration ? this._t.noConfiguredTriggers
         : this._configAccess === 'admin_required' ? this._t.triggerConfigAdminRequired : this._t.noTriggerData;
 
+      // 5.3.5: a household member gets no tile whose value only their role hides.
+      const roleLimited = this._hass?.user?.is_admin !== true;
+      const perfTiles = [
+        [stats.avgTime === null ? null : aaDuration(stats.avgTime, this._hass), this._t.avgTimeLabel],
+        [hasCompletedTraceSnapshot ? this.executionTimes.length : null, this._t.withTimeData],
+        [hasConfiguration ? this.triggerTypes.size : null, this._t.triggerTypes],
+      ].filter(([value]) => value !== null || !roleLimited).map(([value, label]) => [value === null ? '\u2014' : value, label]);
       activeTabContent = `
         ${this._renderTraceStatsControl()}
         ${this._renderMeasuredChartV3('exec-dist', 'exec-dist-chart', this._aaTraceEmptyV535(this._t.noExecutionTimeData))}
         ${this._renderMeasuredChartV3('trigger-type', 'trigger-type-chart', triggerEmptyMessage)}
         ${this._renderMeasuredChartV3('sparkline', 'sparkline-chart', this._aaTraceEmptyV535(this._t.noDailyTraceData))}
-        <div class="card">
+        ${perfTiles.length ? `<div class="card">
           <h2 class="card-title">${this._t.statistics}</h2>
-          <div class="stats">
+          <div class="stats">${perfTiles.map(([value, label]) => `
             <div class="stat">
-              <div class="stat-value">${stats.avgTime === null ? '\u2014' : aaDuration(stats.avgTime, this._hass)}</div>
-              <div class="stat-label">${this._t.avgTimeLabel}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-value">${hasCompletedTraceSnapshot ? this.executionTimes.length : '\u2014'}</div>
-              <div class="stat-label">${this._t.withTimeData}</div>
-            </div>
-            <div class="stat">
-              <div class="stat-value">${hasConfiguration ? this.triggerTypes.size : '\u2014'}</div>
-              <div class="stat-label">${this._t.triggerTypes}</div>
-            </div>
+              <div class="stat-value">${value}</div>
+              <div class="stat-label">${label}</div>
+            </div>`).join('')}
           </div>
-        </div>
+        </div>` : ''}
       `;
     } else if (this.currentTab === 'optimization') {
       const optData = this.getOptimizationData();
@@ -5458,14 +5461,14 @@ ${arrow}
       activeTabContent = `
         ${this._renderTraceStatsControl()}
         <div class="opt-summary">
-          <div class="opt-stat warn">
+          ${hasTraceStatistics || this._hass?.user?.is_admin === true ? `<div class="opt-stat warn">
             <div class="opt-stat-value">${hasTraceStatistics ? optData.slow.length : '\u2014'}</div>
             <div class="opt-stat-label">${this._t.slowStat}</div>
           </div>
           <div class="opt-stat error">
             <div class="opt-stat-value">${hasTraceStatistics ? optData.failed.length : '\u2014'}</div>
             <div class="opt-stat-label">${this._t.withErrorsStat}</div>
-          </div>
+          </div>` : ''}
           <div class="opt-stat info">
             <div class="opt-stat-value">${optData.disabled.length}</div>
             <div class="opt-stat-label">${this._t.disabledStat}</div>

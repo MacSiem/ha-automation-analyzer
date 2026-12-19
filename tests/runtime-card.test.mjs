@@ -92,7 +92,7 @@ test('Performance distinguishes unknown statistics from accepted empty configura
     card.hass = { ...hass, user: { id: 'household', is_admin: false } };
     await card._loadAndRender();
     await waitForLoaded(card);
-    assert.deepEqual(values(), ['—', '—', '—']);
+    assert.deepEqual(values(), [], '5.3.5: a household member gets no tile whose value only their role hides');
     assert.match(card.shadowRoot.textContent, language === 'pl' ? /konfiguracja wymaga uprawnień administratora/ : /configuration requires administrator access/);
     card.remove();
   }
@@ -138,7 +138,7 @@ test('role or account changes immediately revoke configuration and retained stat
     assert.equal(card._configCache.size, 0);
     assert.equal(card.triggerTypes.size, 0);
     assert.equal(card._traceStatsCapability, null);
-    assert.deepEqual([...card.shadowRoot.querySelectorAll('.stats .stat-value')].map(node => node.textContent.trim()), ['—', '—', '—']);
+    assert.deepEqual([...card.shadowRoot.querySelectorAll('.stats .stat-value')].map(node => node.textContent.trim()), user.is_admin ? ['—', '—', '—'] : [], '5.3.5: no role-limited tiles for a household member');
     assert.equal(card.shadowRoot.querySelector('#trigger-type-chart'), null);
     assert.equal(hass.__calls.length, before, 'role or account invalidation does not prefetch');
     await card._loadAndRender();

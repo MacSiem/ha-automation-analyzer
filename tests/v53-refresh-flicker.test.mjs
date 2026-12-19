@@ -34,7 +34,7 @@ test('a background refresh that changes only text keeps every node, the intro an
   const canvases = [...root.querySelectorAll('canvas')];
   assert.ok(intro, 'the first-run intro is shown');
   assert.ok(row);
-  assert.match(row.textContent, /1h ago/);
+  assert.match(row.textContent, /1 hour ago/);
   const input = root.querySelector('#aa-filter-input');
   input.focus(); input.value = 'hall'; input.setSelectionRange(1, 3);
   let replaced = 0;
@@ -55,7 +55,7 @@ test('a background refresh that changes only text keeps every node, the intro an
   assert.equal(root.querySelector('.card'), cardNode);
   assert.equal(root.querySelector('.auto-item-full'), row);
   assert.deepEqual([...root.querySelectorAll('canvas')], canvases);
-  assert.match(row.textContent, /30m ago/);
+  assert.match(row.textContent, /30 minutes ago/);
   assert.equal(root.activeElement, input);
   assert.equal(input.value, 'hall');
   assert.deepEqual([input.selectionStart, input.selectionEnd], [1, 3]);
@@ -91,7 +91,7 @@ test('the narrow tab picker and the hidden tab bar do not block a text patch', a
   assert.equal(root.querySelector('.card'), cardNode);
   assert.equal(root.querySelector('.aa-tab-picker'), picker);
   assert.equal(root.querySelector('.tabs').hidden, true);
-  assert.match(root.querySelector('.auto-item-full').textContent, /15m ago/);
+  assert.match(root.querySelector('.auto-item-full').textContent, /15 minutes ago/);
 });
 
 test('automation list rows keep their height and wrap details under the name on narrow cards', async t => {
