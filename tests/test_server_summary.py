@@ -220,10 +220,13 @@ class HealthScoreTests(unittest.TestCase):
         trace_summary = summary.summarize_traces([], self.now, "UTC")
         self.assertEqual(metrics.calculate_health_score(states, trace_summary, self.now), 93)
 
-    def test_failed_summary_is_unknown_but_empty_automation_domain_is_zero(self) -> None:
+    def test_failed_summary_and_empty_automation_domain_have_no_score(self) -> None:
         states = [self.automation("enabled")]
         self.assertIsNone(metrics.calculate_health_score(states, None, self.now))
-        self.assertEqual(metrics.calculate_health_score([], None, self.now), 0)
+        # AA-SCN-1: nothing to rate is "no score", never a red 0.
+        self.assertIsNone(metrics.calculate_health_score([], None, self.now))
+        empty_summary = summary.summarize_traces([], self.now, "UTC")
+        self.assertIsNone(metrics.calculate_health_score([], empty_summary, self.now))
         trace_summary = summary.summarize_traces([], self.now, "UTC")
         self.assertEqual(metrics.calculate_health_score(states, trace_summary, self.now), 100)
 

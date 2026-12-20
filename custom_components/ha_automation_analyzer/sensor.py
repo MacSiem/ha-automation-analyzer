@@ -124,4 +124,6 @@ class HealthScoreSensor(AutomationAnalyzerEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self.native_value is not None
+        # No automations: nothing to rate, so the state is "unknown", never 0.
+        return super().available and (
+            self.native_value is not None or self.coordinator.health_not_applicable)

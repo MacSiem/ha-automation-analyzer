@@ -26,6 +26,8 @@
 - No page row under a list that fits on one page. PL: Lista mieszcząca się na jednej stronie nie ma wiersza stronicowania.
 - The first-run hint starts with a plain sentence: "Find slow, failing and suspicious automations." PL: „Znajdź wolne, nieudane i podejrzane automatyzacje.”
 - If Home Assistant cannot unload the integration's entities, the card and the Automation Analyzer panel stay in place instead of disappearing while the integration is still running. PL: Gdy Home Assistant nie zdoła wyładować encji integracji, karta i panel Automation Analyzer zostają, zamiast zniknąć przy wciąż działającej integracji.
+- The health tile no longer shows a red "0 / Needs improvement" when Home Assistant has no automations: it shows "—" and "No automations to rate", and the Health score sensor is "unknown" instead of 0. PL: Karta zdrowia nie pokazuje już czerwonego „0 / Wymaga poprawy”, gdy nie ma żadnych automatyzacji: widać „—” i „Brak automatyzacji do oceny”, a sensor oceny zdrowia ma stan „nieznany” zamiast 0.
+- When an administrator's read of automation traces fails, the health tile shows "—" and "Score temporarily unavailable" instead of a number computed from automation states alone (for example "74 Good"). It returns by itself after the next successful read. Household members, who cannot read traces, still see the state-based number. PL: Gdy administratorowi nie uda się odczytać tras automatyzacji, karta zdrowia pokazuje „—” i „Ocena chwilowo niedostępna” zamiast liczby wyliczonej wyłącznie ze stanów (np. „74 Dobry”); po następnym udanym odczycie wraca sama. Domownik, który nie czyta tras, nadal widzi liczbę opartą na stanach.
 
 ## 5.3.4 (2026-12-09)
 

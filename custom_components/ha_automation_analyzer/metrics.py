@@ -133,9 +133,13 @@ def _millisecond_precision(moment: datetime) -> datetime:
 def calculate_health_score(
     states: Sequence[Any], trace_summary: dict[str, Any] | None, now: datetime,
 ) -> int | None:
-    """Apply the Overview weights to all current automations and retained traces."""
+    """Apply the Overview weights to all current automations and retained traces.
+
+    None means "no score": there is nothing to rate (no automations) or the
+    trace evidence is unavailable. It is never reported as 0.
+    """
     if not states:
-        return 0
+        return None
     if trace_summary is None:
         return None
 

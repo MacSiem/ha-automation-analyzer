@@ -30,6 +30,9 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._published: dict[str, Any] | None = None
         self.restricted: dict[str, int | None] = {}
+        # True when the score is enabled but there is no automation to rate: the
+        # score sensor is then "unknown" (nothing to rate), not unavailable.
+        self.health_not_applicable = False
         self._options = entry.options
         # When the counts were last computed; read by the last analysis sensor.
         self.last_analysis: datetime | None = None
@@ -62,7 +65,9 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "disabled_automations": summary["disabled"] if self._options.get(RESTRICTED_OPTIONS["disabled_automations"], False) else None,
             "automations_with_errors": summary["with_errors_24h"] if self._options.get(RESTRICTED_OPTIONS["automations_with_errors"], False) else None,
         }
+        self.health_not_applicable = False
         if self._options.get(RESTRICTED_OPTIONS["health_score"], False):
+            self.health_not_applicable = not states
             try:
                 trace_summary = summarize_traces(traces, now, self.hass.config.time_zone) if states and traces is not None else None
                 self.restricted["health_score"] = calculate_health_score(states, trace_summary, now)

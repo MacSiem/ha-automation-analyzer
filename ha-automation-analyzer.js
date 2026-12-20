@@ -2371,6 +2371,7 @@ const _AA_KIT_CSS_V535 = `
 .pagination-nav .pagination-info { flex:0 1 auto;min-width:0; }
 .stats.aa-stats-3 { display:flex !important;flex-wrap:wrap; }
 .stats.aa-stats-3 > .stat { flex:1 1 120px;min-width:0; }
+.health-circle.neutral { background:transparent;color:var(--bento-text-secondary);border:2px solid var(--divider-color,rgba(128,128,128,.4));box-sizing:border-box; }
 `;
 
 function _aaShapeNodesV53(nodes) {
@@ -3214,6 +3215,10 @@ class HAAutomationAnalyzer extends HTMLElement {
         excellent: 'Doskona\u0142y',
         good: 'Dobry',
         needsImprovement: 'Wymaga poprawy',
+        healthNoAutomations: 'Brak automatyzacji do oceny',
+        healthNoAutomationsHint: 'Ocena pojawi si\u0119, gdy w Home Assistancie b\u0119dzie co najmniej jedna automatyzacja.',
+        healthUnavailable: 'Ocena chwilowo niedost\u0119pna',
+        healthUnavailableHint: 'Nie uda\u0142o si\u0119 odczyta\u0107 tras automatyzacji. Spr\u00f3buj ponownie za chwil\u0119.',
         noAutomationsMatching: 'Brak automatyzacji pasuj\u0105cych do filtr\u00f3w',
         totalLabel: '\u0141\u0105cznie',
         active: 'Aktywnych',
@@ -3327,6 +3332,10 @@ class HAAutomationAnalyzer extends HTMLElement {
         excellent: 'Excellent',
         good: 'Good',
         needsImprovement: 'Needs improvement',
+        healthNoAutomations: 'No automations to rate',
+        healthNoAutomationsHint: 'A score appears once Home Assistant has at least one automation.',
+        healthUnavailable: 'Score temporarily unavailable',
+        healthUnavailableHint: 'Automation traces could not be read. Try again in a moment.',
         noAutomationsMatching: 'No automations matching filters',
         totalLabel: 'Total',
         active: 'Active',
@@ -3577,8 +3586,9 @@ class HAAutomationAnalyzer extends HTMLElement {
     return Array.from(types);
   }
 
+  // null = no score: nothing to rate (no automations), never a red 0.
   _calculateHealthScore() {
-    if (this.automationStats.size === 0) return 0;
+    if (this.automationStats.size === 0) return null;
     const total = this.automationStats.size;
     const disabled = this.disabledAutomations.length;
     const unavailable = this.unavailableAutomations.length;
@@ -3597,6 +3607,19 @@ class HAAutomationAnalyzer extends HTMLElement {
     score -= (slow / total) * 10;
     score -= (stale / total) * 5;
     return Math.max(0, Math.round(score));
+  }
+
+  // 'ok' | 'empty' (no automations) | 'unavailable' (an administrator's trace read failed,
+  // so a number computed from states alone would be stale or overstated).
+  _healthAssessment() {
+    const score = this._calculateHealthScore();
+    if (score === null) return { kind: 'empty', score: null };
+    const capability = this._traceStatsCapability;
+    if (this._hass?.user?.is_admin === true && capability
+      && capability.status !== 'available' && capability.status !== 'no_data') {
+      return { kind: 'unavailable', score: null };
+    }
+    return { kind: 'ok', score };
   }
 
   async updateAutomationData(loadToken = null, options = {}) {
@@ -5253,9 +5276,15 @@ class HAAutomationAnalyzer extends HTMLElement {
         ? Math.round(this.executionTimes.reduce((a, b) => a + b, 0) / this.executionTimes.length)
         : null
     };
-    const healthScore = this._calculateHealthScore();
-    const healthClass = healthScore >= 75 ? "excellent" : healthScore >= 50 ? "good" : "poor";
-    const healthText = healthScore >= 75 ? this._t.excellent : healthScore >= 50 ? this._t.good : this._t.needsImprovement;
+    const health = this._healthAssessment();
+    const healthScore = health.score;
+    const healthNeutral = health.kind !== 'ok';
+    const healthClass = healthNeutral ? "neutral" : healthScore >= 75 ? "excellent" : healthScore >= 50 ? "good" : "poor";
+    const healthText = health.kind === 'empty' ? this._t.healthNoAutomations
+      : health.kind === 'unavailable' ? this._t.healthUnavailable
+      : healthScore >= 75 ? this._t.excellent : healthScore >= 50 ? this._t.good : this._t.needsImprovement;
+    const healthScope = health.kind === 'empty' ? this._t.healthNoAutomationsHint
+      : health.kind === 'unavailable' ? this._t.healthUnavailableHint : this._t.systemHealthScope;
 
     // --- OVERVIEW TAB ---
     // --- Filter and sort the full automation list ---
@@ -5329,11 +5358,11 @@ class HAAutomationAnalyzer extends HTMLElement {
 
       activeTabContent = `
         <div class="health-row">
-            <div class="health-circle ${healthClass}">${healthScore}</div>
+            <div class="health-circle ${healthClass}">${healthNeutral ? '\u2014' : healthScore}</div>
           <div>
             <div class="card-title">${this._t.systemHealth}</div>
             <div class="health-label">${healthText}</div>
-            <div class="health-label">${this._t.systemHealthScope}</div>
+            <div class="health-label">${healthScope}</div>
           </div>
         </div>
         ${stats.unavailable > 0 ? `<div class="unavailable-banner" role="status">
