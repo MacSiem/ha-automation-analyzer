@@ -1,0 +1,14 @@
+{"root":"/private/tmp/claude-501/s/313991504018/scratchpad/shots/render/ha-automation-analyzer-v5.3.5","out":"/Volumes/Samsung_SSD/dev/repos/ha-automation-analyzer-shots-20261221/docs/screenshots/marketing","dpr":2,
+ "forbid":["QA ","QA_","Synthetic","synthetic","Demo ","demo_","Test device","Lorem","qa_"],
+ "shots":[
+{"file":"01-overview-light.png","url":"/docs/screenshots/marketing/harness.html?theme=light","width":480,"selector":"ha-automation-analyzer","wait":2500,"maxHeight":981,
+ "actions":[{"click":"ha-automation-analyzer >>> #dismiss-trace-notice","after":800}]},
+{"file":"02-performance-light.png","url":"/docs/screenshots/marketing/harness.html?theme=light","width":480,"selector":"ha-automation-analyzer","wait":2500,"maxHeight":958,
+ "actions":[{"click":"ha-automation-analyzer >>> #dismiss-trace-notice","after":600},{"click":"ha-automation-analyzer >>> [data-tab=\"performance\"]","after":1500}]},
+{"file":"03-optimization-dark.png","url":"/docs/screenshots/marketing/harness.html?theme=dark","width":480,"selector":"ha-automation-analyzer","wait":2500,
+ "actions":[{"click":"ha-automation-analyzer >>> #dismiss-trace-notice","after":600},{"click":"ha-automation-analyzer >>> [data-tab=\"optimization\"]","after":1000}]},
+{"file":"04-timeline-light.png","url":"/docs/screenshots/marketing/harness.html?theme=light","width":480,"selector":"ha-automation-analyzer","wait":2500,
+ "actions":[{"click":"ha-automation-analyzer >>> #dismiss-trace-notice","after":600},{"click":"ha-automation-analyzer >>> [data-tab=\"timeline\"]","after":1200},
+  {"eval":"(()=>{const s=document.querySelector('ha-automation-analyzer').shadowRoot.getElementById('tl-baseline-select');s.value=s.options[5].value;s.dispatchEvent(new Event('change'));})()","after":800},
+  {"click":"ha-automation-analyzer >>> #tl-compare-btn","after":1200}]}
+]}

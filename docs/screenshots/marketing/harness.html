@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Automation Analyzer marketing harness</title>
+<style>
+  *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
+  html, body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { padding: 24px; }
+  body.light { background: #f4f5f7; }
+  body.dark { background: #111318; color-scheme: dark; }
+  body.light ha-automation-analyzer {
+    --card-background-color: #ffffff; --ha-card-background: #ffffff; --primary-background-color: #f4f5f7;
+    --secondary-background-color: #eef0f3; --primary-text-color: #1c1e21; --secondary-text-color: #5f6368;
+    --divider-color: #e3e5e8; --primary-color: #03a9f4;
+  }
+  body.dark ha-automation-analyzer {
+    --card-background-color: #1c1e26; --ha-card-background: #1c1e26; --primary-background-color: #111318;
+    --secondary-background-color: #262933; --primary-text-color: #e6e8ec; --secondary-text-color: #9aa0a8;
+    --divider-color: #2f323c; --primary-color: #03a9f4;
+  }
+  ha-automation-analyzer { display: block; }
+</style>
+</head>
+<body>
+<ha-automation-analyzer id="card"></ha-automation-analyzer>
+<script>
+  const params = new URLSearchParams(location.search);
+  const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
+  const width = Number(params.get('width') || 480);
+  document.body.className = theme;
+  document.getElementById('card').style.width = width + 'px';
+  try {
+    localStorage.setItem('ha-intro-dismissed-ha-automation-analyzer', '1');
+    localStorage.setItem('ha-automation-analyzer-support-dismissed', '1');
+  } catch (_) {}
+</script>
+<script src="../../../ha-automation-analyzer.js"></script>
+<script>
+(async () => {
+  const NOW = Date.now();
+  const MIN = 60000, HOUR = 3600000, DAY = 86400000;
+  const iso = ms => new Date(ms).toISOString();
+
+  // [id, name, state, lastTriggeredHoursAgo, triggers, conditions, actions, traces14d, today, errors, avgMs]
+  const A = [
+    ['hallway_lights_at_night', 'Hallway lights at night', 'on', 0.3, ['state'], 2, 3, 186, 17, 0, 142],
+    ['morning_blinds', 'Morning blinds', 'on', 5.5, ['sun', 'time'], 1, 4, 14, 1, 0, 2350],
+    ['kitchen_leak_alert', 'Kitchen leak alert', 'on', 52, ['state'], 0, 3, 2, 0, 0, 310],
+    ['front_door_unlocked_reminder', 'Front door unlocked reminder', 'on', 2.2, ['state'], 1, 2, 41, 3, 2, 95],
+    ['living_room_movie_mode', 'Living room movie mode', 'on', 20, ['event'], 0, 6, 9, 0, 0, 1480],
+    ['garage_door_left_open', 'Garage door left open', 'on', 8, ['state'], 1, 2, 12, 1, 0, 88],
+    ['garden_irrigation', 'Garden irrigation', 'on', 13, ['time', 'numeric_state'], 2, 3, 14, 1, 1, 640],
+    ['bedroom_heating_schedule', 'Bedroom heating schedule', 'on', 1.1, ['time'], 1, 2, 56, 4, 0, 210],
+    ['office_presence_lights', 'Office presence lights', 'on', 0.8, ['state'], 1, 2, 132, 11, 0, 120],
+    ['sonos_doorbell_chime', 'Sonos doorbell chime', 'on', 6, ['device'], 0, 3, 23, 2, 0, 860],
+    ['away_mode_security', 'Away mode security', 'on', 30, ['zone'], 1, 5, 6, 0, 0, 420],
+    ['washing_machine_finished', 'Washing machine finished', 'on', 26, ['numeric_state'], 1, 2, 8, 0, 0, 160],
+    ['bathroom_fan_humidity', 'Bathroom fan humidity', 'on', 3.5, ['numeric_state'], 0, 2, 64, 5, 0, 75],
+    ['night_mode_all_off', 'Night mode all off', 'on', 9.5, ['time'], 0, 7, 14, 1, 0, 1120],
+    ['christmas_lights_timer', 'Christmas lights timer', 'on', 7, ['sun'], 0, 2, 14, 1, 0, 130],
+    ['wake_up_light_weekdays', 'Wake-up light weekdays', 'on', 5.8, ['time'], 2, 3, 10, 1, 0, 180],
+    ['vacation_lights_simulation', 'Vacation lights simulation', 'on', 24 * 47, ['time_pattern'], 1, 2, 0, 0, 0, null],
+    ['pool_pump_summer', 'Pool pump summer schedule', 'on', 24 * 112, ['time'], 1, 1, 0, 0, 0, null],
+    ['guest_wifi_qr_display', 'Guest Wi-Fi QR display', 'off', 24 * 20, ['event'], 0, 2, 0, 0, 0, null],
+    ['old_motion_porch_light', 'Porch light on motion (old sensor)', 'off', 24 * 64, ['state'], 0, 1, 0, 0, 0, null],
+  ];
+
+  const states = {}, configs = {};
+  for (const [id, name, state, h, triggers, cond, act] of A) {
+    const entityId = 'automation.' + id;
+    states[entityId] = {
+      entity_id: entityId, state,
+      attributes: { friendly_name: name, id, mode: 'single', current: 0, last_triggered: h == null ? null : iso(NOW - h * HOUR) },
+      last_changed: iso(NOW - 3 * DAY), last_updated: iso(NOW - 3 * DAY),
+    };
+    configs[entityId] = {
+      id, alias: name, mode: 'single',
+      triggers: triggers.map(t => ({ trigger: t })),
+      conditions: Array.from({ length: cond }, () => ({ condition: 'state' })),
+      actions: Array.from({ length: act }, () => ({ action: 'light.turn_on' })),
+    };
+  }
+  // Integration sensors (found by platform + translation_key).
+  const sensor = (eid, v, extra = {}) => { states[eid] = { entity_id: eid, state: String(v), attributes: extra, last_changed: iso(NOW - HOUR), last_updated: iso(NOW - HOUR) }; };
+  const entities = {};
+  const own = [
+    ['sensor.automation_analyzer_with_errors', 'automations_with_errors', 2],
+    ['sensor.automation_analyzer_stale', 'stale_automations', 2],
+    ['sensor.automation_analyzer_unavailable', 'unavailable_automations', 0],
+    ['sensor.automation_analyzer_total', 'total_automations', A.length],
+    ['sensor.automation_analyzer_last_analysis', 'last_analysis', iso(NOW - 4 * MIN)],
+    ['binary_sensor.automation_analyzer_problems', 'automation_problems', 'on'],
+  ];
+  for (const [eid, key, v] of own) { sensor(eid, v); entities[eid] = { entity_id: eid, platform: 'ha_automation_analyzer', translation_key: key }; }
+  for (const eid of Object.keys(configs)) entities[eid] = { entity_id: eid, platform: 'automation' };
+
+  // Deterministic pseudo-random.
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+
+  // Trace summary from the integration.
+  const by = {};
+  const durations = [];
+  let runCount = 0;
+  for (const [id, , , , , , , traces, today, errors, avg] of A) {
+    by[id] = { trace_count: traces, today_count: today, error_count: errors, avg_execution_ms: avg };
+    runCount += traces;
+    for (let i = 0; i < traces; i++) durations.push(Math.max(20, Math.round(avg * (0.6 + rnd() * 0.8))));
+  }
+  const daily = [];
+  const shape = [41, 44, 39, 47, 52, 58, 46, 43, 45, 49, 40, 51, 55, 0];
+  for (let d = 13; d >= 0; d--) {
+    const dt = new Date(NOW - d * DAY);
+    daily.push({ date: dt.toISOString().slice(0, 10), count: d === 0 ? 50 : shape[13 - d] });
+  }
+  const summary = {
+    schema: 'aa-trace-summary-v1', run_count: runCount, execution_count: runCount,
+    by_automation: by, daily_counts: daily, durations_ms: durations, truncated: false,
+  };
+
+  // Per-automation trace lists and full traces (Timeline tab).
+  const runsFor = id => {
+    const row = A.find(r => r[0] === id);
+    const n = Math.min(row[7], 12);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const start = NOW - row[3] * HOUR - i * (id === 'hallway_lights_at_night' ? 47 * MIN : 26 * HOUR);
+      const dur = Math.round((row[10] || 100) * (0.7 + ((i * 37) % 10) / 15));
+      out.push({
+        run_id: `${id.slice(0, 6)}${(1000 + i).toString(16)}a7c`, item_id: id, domain: 'automation', state: 'stopped',
+        script_execution: row[9] && i === 1 ? 'error' : 'finished',
+        timestamp: { start: iso(start), finish: iso(start + dur) },
+        last_step: 'action/2', trigger: 'state of binary_sensor.hallway_motion_sensor',
+      });
+    }
+    return out;
+  };
+  const fullTrace = (id, runId) => {
+    const run = runsFor(id).find(r => r.run_id === runId) || runsFor(id)[0];
+    const s = Date.parse(run.timestamp.start), f = Date.parse(run.timestamp.finish);
+    const span = f - s;
+    const step = (path, frac, extra = {}) => ({ path, timestamp: iso(s + Math.round(span * frac)), ...extra });
+    const trace = {
+      'trigger/0': [step('trigger/0', 0, { changed_variables: { trigger: { id: '0' } } })],
+      'condition/0': [step('condition/0', 0.04, { result: true })],
+      'condition/1': [step('condition/1', 0.07, { result: true })],
+      'action/0': [step('action/0', 0.12)],
+      'action/1': [step('action/1', 0.55, { changed_variables: { brightness: 35 } })],
+      'action/2': [step('action/2', 1)],
+    };
+    return { ...run, trace, config: configs['automation.' + id], context: { id: 'ctx' + runId } };
+  };
+
+  const hass = {
+    language: 'en', locale: { language: 'en', number_format: 'language', time_format: '24' },
+    themes: { darkMode: theme === 'dark' },
+    user: { is_admin: true, name: 'Kate' },
+    config: { components: ['automation', 'ha_automation_analyzer'], time_zone: 'Europe/Berlin' },
+    services: { ha_automation_analyzer: { refresh: {} }, automation: { turn_on: {}, turn_off: {}, trigger: {} } },
+    states, entities, devices: {}, areas: {},
+    connection: {
+      subscribeEvents: async () => () => {}, subscribeMessage: async () => () => {},
+    },
+    callWS: async msg => {
+      switch (msg.type) {
+        case 'automation/config': return { config: configs[msg.entity_id] };
+        case 'ha_automation_analyzer/summary': return JSON.parse(JSON.stringify(summary));
+        case 'trace/list': return msg.item_id ? runsFor(msg.item_id) : Object.keys(by).flatMap(runsFor);
+        case 'trace/get': return fullTrace(msg.item_id, msg.run_id);
+        default: console.warn('unmocked callWS', msg.type); return {};
+      }
+    },
+    callApi: async () => ({}),
+    callService: async () => ({}),
+  };
+
+  const card = document.getElementById('card');
+  card.setConfig({ type: 'custom:ha-automation-analyzer', title: 'Automation Analyzer', show_disabled: true });
+  card.hass = hass;
+  window.__hass = hass;
+})();
+</script>
+</body>
+</html>
