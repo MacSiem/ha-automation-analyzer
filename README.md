@@ -2,6 +2,16 @@
 
 ![Automation Analyzer — automation health and run history](banner.png)
 
+
+<!-- marketing-gallery -->
+<p align="center">
+  <a href="docs/screenshots/marketing/showcase-01.jpg"><img src="docs/screenshots/marketing/showcase-01-800.jpg" alt="How your automations are doing" width="400"></a>
+  <a href="docs/screenshots/marketing/showcase-02.jpg"><img src="docs/screenshots/marketing/showcase-02-800.jpg" alt="Find the slow ones" width="400"></a><br>
+  <a href="docs/screenshots/marketing/showcase-03.jpg"><img src="docs/screenshots/marketing/showcase-03-800.jpg" alt="Slow, failing or forgotten" width="400"></a>
+  <a href="docs/screenshots/marketing/showcase-04.jpg"><img src="docs/screenshots/marketing/showcase-04-800.jpg" alt="Compare a run with the usual" width="400"></a>
+</p>
+<!-- /marketing-gallery -->
+
 Analyze the health, activity and performance of your Home Assistant automations —
 directly from a Lovelace card. Zero configuration: add the card and it discovers
 every `automation.*` entity in your instance.
