@@ -1,5 +1,15 @@
 # Changelog — Automation Analyzer
 
+## 5.3.6 (2026-12-22)
+
+- The card file is about 30 kB smaller (543 kB instead of 574 kB): the chart library inside it now contains only the chart types the card uses. The charts look the same, and the card still works as a single file without the integration.
+- While Automation Analyzer is installed but not loaded, the card now says so and where to fix it, in English or Polish.
+- Fixed: if Automation Analyzer failed to start, it could leave its sidebar entry, card or entities behind. It now cleans up, so **Reload** can start it again. A card resource that was there before stays.
+- Privacy: the Repairs entry about a missing notify service no longer shows the service name, which is often the name of a phone, because household members can read Repairs too. It says how many services are missing; the log has the names.
+- Small card sizes: cards with errors or unavailable automations now have a tinted background, like other HA Tools cards.
+- Compact card: it has the same height for every user, and a line that is cut off shows in full when you hover over it.
+- The description of the **Refresh** action now says that automations and scripts can always run it, and that a user must be an administrator.
+
 ## 5.3.5 (2026-12-19)
 
 - Notifications out of the box: when an analysis finds an automation with a new problem (a failed run in the last 24 hours or unavailable), the integration creates one Home Assistant notification with the number of automations and what to do. Every user sees it, so it holds no automation names; administrators see them in Automation Analyzer, and notify services (phones) chosen in the options get up to five names. The same problem is not announced again, also not after a restart, and the notification disappears when no problem remains. In the integration options you can turn it off, choose those notify services and send a test notification. PL: Powiadomienia bez konfiguracji: gdy analiza znajdzie automatyzację z nowym problemem (nieudane uruchomienie w ostatnich 24 godzinach albo niedostępność), integracja tworzy jedno powiadomienie z liczbą automatyzacji i wskazówką, co zrobić. Widzi je każdy użytkownik, więc nie ma w nim nazw; nazwy (do pięciu) trafiają tylko na telefony wybrane przez administratora. Ten sam problem nie wraca po restarcie, a powiadomienie znika, gdy problemów nie ma. W Opcjach integracji można je wyłączyć, wybrać telefony i wysłać powiadomienie testowe.

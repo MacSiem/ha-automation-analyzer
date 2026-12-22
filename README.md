@@ -74,7 +74,7 @@ Dark mode follows your Home Assistant theme automatically.*
 
 ## Installation
 
-Current version: **5.3.5**. Requires Home Assistant 2025.2 or newer.
+Current version: **5.3.6**. Requires Home Assistant 2025.2 or newer.
 
 **New installation.** In HACS, download **Automation Analyzer**. When HACS lists it
 as an **Integration**, restart Home Assistant and add **Automation Analyzer** in
@@ -108,7 +108,7 @@ copy the folder `custom_components/ha_automation_analyzer` to
 - **YAML-managed resources** are never edited. The integration adds the card as
   a frontend module only when your resources do not list a copy that can load.
   To list the integration's copy yourself, use
-  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.5` with `type: module`.
+  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.6` with `type: module`.
 - Removing or disabling the integration hands the card back to the Dashboard
   entry, if it is still installed.
 
@@ -121,7 +121,7 @@ integration. Your cards keep their settings.
 
 ## Instalacja
 
-Aktualna wersja: **5.3.5**. Wymaga Home Assistant 2025.2 lub nowszego.
+Aktualna wersja: **5.3.6**. Wymaga Home Assistant 2025.2 lub nowszego.
 
 **Nowa instalacja.** W HACS pobierz **Automation Analyzer**. Gdy HACS pokazuje go
 jako **Integration**, uruchom Home Assistant ponownie i dodaj **Automation
@@ -155,7 +155,7 @@ skopiuj folder `custom_components/ha_automation_analyzer` do
 - **Zasoby zarządzane w YAML** nie są edytowane. Integracja dodaje kartę jako
   moduł frontendu tylko wtedy, gdy zasoby nie wskazują działającej kopii.
   Kopię integracji możesz wpisać sam:
-  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.5` z `type: module`.
+  `/ha_automation_analyzer/ha-automation-analyzer.js?v=5.3.6` z `type: module`.
 - Usunięcie lub wyłączenie integracji oddaje kartę wpisowi Dashboard, jeśli jest
   zainstalowany.
 
@@ -208,7 +208,8 @@ automations, the enabled automations **not run in 30 days** and the time of the
 last analysis; parts that do not fit are left out from the right. Each
 automation is counted once in each group, and the groups are never added
 together. The colour is red for errors, amber for unavailable automations and
-green otherwise; automations not run in 30 days are information only. The
+green otherwise; red and amber cards also have a lightly tinted background.
+Automations not run in 30 days are information only. The
 `Automation problems` binary sensor follows the same rule. On very narrow cards
 only the number is shown, in the state colour; the full breakdown is always in
 the tooltip and the screen reader label.
@@ -382,8 +383,8 @@ members, so it never contains automation names. In the integration options
 (Settings → Devices & services → Automation Analyzer → Configure) you can turn it
 off, choose notify services (administrators' phones) that get the same notice with
 up to five automation names, and send a test notification. A chosen service that no longer exists is
-skipped with a warning in the log, and Settings → System → Repairs shows which
-service to change. Removing the integration also removes the notification, the repair and the
+skipped, and Settings → System → Repairs says how many are missing and what to
+do; household members can read Repairs, so the names are only in the log. Removing the integration also removes the notification, the repair and the
 notification memory.
 
 PL: Bez konfiguracji. Po każdej analizie (co 5 minut, po restarcie i po
@@ -397,8 +398,8 @@ samo, gdy żadna automatyzacja nie ma problemu. Widzi je każdy użytkownik, tak
 domownicy, dlatego nie zawiera nazw automatyzacji. W Opcjach integracji można je
 wyłączyć, wybrać telefony administratorów (usługi `notify`), które dostaną tę samą
 wiadomość z nazwami do pięciu automatyzacji, i wysłać powiadomienie testowe. Usługa, której już nie ma, jest
-pomijana z ostrzeżeniem w logu, a Ustawienia → System → Problemy pokazują, którą
-zmienić.
+pomijana, a Ustawienia → System → Problemy podają, ilu brakuje i co zrobić; domownicy
+też widzą Problemy, więc nazwy są tylko w logu.
 
 ## FAQ
 
@@ -429,8 +430,9 @@ is created locally and is not uploaded.
 **Does this send data anywhere?**
 No telemetry and no external runtime requests — analysis runs inside your Home
 Assistant instance. The integration summarizes retained traces on the server;
-the standalone card reads them through Home Assistant's WebSocket API. Chart.js
-4.5.1 is bundled locally under the MIT License and isolated from other cards.
+the standalone card reads them through Home Assistant's WebSocket API. A Chart.js
+4.5.1 build with only the chart types the card uses is bundled locally under the
+MIT License and isolated from other cards.
 Charts require a browser with 2D canvas support; otherwise a compact numerical
 fallback remains available. No library is downloaded from a CDN.
 
