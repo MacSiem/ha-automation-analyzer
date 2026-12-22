@@ -1,4 +1,4 @@
-// 5.3.1: card layout 1.0.3 (ha-tools-shared d057bff). Button, tile and
+// 5.3.6: card layout 1.0.4 (ha-tools-shared e2128b9). Button, tile and
 // compact open the full analyzer in the shared full-card window (revision 2):
 // the title is shown once, in the window header; focus stays in the window,
 // the page behind it is inert and focus returns to the small card. The tile is
@@ -15,8 +15,7 @@ const installDialogHarness = require('./helpers/native-dialog.cjs');
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const DIALOG = 'ha-tools-full-card-dialog-v1';
-// 5.3.5: d057bff plus the name title of the button/tile variants (ha-tools-shared 1.0.4).
-const LAYOUT_SHA = '45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14';
+const LAYOUT_SHA = 'd20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd';
 
 function shellFor(t, source = SOURCES[0]) {
   const shell = createShell({ source: read(source) });
@@ -57,12 +56,12 @@ function smallHass({ admin = true, language = 'en' } = {}) {
 const deepActive = doc => { let a = doc.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a; };
 
 for (const source of SOURCES) {
-  test(`${source}: card layout 1.0.3 is inlined once with its provenance`, () => {
+  test(`${source}: card layout 1.0.4 is inlined once with its provenance`, () => {
     const code = read(source);
     assert.equal(createHash('sha256').update(read('shared/ha-tools-card-layout.js')).digest('hex'), LAYOUT_SHA);
-    assert.ok(code.includes(`// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.3 SHA256 ${LAYOUT_SHA}\n// HA_CARD_LAYOUT_START\n`));
+    assert.ok(code.includes(`// Provenance: ha-tools-shared shared/ha-tools-card-layout.js 1.0.4 SHA256 ${LAYOUT_SHA}\n// HA_CARD_LAYOUT_START\n`));
     assert.equal(code.split('function createCardLayoutV1(').length, 2);
-    assert.match(code, /const LAYOUT_VERSION = '1\.0\.3';/);
+    assert.match(code, /const LAYOUT_VERSION = '1\.0\.4';/);
     assert.equal(code.split('// HA_CARD_LAYOUT_START').length, 2);
   });
 }

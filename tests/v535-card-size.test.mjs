@@ -18,12 +18,13 @@ const installDialogHarness = require('./helpers/native-dialog.cjs');
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url));
 const removed = JSON.parse(readFileSync(new URL('./fixtures/v535-removed-css.json', import.meta.url), 'utf8'));
-// 5.3.4 shipped 581 382 bytes. Chart.js 4.5.1 (about 209 kB) and the vendored
-// shared modules (about 83 kB) are fixed parts of the bundle and are not touched.
+// 5.3.4 shipped 581 382 bytes, 5.3.5 573 582. 5.3.6 bundles a Chart.js build with
+// only the used chart types (about 172 kB instead of 209 kB); card layout 1.0.4
+// adds about 6 kB. The vendored shared modules (about 89 kB) are not touched.
 // 5.3.5 display fixes (tab picker by card width, chart axis labels, plurals,
 // readable step labels, plain source names) add about 6 kB; the neutral health
 // tile (no automations / trace read failed) adds about 1.5 kB.
-const SIZE_BUDGET = 574000;
+const SIZE_BUDGET = 544000;
 
 test('the card bundle stays under its size budget and both copies are identical', () => {
   const [card, installed] = SOURCES.map(read);

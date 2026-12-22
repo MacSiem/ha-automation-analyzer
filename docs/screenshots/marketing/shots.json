@@ -1,4 +1,4 @@
-{"root":"/private/tmp/claude-501/s/313991504018/scratchpad/shots/render/ha-automation-analyzer-v5.3.5","out":"/Volumes/Samsung_SSD/dev/repos/ha-automation-analyzer-shots-20261221/docs/screenshots/marketing","dpr":2,
+{"root":"<root>","out":"docs/screenshots/marketing","dpr":2,
  "forbid":["QA ","QA_","Synthetic","synthetic","Demo ","demo_","Test device","Lorem","qa_"],
  "shots":[
 {"file":"01-overview-light.png","url":"/docs/screenshots/marketing/harness.html?theme=light","width":480,"selector":"ha-automation-analyzer","wait":2500,"maxHeight":981,

@@ -2,7 +2,7 @@
   "schema_version": 2,
   "source": {
     "path": "ha-automation-analyzer.js",
-    "sha256": "8934cb555d383594419f3d840176145ef8a1f7dcdcd0dfcd97ef9cfe1603382f"
+    "sha256": "cb1bb92bfd8fa44633d80d57ac4d74b338240fec97d571d92148d44570e7ebb5"
   },
   "fixture": {
     "seed": "aa-demo-v1",
@@ -12,8 +12,8 @@
   },
   "renderer": {
     "name": "Google Chrome",
-    "version": "159.0.8154.110",
-    "executable_sha256": "b8446d3e286bd26224a6ec6b5c5b5bec6a682cde2ea97ab35f6f71e5de8e163b"
+    "version": "159.0.8154.113",
+    "executable_sha256": "e0c92936cb30387f11e6e008f8b488c32fdc806ca8b322ad3860b0c6eec2c468"
   },
   "captures": [
     {
@@ -22,7 +22,7 @@
       "viewport": "desktop",
       "pixel_width": 480,
       "pixel_height": 1798,
-      "source_sha256": "8934cb555d383594419f3d840176145ef8a1f7dcdcd0dfcd97ef9cfe1603382f",
+      "source_sha256": "cb1bb92bfd8fa44633d80d57ac4d74b338240fec97d571d92148d44570e7ebb5",
       "image_sha256": "f44841a56b4ae05b74f0ade0a8387762debdde1128b89eed767d864f0d836942",
       "render_sha256_samples": [
         "f44841a56b4ae05b74f0ade0a8387762debdde1128b89eed767d864f0d836942",
@@ -46,7 +46,7 @@
       "viewport": "desktop",
       "pixel_width": 480,
       "pixel_height": 1798,
-      "source_sha256": "8934cb555d383594419f3d840176145ef8a1f7dcdcd0dfcd97ef9cfe1603382f",
+      "source_sha256": "cb1bb92bfd8fa44633d80d57ac4d74b338240fec97d571d92148d44570e7ebb5",
       "image_sha256": "423e75f51984d9623547bdf8cc2a25e0ce7c76db5cc288f1d4ae74c1a8fba3ba",
       "render_sha256_samples": [
         "423e75f51984d9623547bdf8cc2a25e0ce7c76db5cc288f1d4ae74c1a8fba3ba",
@@ -70,7 +70,7 @@
       "viewport": "narrow",
       "pixel_width": 360,
       "pixel_height": 1948,
-      "source_sha256": "8934cb555d383594419f3d840176145ef8a1f7dcdcd0dfcd97ef9cfe1603382f",
+      "source_sha256": "cb1bb92bfd8fa44633d80d57ac4d74b338240fec97d571d92148d44570e7ebb5",
       "image_sha256": "6e82cb272964cacd0b1f984d6a6f5b19641889082a1829824f052942dd330837",
       "render_sha256_samples": [
         "6e82cb272964cacd0b1f984d6a6f5b19641889082a1829824f052942dd330837",

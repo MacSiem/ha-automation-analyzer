@@ -2,7 +2,10 @@ Copyright (c) 2024-2026 MacSiem
 
 This project is distributed under the MIT License. See LICENSE for the full terms.
 
-The standalone and integration cards bundle Chart.js 4.5.1, copyright Chart.js
-Contributors, under the MIT License. The full license is embedded in both card
-files and is also available in vendor/Chart.js-LICENSE.md. The vendored source
-matches the official npm package; see vendor/Chart.js-PROVENANCE.json.
+The standalone and integration cards bundle a trimmed build of Chart.js 4.5.1,
+copyright Chart.js Contributors, and @kurkle/color 0.3.4, copyright Jukka
+Kurkela, both under the MIT License. The license is embedded in both card files
+and is also available in vendor/Chart.js-LICENSE.md and
+vendor/kurkle-color-LICENSE.md. The build is made from the official npm packages
+and contains only the chart types the card uses; vendor/Chart.js-PROVENANCE.json
+records the exact inputs and scripts/build-chart-vendor.mjs repeats it.

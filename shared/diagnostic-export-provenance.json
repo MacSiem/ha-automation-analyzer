@@ -12,8 +12,8 @@
   },
   "cardLayout": {
     "path": "shared/ha-tools-card-layout.js",
-    "upstream": "ha-tools-shared d057bff shared/ha-tools-card-layout.js plus the name title of the button/tile variants (Energy Optimizer 4.1.2; ha-tools-shared 1.0.4)",
-    "version": "1.0.3",
-    "sourceSha256": "45e4c96468c05c4225e7baae58ec27b3c5b5a34ce98ee563c569f4849acfed14"
+    "upstream": "ha-tools-shared e2128b9 shared/ha-tools-card-layout.js",
+    "version": "1.0.4",
+    "sourceSha256": "d20f816edec8c73720bcc5c4726f1997be417d1387d1d00f165248f4156010bd"
   }
 }
