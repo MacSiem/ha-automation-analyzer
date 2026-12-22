@@ -67,12 +67,12 @@
   "services": {
     "refresh": {
       "name": "Refresh",
-      "description": "Recounts automations with errors in the last 24 hours, enabled automations not triggered in 30 days, unavailable and disabled automations, updates the sensors and returns the counts. Administrators only."
+      "description": "Recounts automations with errors in the last 24 hours, enabled automations not triggered in 30 days, unavailable and disabled automations, updates the sensors and returns the counts. Users must be administrators; automations and scripts can always run it."
     }
   },
   "exceptions": {
     "not_loaded": {
-      "message": "Automation Analyzer is not set up."
+      "message": "Automation Analyzer is not loaded. Add it, or reload it, in Settings → Devices & services."
     },
     "refresh_failed": {
       "message": "The automation summary could not be refreshed."
@@ -81,7 +81,7 @@
   "issues": {
     "notify_service_missing": {
       "title": "Automation Analyzer cannot send to a notify service",
-      "description": "Automation Analyzer is set to also send its notifications to {services}, but Home Assistant has no such service any more (for example the phone was removed or renamed in the Companion app). Notifications still appear in Home Assistant; only that service is skipped.\n\nWhat to do: open Settings → Devices & services → Automation Analyzer → Configure and choose an existing service or clear the choice, then save. This issue disappears by itself after the next analysis once every chosen service exists."
+      "description": "Automation Analyzer is set to also send its notifications to services that Home Assistant no longer has (missing: {count}), for example because a phone was removed or renamed in the Companion app. Notifications still appear in Home Assistant; only the missing services are skipped.\n\nWhat to do: an administrator opens Settings → Devices & services → Automation Analyzer → Configure, chooses existing services or clears the choice, then saves. Settings → System → Logs names the missing services. This issue disappears by itself after the next analysis once every chosen service exists."
     }
   }
 }

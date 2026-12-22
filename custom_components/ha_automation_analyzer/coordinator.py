@@ -69,7 +69,7 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._options.get(RESTRICTED_OPTIONS["health_score"], False):
             self.health_not_applicable = not states
             try:
-                trace_summary = summarize_traces(traces, now, self.hass.config.time_zone) if states and traces is not None else None
+                trace_summary = summarize_traces(traces, now, dt_util.get_default_time_zone()) if states and traces is not None else None
                 self.restricted["health_score"] = calculate_health_score(states, trace_summary, now)
             except Exception:  # noqa: BLE001 - malformed traces do not affect other sensors
                 _LOGGER.debug("Automation health score unavailable")

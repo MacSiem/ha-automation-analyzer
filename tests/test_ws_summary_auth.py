@@ -9,6 +9,7 @@ import asyncio
 import importlib.util
 from pathlib import Path
 import sys
+from zoneinfo import ZoneInfo
 import types
 import unittest
 
@@ -35,6 +36,11 @@ trace_util.async_list_traces = None
 core = _stub("homeassistant.core")
 core.HomeAssistant = type("HomeAssistant", (), {})
 core.callback = lambda func: func
+entries = _stub("homeassistant.config_entries")
+entries.ConfigEntry = type("ConfigEntry", (), {})
+entries.ConfigEntryState = types.SimpleNamespace(LOADED="loaded")
+util = _stub("homeassistant.util")
+util.dt = types.SimpleNamespace(get_default_time_zone=lambda: ZoneInfo("Europe/Warsaw"))
 vol = _stub("voluptuous")
 vol.Required = lambda value: value
 
@@ -74,7 +80,7 @@ class Connection:
     def send_result(self, request_id, result):
         self.results.append((request_id, result))
 
-    def send_error(self, request_id, code, message):
+    def send_error(self, request_id, code, message, translation_key=None, translation_domain=None):
         self.errors.append((request_id, code, message))
 
 
@@ -82,7 +88,9 @@ class SummaryAuthTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.user = User()
         self.connection = Connection(self.user)
-        self.hass = types.SimpleNamespace(config=types.SimpleNamespace(time_zone="Europe/Warsaw"))
+        self.entries = [types.SimpleNamespace(state="loaded")]
+        self.hass = types.SimpleNamespace(
+            config_entries=types.SimpleNamespace(async_entries=lambda _domain: self.entries))
         self.message = {"id": 27, "type": "ha_automation_analyzer/summary"}
         self.ready = asyncio.Event()
         self.release = asyncio.Event()
@@ -178,6 +186,16 @@ class SummaryAuthTests(unittest.IsolatedAsyncioTestCase):
             await job
         self.assertEqual(self.connection.results, [])
         self.assertEqual(self.connection.errors, [])
+
+    async def test_not_loaded_is_answered_only_after_the_permission_check(self):
+        self.entries = [types.SimpleNamespace(state="not_loaded")]
+        await self.execute_immediate()
+        self.assertEqual([error[1] for error in self.connection.errors], ["not_loaded"])
+        self.assertFalse(self.ready.is_set())
+        self.connection.errors.clear()
+        self.user.is_active = False
+        await self.execute_immediate()
+        self.assert_denied()
 
     async def test_empty_history_returns_valid_zero_snapshot(self):
         async def empty(*_args):

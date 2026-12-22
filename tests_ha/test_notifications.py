@@ -251,7 +251,7 @@ async def test_notify_services_missing_and_failing_are_skipped_with_a_repair(has
     assert "could not send to notify.mobile_app_broken" in caplog.text
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE)
     assert issue is not None and issue.translation_key == ISSUE and issue.is_fixable is False
-    assert issue.translation_placeholders == {"services": "notify.mobile_app_gone"}
+    assert issue.translation_placeholders == {"count": "1"}
     # Fixed in the options: the repair goes away after the next analysis.
     hass.config_entries.async_update_entry(entry, options={notifications.CONF_NOTIFY_SERVICES: ["mobile_app_good"]})
     await hass.async_block_till_done()
@@ -294,7 +294,7 @@ def test_translations_name_cause_and_action(language: str) -> None:
     for issue in data["issues"].values():
         assert issue["title"] and len(issue["description"]) > 80
         assert ("What to do:" if language == "en" else "Co zrobić:") in issue["description"]
-    assert "{services}" in data["issues"][ISSUE]["description"]
+    assert "{count}" in data["issues"][ISSUE]["description"]
     source = "".join(p.read_text() for p in path.parents[1].glob("*.py"))
     assert set(re.findall(r"translation_key=(ISSUE_[A-Z_]+)", source)) == {"ISSUE_NOTIFY_SERVICE_MISSING"}
     options = data["options"]["step"]["init"]

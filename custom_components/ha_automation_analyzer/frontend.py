@@ -20,8 +20,10 @@ import hashlib
 import logging
 import os
 from pathlib import Path
+import posixpath
 import re
 from typing import Any
+from urllib.parse import unquote
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.http import StaticPathConfig
@@ -276,6 +278,8 @@ def _foreign_copies(hass: HomeAssistant, items: list[dict[str, Any]], receipt: d
 
 def _served_file(hass: HomeAssistant, path: str) -> str | None:
     """The file behind a /local or /hacsfiles path, or None for any other path."""
+    # As a browser requests it: "/local/../x" is "/x", never a file outside www.
+    path = posixpath.normpath(unquote(path))
     for prefix, base in (("/hacsfiles/", ("www", "community")), ("/local/", ("www",))):
         if path.startswith(prefix):
             return hass.config.path(*base, *path[len(prefix):].split("/"))
@@ -285,7 +289,8 @@ def _served_file(hass: HomeAssistant, path: str) -> str | None:
 def new_receipt() -> dict[str, Any]:
     """What one run of the integration added and follows."""
     return {"extra_url": None, "card_url": versioned_card_url(), "panel": None, "panel_snapshot": None,
-            "closed": False, "pending": None, "unsubscribe": [], "result": None}
+            "closed": False, "pending": None, "unsubscribe": [], "result": None,
+            "created_resource": None}
 
 
 async def async_reconcile_card(hass: HomeAssistant, receipt: dict[str, Any]) -> str:
@@ -390,15 +395,19 @@ async def _async_reconcile_storage(
         return "foreign_resource"
     if keep is None:
         if winner == PLUGIN:
-            await resources.async_create_item({"res_type": "module", "url": target})
+            created = await resources.async_create_item({"res_type": "module", "url": target})
         else:
-            await _async_create_owned(state, resources, target)
+            created = await _async_create_owned(state, resources, target)
+        # Removed again only if the setup that added it fails.
+        receipt["created_resource"] = (created["id"], target)
         receipt["card_url"] = target
         return winner
     if keep["url"] != target:
         # In place: the resource keeps its ID, so dashboards never lose the card.
         updated = await resources.async_update_item(keep["id"], {"url": target})
         keep = {**keep, **(updated or {}), "url": target}
+        if (receipt["created_resource"] or (None,))[0] == keep["id"]:
+            receipt["created_resource"] = (keep["id"], target)
     for item in managed:
         if item["id"] != keep["id"]:
             await resources.async_delete_item(item["id"])
@@ -410,7 +419,7 @@ async def _async_reconcile_storage(
     return winner
 
 
-async def _async_create_owned(state: _ResourceOwnership, resources: Any, url: str) -> None:
+async def _async_create_owned(state: _ResourceOwnership, resources: Any, url: str) -> dict[str, str]:
     """Create the integration's resource and keep a durable receipt of it."""
     created = await resources.async_create_item({"res_type": "module", "url": url})
     if not isinstance(created.get("id"), str) or not created["id"]:
@@ -424,6 +433,7 @@ async def _async_create_owned(state: _ResourceOwnership, resources: Any, url: st
         if current is not None and _receipt(current) == record:
             await resources.async_delete_item(record["id"])
         raise
+    return record
 
 
 def _sync_panel(hass: HomeAssistant, receipt: dict[str, Any]) -> None:
@@ -532,9 +542,31 @@ async def async_register(hass: HomeAssistant, show_panel: bool) -> dict[str, Any
         if show_panel:
             await _async_register_panel(hass, receipt)
     except BaseException:
-        await async_unregister(hass, receipt)
+        await async_discard(hass, receipt)
         raise
     return receipt
+
+
+async def async_discard(hass: HomeAssistant, receipt: dict[str, Any] | None) -> None:
+    """Undo a failed setup: unregister, and delete the resource that attempt added.
+
+    Resources that were there before stay, as does one edited since.
+    """
+    if receipt is None:
+        return
+    try:
+        await async_unregister(hass, receipt)
+        created, receipt["created_resource"] = receipt["created_resource"], None
+        resources = _resources(hass)
+        if created is None or resources is None:
+            return
+        state = _ownership(hass)
+        async with state.lock:
+            if any((item.get("id"), item.get("url")) == created for item in resources.async_items()):
+                await resources.async_delete_item(created[0])
+                await _reconcile_owned(state, resources)
+    except Exception:  # noqa: BLE001 - the setup error is the one to report
+        _LOGGER.warning("Automation Analyzer cleanup after a failed setup was incomplete", exc_info=True)
 
 
 async def _async_register_panel(hass: HomeAssistant, receipt: dict[str, Any]) -> None:

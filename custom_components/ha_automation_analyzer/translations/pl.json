@@ -67,12 +67,12 @@
   "services": {
     "refresh": {
       "name": "Odśwież",
-      "description": "Ponownie liczy automatyzacje z błędami w ostatnich 24 godzinach, włączone automatyzacje nieuruchomione od 30 dni oraz automatyzacje niedostępne i wyłączone, aktualizuje sensory i zwraca liczby. Tylko dla administratorów."
+      "description": "Ponownie liczy automatyzacje z błędami w ostatnich 24 godzinach, włączone automatyzacje nieuruchomione od 30 dni oraz automatyzacje niedostępne i wyłączone, aktualizuje sensory i zwraca liczby. Użytkownik musi być administratorem; automatyzacje i skrypty mogą uruchomić ją zawsze."
     }
   },
   "exceptions": {
     "not_loaded": {
-      "message": "Automation Analyzer nie jest skonfigurowany."
+      "message": "Automation Analyzer nie jest załadowany. Dodaj go albo załaduj ponownie w Ustawienia → Urządzenia oraz usługi."
     },
     "refresh_failed": {
       "message": "Nie udało się odświeżyć podsumowania automatyzacji."
@@ -81,7 +81,7 @@
   "issues": {
     "notify_service_missing": {
       "title": "Automation Analyzer nie może wysłać do usługi powiadomień",
-      "description": "Automation Analyzer ma wysyłać powiadomienia także do {services}, ale takiej usługi nie ma już w Home Assistant (na przykład telefon usunięto albo zmieniono jego nazwę w aplikacji Companion). Powiadomienia nadal pojawiają się w Home Assistant; pomijana jest tylko ta usługa.\n\nCo zrobić: otwórz Ustawienia → Urządzenia oraz usługi → Automation Analyzer → Konfiguruj i wybierz istniejącą usługę albo usuń wybór, potem zapisz. Ten problem zniknie sam po następnej analizie, gdy każda wybrana usługa będzie istnieć."
+      "description": "Automation Analyzer ma wysyłać powiadomienia także do usług, których nie ma już w Home Assistant (brakuje: {count}), na przykład dlatego, że telefon usunięto albo zmieniono jego nazwę w aplikacji Companion. Powiadomienia nadal pojawiają się w Home Assistant; pomijane są tylko brakujące usługi.\n\nCo zrobić: administrator otwiera Ustawienia → Urządzenia oraz usługi → Automation Analyzer → Konfiguruj, wybiera istniejące usługi albo usuwa wybór i zapisuje. Nazwy brakujących usług podają Ustawienia → System → Logi. Ten problem zniknie sam po następnej analizie, gdy każda wybrana usługa będzie istnieć."
     }
   }
 }

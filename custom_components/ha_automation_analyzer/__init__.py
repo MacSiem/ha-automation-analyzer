@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import logging
 
-from homeassistant.config_entries import ConfigEntry, ConfigEntryState
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized, UnknownUser
@@ -24,7 +24,6 @@ _LOGGER = logging.getLogger(__name__)
 # open issue is removed on start-up after an update instead of staying in Repairs.
 _RETIRED_ISSUES = ("legacy_card_resource",)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-DATA_WS = f"{DOMAIN}_ws_registered"
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 
 
@@ -62,11 +61,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 raise UnknownUser(context=call.context)
             if not user.is_admin:
                 raise Unauthorized(context=call.context)
-        entries = [entry for entry in hass.config_entries.async_entries(DOMAIN)
-                   if entry.state is ConfigEntryState.LOADED]
-        if not entries:
+        entry = websocket_api.loaded_entry(hass)
+        if entry is None:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_loaded")
-        coordinator = entries[0].runtime_data.coordinator
+        coordinator = entry.runtime_data.coordinator
         await coordinator.async_refresh()
         if not coordinator.last_update_success or coordinator.data is None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="refresh_failed")
@@ -76,6 +74,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         DOMAIN, SERVICE_REFRESH, _async_refresh,
         schema=vol.Schema({}), supports_response=SupportsResponse.OPTIONAL,
     )
+    # Registered without an entry too: the command then answers "not_loaded".
+    websocket_api.async_register(hass)
     return True
 
 
@@ -84,23 +84,41 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfig
     await coordinator.async_config_entry_first_refresh()
     runtime = RuntimeData(coordinator=coordinator)
     entry.runtime_data = runtime
-    if not hass.data.get(DATA_WS):
-        websocket_api.async_register(hass)
-        hass.data[DATA_WS] = True
-    await frontend.async_register_static(hass)
-    # One source of the card (the newer of the integration's copy and a Dashboard
-    # download), followed while HA runs; the panel imports the same module.
-    runtime.frontend = await frontend.async_register(
-        hass, entry.options.get(CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await frontend.async_register_static(hass)
+        # One source of the card (the newer of the integration's copy and a Dashboard
+        # download), followed while HA runs; the panel imports the same module.
+        runtime.frontend = await frontend.async_register(
+            hass, entry.options.get(CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL))
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
-    async def _async_started(_hass: HomeAssistant) -> None:
-        # Automations finish loading at startup; recount once they exist.
-        await coordinator.async_refresh()
+        async def _async_started(_hass: HomeAssistant) -> None:
+            # Automations finish loading at startup; recount once they exist.
+            await coordinator.async_refresh()
 
-    entry.async_on_unload(async_at_started(hass, _async_started))
-    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+        # Subscribed last: after a failed setup Home Assistant 2025.2 does not run
+        # async_on_unload callbacks, so nothing that can fail may follow.
+        entry.async_on_unload(async_at_started(hass, _async_started))
+        entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+    except BaseException:
+        # Undo only what this attempt created; what was there before stays.
+        await _async_unload_forwarded_platforms(hass, entry)
+        await frontend.async_discard(hass, runtime.frontend)
+        runtime.frontend = None
+        await coordinator.async_shutdown()
+        raise
     return True
+
+
+async def _async_unload_forwarded_platforms(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> None:
+    """Unload platforms one by one: some may never have been set up."""
+    for platform in PLATFORMS:
+        try:
+            await hass.config_entries.async_unload_platforms(entry, [platform])
+        except ValueError:  # "Config entry was never loaded"
+            _LOGGER.debug("Platform %s was not loaded", platform)
+        except Exception:  # noqa: BLE001 - the setup error is the one to report
+            _LOGGER.warning("Automation Analyzer cleanup after a failed setup was incomplete", exc_info=True)
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: AutomationAnalyzerConfigEntry) -> None:

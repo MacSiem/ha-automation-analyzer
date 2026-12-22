@@ -9,10 +9,18 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.components.trace.util import async_list_traces
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .summary import summarize_traces
+
+
+def loaded_entry(hass: HomeAssistant) -> ConfigEntry | None:
+    """The loaded config entry, or None when the integration is not set up or not loaded."""
+    return next((entry for entry in hass.config_entries.async_entries(DOMAIN)
+                 if entry.state is ConfigEntryState.LOADED), None)
 
 
 @callback
@@ -52,9 +60,13 @@ async def ws_summary(
     if not _summary_session_current(connection, msg, initial_user, initial_id):
         connection.send_error(msg["id"], "unauthorized", "Administrator required")
         return
+    if loaded_entry(hass) is None:
+        connection.send_error(msg["id"], "not_loaded", "Automation Analyzer is not loaded",
+                              translation_key="not_loaded", translation_domain=DOMAIN)
+        return
     try:
         traces = await async_list_traces(hass, "automation", None)
-        summary = summarize_traces(traces, datetime.now(timezone.utc), hass.config.time_zone)
+        summary = summarize_traces(traces, datetime.now(timezone.utc), dt_util.get_default_time_zone())
     except Exception:
         # Never relay trace content or backend exception details to the browser.
         if not _summary_session_current(connection, msg, initial_user, initial_id):

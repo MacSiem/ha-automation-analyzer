@@ -223,13 +223,21 @@ def missing_services(hass, services: list[str]) -> list[str]:
 
 
 def update_missing_services_issue(hass, services: list[str]) -> list[str]:
-    """Repair when a chosen notify service no longer exists; removed once it is fixed."""
+    """Repair when a chosen notify service no longer exists; removed once it is fixed.
+
+    Every user can read Repairs, so it holds only how many services are missing;
+    their names (usually phones) go to the log, which only administrators see.
+    """
     missing = missing_services(hass, services)
     if missing:
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_NOTIFY_SERVICE_MISSING)
+        if issue is None or (issue.translation_placeholders or {}).get("count") != str(len(missing)):
+            _LOGGER.warning("Automation Analyzer: chosen notify services that no longer exist: %s",
+                            ", ".join(f"notify.{item}" for item in missing))
         ir.async_create_issue(
             hass, DOMAIN, ISSUE_NOTIFY_SERVICE_MISSING, is_fixable=False, is_persistent=False,
             severity=ir.IssueSeverity.WARNING, translation_key=ISSUE_NOTIFY_SERVICE_MISSING,
-            translation_placeholders={"services": ", ".join(f"notify.{item}" for item in missing)},
+            translation_placeholders={"count": str(len(missing))},
         )
     else:
         ir.async_delete_issue(hass, DOMAIN, ISSUE_NOTIFY_SERVICE_MISSING)

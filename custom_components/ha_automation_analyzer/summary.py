@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import heapq
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -38,7 +38,7 @@ def _recency_key(row: Any) -> tuple[datetime, str, str]:
     return (start, item_id if isinstance(item_id, str) else "", run_id if isinstance(run_id, str) else "")
 
 
-def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str) -> dict[str, Any]:
+def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str | tzinfo) -> dict[str, Any]:
     """Return only counts/durations needed by the card, never raw trace fields.
 
     With more than MAX_RUNS retained runs the summary covers only the MAX_RUNS
@@ -46,6 +46,9 @@ def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str) 
     result does not depend on source order) and reports ``truncated: true``
     with ``total_run_count`` and ``run_limit``. Selection keeps just MAX_RUNS
     row references, never a sorted copy of the whole list.
+
+    Home Assistant passes its loaded time zone: a zone name is read from disk,
+    which must not happen in the event loop.
     """
     if not isinstance(rows, list) or now.tzinfo is None:
         raise ValueError("trace_summary_limit_or_time")
@@ -54,7 +57,7 @@ def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str) 
     if truncated:
         rows = [rows[index] for index in heapq.nlargest(
             MAX_RUNS, range(total_runs), key=lambda index: _recency_key(rows[index]))]
-    zone = ZoneInfo(time_zone)
+    zone = ZoneInfo(time_zone) if isinstance(time_zone, str) else time_zone
     today = now.astimezone(zone).date()
     days = [(today - timedelta(days=13 - index)).isoformat() for index in range(14)]
     daily = dict.fromkeys(days, 0)
