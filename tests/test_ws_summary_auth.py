@@ -49,7 +49,7 @@ package = _stub("ha_automation_analyzer")
 package.__path__ = [str(COMP)]
 const = _stub("ha_automation_analyzer.const")
 const.DOMAIN = "ha_automation_analyzer"
-for short in ("summary", "traces", "websocket_api"):
+for short in ("metrics", "summary", "traces", "websocket_api"):
     spec = importlib.util.spec_from_file_location(
         f"ha_automation_analyzer.{short}", COMP / f"{short}.py"
     )
@@ -91,6 +91,7 @@ class SummaryAuthTests(unittest.IsolatedAsyncioTestCase):
         self.connection = Connection(self.user)
         self.entries = [types.SimpleNamespace(state="loaded")]
         self.hass = types.SimpleNamespace(
+            data={}, states=types.SimpleNamespace(async_all=lambda _domain: []),
             config_entries=types.SimpleNamespace(async_entries=lambda _domain: self.entries))
         self.message = {"id": 27, "type": "ha_automation_analyzer/summary"}
         self.ready = asyncio.Event()

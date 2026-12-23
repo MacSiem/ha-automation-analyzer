@@ -64,6 +64,9 @@ test('administrator trace read failed: neutral dash and "temporarily unavailable
     // A later good read brings the number back.
     card._traceStatsCapability = { status: 'no_data', data: { summary: null } };
     card.render();
+    assert.equal(tile(card).circle.textContent.trim(), '—', '5.3.6: no run at all is nothing to rate');
+    card.automationStats.get('automation.health').traceCount = 1;
+    card.render();
     assert.match(tile(card).circle.textContent.trim(), /^\d+$/);
   }
 });

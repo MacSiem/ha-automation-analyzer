@@ -166,11 +166,10 @@
             ? autos.filter((automation) => automation.attributes.id === itemId)
             : autos;
           return pool.flatMap((automation, automationIndex) => {
-            const count = [3, 5, 2, 0, 4, 1, 2, 1][automationIndex % 8];
+            const count = automation.attributes.last_triggered ? [3, 5, 2, 1, 4, 1, 2][automationIndex % 7] : 0;
             return Array.from({ length: count }, (_, runIndex) => {
-              const start = config.clockMs
-                - (runIndex + 1) * 2.1 * hour
-                - automationIndex * 600_000;
+              // The newest run is the one last_triggered tells of, as in Home Assistant.
+              const start = Date.parse(automation.attributes.last_triggered) - runIndex * 2.1 * hour;
               const duration = 40 + Math.floor(nextRandom() * 1_360);
               return {
                 run_id: `${automation.attributes.id}-${runIndex}`,

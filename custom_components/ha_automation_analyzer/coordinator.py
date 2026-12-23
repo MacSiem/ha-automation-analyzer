@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, DOMAIN, EVENT_UPDATED, RESTRICTED_OPTIONS
-from .metrics import PUBLIC_COUNT_KEYS, calculate_health_score, problem_automations, summarize_automations, untracked_count
+from .metrics import PUBLIC_COUNT_KEYS, calculate_health_score, problem_automations, summarize_automations, unrecorded_ids
 from .notifications import ProblemNotifier
 from .summary import summarize_traces
 from .traces import async_mark_stop_errors
@@ -31,11 +31,12 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._published: dict[str, Any] | None = None
         self.restricted: dict[str, int | None] = {}
-        # True when the score is enabled but cannot be given (no automation, or
-        # some without an id): the sensor is then "unknown", not unavailable.
+        # True when the score is enabled but cannot be given (nothing to rate, or
+        # some runs are not known): the sensor is then "unknown", not unavailable.
         self.health_not_applicable = False
-        # True when the traces were read, but some automations have no id: no
-        # error found is then "unknown", not 0 and not "no problem".
+        # True when the traces were read, but some automations have no id or no
+        # trace of their latest run: no error found is then "unknown", not 0 and
+        # not "no problem".
         self.errors_partial = False
         self._options = entry.options
         # When the counts were last computed; read by the last analysis sensor.
@@ -77,17 +78,20 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             except Exception:  # noqa: BLE001 - unrelated metrics remain available
                 _LOGGER.debug("Automation trace summaries unavailable")
         summary = summarize_automations(states, traces, now)
-        self.errors_partial = traces is not None and untracked_count(states) > 0
+        self.errors_partial = traces is not None and summary["with_errors_24h"] is None
         self.restricted = {
             "disabled_automations": summary["disabled"] if self._options.get(RESTRICTED_OPTIONS["disabled_automations"], False) else None,
             "automations_with_errors": summary["with_errors_24h"] if self._options.get(RESTRICTED_OPTIONS["automations_with_errors"], False) else None,
         }
         self.health_not_applicable = False
         if self._options.get(RESTRICTED_OPTIONS["health_score"], False):
-            self.health_not_applicable = not states or self.errors_partial
             try:
-                trace_summary = summarize_traces(traces, now, dt_util.get_default_time_zone()) if states and traces is not None else None
-                self.restricted["health_score"] = calculate_health_score(states, trace_summary, now)
+                trace_summary = {
+                    **summarize_traces(traces, now, dt_util.get_default_time_zone()),
+                    "unrecorded": unrecorded_ids(states, traces),
+                } if states and traces is not None else None
+                score = self.restricted["health_score"] = calculate_health_score(states, trace_summary, now)
+                self.health_not_applicable = score is None and (not states or traces is not None)
             except Exception:  # noqa: BLE001 - malformed traces do not affect other sensors
                 _LOGGER.debug("Automation health score unavailable")
         counts = {key: summary[key] for key in PUBLIC_COUNT_KEYS}

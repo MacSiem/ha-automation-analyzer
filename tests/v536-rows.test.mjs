@@ -237,6 +237,7 @@ test('a list that moved waits: the tap reaches nobody, the card says so, the nex
   const said = toasts(card);
   const moved = async name => { push(card, hass, name, 'on'); await card.updateAutomationData(null, { background: true }); card._rerenderContent(); };
   const [first] = rows(card);
+  enableButtons(card)[0].dispatchEvent(new shell.window.MouseEvent('pointerover', { bubbles: true, composed: true }));
   await moved(first); // changed by somebody else
   assert.ok(card.hasAttribute('data-aa-moved'), 'visibly waiting');
   // measured, so a busy computer cannot make the gap longer than it was
@@ -320,17 +321,17 @@ test('another user gets neither the answer nor the rows of the previous one', as
   assert.equal(card._toggles.size, 0);
 });
 
-test('a held Enter that opens the full card does not close it again', async t => {
+for (const variant of ['button', 'tile', 'compact']) for (const key of ['Enter', ' ']) test(`a held ${key === ' ' ? 'space bar' : key} that opens the full card does not close it again (${variant})`, async t => {
   const shell = createShell({ source });
   t.after(() => shell.dispose());
   installDialogHarness(shell.window);
-  const card = shell.mount(hassFor(OFF), { variant: 'tile' });
+  const card = shell.mount(hassFor(OFF), { variant });
   await flushTurns(12);
-  card.shadowRoot.querySelector('[data-hat-open]').click();
+  card.shadowRoot.querySelector('[data-hat-open]').dispatchEvent(new shell.window.KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true }));
   await flushTurns(4);
   const dialog = shell.document.querySelector('ha-tools-full-card-dialog-v1');
   const close = dialog.shadowRoot.querySelector('[data-close]');
-  const press = repeat => close.dispatchEvent(new shell.window.KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, composed: true, cancelable: true }));
+  const press = repeat => close.dispatchEvent(new shell.window.KeyboardEvent('keydown', { key, repeat, bubbles: true, composed: true, cancelable: true }));
   assert.equal(press(true), false, 'the browser does not click the close button');
   assert.equal(press(false), true, 'a new press works');
 });

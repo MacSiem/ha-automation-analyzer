@@ -1214,14 +1214,16 @@ background:var(--hat-l-bg);border:var(--hat-l-border);border-radius:var(--hat-l-
 
 /* ===== Versioned, privacy-safe Home Assistant trace contract ===== */
 const AA_TRACE_SOURCE = 'home_assistant.trace_ws_v1';
-const AA_TRACE_MAX_BYTES = 2 * 1024 * 1024;
-const AA_TRACE_MAX_DEPTH = 16;
-const AA_TRACE_MAX_STRING_BYTES = 4096;
-const AA_TRACE_MAX_OBJECT_FIELDS = 128;
-const AA_TRACE_MAX_ARRAY = 4096;
-const AA_TRACE_MAX_PATHS = 512;
-const AA_TRACE_MAX_ELEMENTS = 4096;
-const AA_TRACE_MAX_SELECTED_RUNS = 100;
+// Real traces hold long messages, entities with hundreds of attributes and
+// deeply nested actions; the limits only stop what could hang the page (5.3.6).
+const AA_TRACE_MAX_BYTES = 32 * 1024 * 1024;
+const AA_TRACE_MAX_DEPTH = 200;
+const AA_TRACE_MAX_STRING_BYTES = AA_TRACE_MAX_BYTES;
+const AA_TRACE_MAX_OBJECT_FIELDS = 10000;
+const AA_TRACE_MAX_ARRAY = 50000;
+const AA_TRACE_MAX_PATHS = 5000;
+const AA_TRACE_MAX_ELEMENTS = 20000;
+const AA_TRACE_MAX_SELECTED_RUNS = 5000;
 const AA_TRACE_MAX_GLOBAL_RUNS = 5000;
 const AA_TRACE_BANNED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const AA_TRACE_LIST_FIELDS = new Set([
@@ -1434,7 +1436,8 @@ function _aaNormalizeListChecked(payload, options = {}) {
       run_id: value.run_id,
       item_id: value.item_id,
       run_state: value.state,
-      script_execution: value.script_execution,
+      // Failed before its first action: Home Assistant gives no result, only the error.
+      script_execution: (value.error ?? null) !== null && value.not_triggered !== true ? 'error' : value.script_execution,
       kind: value.not_triggered === true ? 'non_execution' : 'execution',
       started_at: value.timestamp.start,
       finished_at: value.timestamp.finish,
@@ -1704,6 +1707,7 @@ async function _aaRequestServerSummary(options = {}) {
     }
     if (result?.schema !== 'aa-trace-summary-v1' || !count(result.run_count)
       || !count(result.execution_count) || result.execution_count > result.run_count
+      || (result.unrecorded !== undefined && !(Array.isArray(result.unrecorded) && result.unrecorded.every(id => typeof id === 'string')))
       || !_aaIsPlainObject(byAutomation) || Object.keys(byAutomation).length > AA_TRACE_MAX_GLOBAL_RUNS
       || !Array.isArray(daily) || daily.length !== 14
       || !Array.isArray(durations) || durations.length > AA_TRACE_MAX_GLOBAL_RUNS
@@ -2462,7 +2466,10 @@ const _AA_READABLE_CSS_V536 = `
 .subtitle { flex-wrap:wrap; }
 .aa-on { color:var(--aa-ok-text);border-color:currentColor; }
 .aa-gone.toggle-btn[disabled] { opacity:0; }
-:host([data-aa-moved]) .auto-item,:host([data-aa-moved]) .auto-item-full { opacity:.4;cursor:default; }
+.auto-item-full .auto-state-dot.on { background:var(--bento-text-secondary); }
+.auto-item-full .auto-state-dot.off { background:none;box-shadow:inset 0 0 0 1.5px var(--bento-text-secondary);opacity:1; }
+.auto-item-full .auto-state-dot.unavailable { background:var(--bento-warning);box-shadow:none; }
+:host([data-aa-moved]) .auto-item:not([data-aa-readonly]),:host([data-aa-moved]) .auto-item-full:not([data-aa-readonly]) { opacity:.4;cursor:default; }
 .aa-message-close { flex:none;border:0;border-radius:8px;background:none;color:var(--bento-text);font-size:20px;line-height:1;cursor:pointer; }
 .aa-integration { margin-bottom:12px;padding:10px 12px;border:1px solid var(--bento-border);border-inline-start:4px solid var(--bento-warning);border-radius:var(--bento-radius-sm);background:var(--bento-card);color:var(--bento-text);font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
 `;
@@ -2805,6 +2812,21 @@ const aaOnePress = node => node?.addEventListener('keydown', event => {
   event.preventDefault();
   event.stopPropagation();
 }, true);
+// Automations whose latest run left no trace, so how it ended is not known (the
+// same rule as metrics.py of the integration). `states`: read before the traces.
+function aaUnrecorded(states, data) {
+  const finished = new Map();
+  for (const run of data.runs || []) {
+    if (run.kind !== 'execution') continue;
+    const end = run.finished_at === null ? Infinity : _aaParseTimestamp(run.finished_at);
+    finished.set(run.item_id, Math.max(end, finished.get(run.item_id) ?? 0));
+  }
+  // An integration older than the card does not send `unrecorded`.
+  for (const id in data.summary?.by_automation) finished.set(id, Infinity);
+  return Object.keys(states || {}).filter(key => key.startsWith('automation.') && states[key]?.attributes?.id
+    && Date.parse(states[key].attributes.last_triggered || '') > (finished.get(states[key].attributes.id) ?? 0))
+    .map(key => states[key].attributes.id);
+}
 const aaUntracked = entity => !entity?.attributes?.id && !['unavailable', 'unknown'].includes(entity?.state);
 function aaStateCounts(states, now) {
   let total = 0, unavailable = 0, stale = 0;
@@ -3635,9 +3657,12 @@ class HAAutomationAnalyzer extends HTMLElement {
         healthPartial: 'Ocena częściowa',
         healthNoRuns: 'Błędy nieznane',
         noTimes: 'Czasy nieznane',
-        noFailedPartial: 'Brak błędów w śladach automatyzacji, które mają identyfikator (id)',
-        noSlowPartial: 'Brak wolnych wśród automatyzacji, które mają identyfikator (id)',
+        healthNotRun: 'Brak uruchomień do oceny',
+        healthNotRunHint: 'Ocena pojawi się po pierwszym uruchomieniu automatyzacji.',
+        noFailedPartial: 'Brak błędów w uruchomieniach, których wynik jest znany',
+        noSlowPartial: 'Brak wolnych wśród automatyzacji, których czasy są znane',
         enabledNow: 'Włączono',
+        dotOn: 'Włączona', dotOff: 'Wyłączona', dotError: 'Błędy w śladach', dotUnavailable: 'Niedostępna',
         listMoved: 'Lista właśnie się przesunęła i nic nie wybrano. Wybierz pozycję jeszcze raz.',
         systemHealthScope: 'Na podstawie stanów i dostępnych danych',
         healthUnchecked: 'Błędy niesprawdzone',
@@ -3768,8 +3793,11 @@ class HAAutomationAnalyzer extends HTMLElement {
         healthPartial: 'Partial score',
         healthNoRuns: 'Errors not known',
         noTimes: 'Times not known',
-        noFailedPartial: 'No errors in the traces of automations that have an id',
-        noSlowPartial: 'No slow automations among those that have an id',
+        dotOn: 'Enabled', dotOff: 'Disabled', dotError: 'Errors in traces', dotUnavailable: 'Unavailable',
+        healthNotRun: 'No runs to rate',
+        healthNotRunHint: 'A score appears after an automation has run for the first time.',
+        noFailedPartial: 'No errors in the runs whose result is known',
+        noSlowPartial: 'No slow automations among those whose times are known',
         enabledNow: 'Enabled',
         listMoved: 'The list has just moved and nothing was chosen. Choose the item again.',
         systemHealthScope: 'Based on states and available data',
@@ -4010,6 +4038,42 @@ class HAAutomationAnalyzer extends HTMLElement {
     return Math.max(0, Math.round(score));
   }
 
+  // What the traces do not say, as numbers of automations: untracked (no id),
+  // unrecorded (its latest run left no trace), undecided (without the integration
+  // a run that ended early can be an error). truncated: only the newest runs are
+  // counted. rated: at least one automation of which something is known.
+  _runGaps() {
+    const capability = this._traceStatsCapability, data = capability?.data;
+    const all = Array.from(this.automationStats.values());
+    const running = all.filter(a => a.state !== 'unavailable' && a.state !== 'unknown');
+    const lost = new Set(data?.unrecorded);
+    const early = new Set((data?.runs || []).filter(run => run.kind === 'execution' && run.script_execution === 'aborted').map(run => run.item_id));
+    const untracked = running.filter(a => !a.automationId).length;
+    const unrecorded = running.filter(a => lost.has(a.automationId)).length;
+    const undecided = running.filter(a => early.has(a.automationId) && !lost.has(a.automationId)).length;
+    const truncated = capability?.evidence?.truncated === true;
+    return { untracked, unrecorded, undecided, truncated, any: truncated || untracked + unrecorded + undecided > 0,
+      rated: running.length < all.length || running.some(a => a.isFailed || (a.traceCount > 0 && !lost.has(a.automationId) && !early.has(a.automationId))) };
+  }
+
+  _gapText({ untracked, unrecorded, undecided, truncated }) {
+    const pl = this._lang === 'pl', { run_count, total_run_count } = this._traceStatsCapability?.evidence || {};
+    return [
+      untracked && (pl
+        ? `${aaPlural(untracked, true, ['automatyzacja nie ma', 'automatyzacje nie mają', 'automatyzacji nie ma'])} identyfikatora (id). Home Assistant nie zapisuje, które uruchomienia są ${untracked === 1 ? 'jej' : 'ich'} ani jak się skończyły, więc błędy nie są znane.`
+        : `${untracked === 1 ? '1 automation has' : `${untracked} automations have`} no id. Home Assistant does not record which runs are ${untracked === 1 ? 'its own' : 'theirs'} or how they ended, so errors are not known.`),
+      unrecorded && (pl
+        ? `${aaPlural(unrecorded, true, ['automatyzacja działała', 'automatyzacje działały', 'automatyzacji działało'])}, ale Home Assistant nie ma śladu ostatniego uruchomienia, więc błędy nie są znane. Zwykły powód to stored_traces: 0 albo nagłe wyłączenie Home Assistanta.`
+        : `${aaPlural(unrecorded, false, ['automation', 'automations'])} ran, but Home Assistant has no trace of the latest run, so errors are not known. The usual reason is stored_traces: 0 or a sudden stop of Home Assistant.`),
+      undecided && (pl
+        ? `${aaPlural(undecided, true, ['automatyzacja ma', 'automatyzacje mają', 'automatyzacji ma'])} uruchomienia przerwane przed końcem. Bez integracji karta nie wie, czy to błąd, czy niespełniony warunek.`
+        : `${aaPlural(undecided, false, ['automation has', 'automations have'])} runs that ended early. Without the integration the card cannot tell an error from a condition that was not met.`),
+      truncated && (pl
+        ? `Policzono tylko ${run_count} najnowszych z ${total_run_count} zapisanych uruchomień.`
+        : `Only the ${run_count} most recent of ${total_run_count} stored runs are counted.`),
+    ].filter(Boolean).join(' ');
+  }
+
   // 'ok' | 'empty' (no automations) | 'unavailable' (an administrator's trace read failed,
   // so a number computed from states alone would be stale or overstated).
   _healthAssessment() {
@@ -4022,13 +4086,15 @@ class HAAutomationAnalyzer extends HTMLElement {
       && capability.status !== 'available' && capability.status !== 'no_data') {
       return { kind: 'unavailable', score: null };
     }
-    // Automations without an id: their run errors are not known, so the number is
-    // partial, and without any other automation there is none (5.3.6).
-    const running = Array.from(this.automationStats.values()).filter(a => a.state !== 'unavailable' && a.state !== 'unknown');
-    const untracked = running.filter(a => !a.automationId).length;
-    if (untracked && untracked === running.length) return { kind: 'untracked', score: null, untracked };
+    // Errors that are not known make the number partial; when nothing is known of
+    // any automation, or none has run yet, there is no number (5.3.6).
+    const gaps = this._runGaps();
+    const unchecked = !['available', 'no_data'].includes(capability?.status);
+    const states = Array.from(this.automationStats.values());
+    const allUntracked = gaps.untracked > 0 && states.every(a => !a.automationId || a.state === 'unavailable' || a.state === 'unknown');
+    if (unchecked ? allUntracked : !gaps.rated) return { kind: 'unrated', score: null, gaps };
     // Without a trace read, run errors and durations are not in the number.
-    return { kind: 'ok', score, untracked, unchecked: !['available', 'no_data'].includes(capability?.status) };
+    return { kind: 'ok', score, gaps, unchecked };
   }
 
   async updateAutomationData(loadToken = null, options = {}) {
@@ -4367,12 +4433,15 @@ class HAAutomationAnalyzer extends HTMLElement {
     aaOnePress(root);
     root.addEventListener('keydown', () => { this._pointer = false; }, true);
     root.addEventListener('pointerdown', () => { this._pointer = true; }, true);
+    root.addEventListener('pointerover', event => { this._overList = [...root.querySelectorAll('.auto-list,.auto-list-full')].indexOf(event.target.closest?.('.auto-list,.auto-list-full')); }, true);
+    root.addEventListener('pointerout', () => { this._overList = -1; }, true);
     for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focusout']) root.addEventListener(type, () => this._settleSoon(), { capture: true, passive: true });
   }
 
   // Runs a change of the card. When it moved a row, the buttons and names of the
-  // lists wait (visibly) for 600 ms: a tap already on its way must not reach
-  // another automation. The keyboard focus stays on its row or goes to the next.
+  // lists wait for 600 ms: a tap already on its way must not reach another
+  // automation. The rows are grey meanwhile, but only when the pointer or the
+  // focus is on that list: an ordinary refresh must not blink. The keyboard focus stays on its row or goes to the next.
   _watchMoveV536(change) {
     const root = this.shadowRoot, tab = this._paintedTab;
     const read = () => [...root.querySelectorAll('.auto-list,.auto-list-full')].map(list => [...list.querySelectorAll('.auto-item,.auto-item-full')].map(node => ({
@@ -4384,8 +4453,11 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._paintedTab = this.currentTab;
     if (tab !== this.currentTab) { this._refocus = null; return; }
     const after = read();
-    if (after.some((list, at) => before[at]?.length && list.some((row, index) => before[at][index]?.key !== row.key || Math.abs(before[at][index].top - row.top) > 4))) {
-      this.setAttribute('data-aa-moved', '');
+    // Rows that do nothing on a tap need no protection.
+    const moved = after.map((list, at) => Boolean(before[at]?.length && list.some(row => !row.node.hasAttribute('data-aa-readonly'))
+      && list.some((row, index) => before[at][index]?.key !== row.key || Math.abs(before[at][index].top - row.top) > 4)));
+    if (moved.includes(true)) {
+      if (moved.some((yes, at) => yes && (at === this._overList || before[at].some(row => row.focused)))) this.setAttribute('data-aa-moved', '');
       clearTimeout(this._moveTimer);
       this._moveTimer = setTimeout(() => { this._moveTimer = null; this._movedUntil = performance.now(); this.removeAttribute('data-aa-moved'); }, 600);
     }
@@ -4930,6 +5002,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         }
       }
       const valid = capability.status === 'available' || capability.status === 'no_data';
+      if (valid && capability.data) capability.data.unrecorded = capability.data.summary?.unrecorded
+        || (capability.evidence.truncated ? [] : aaUnrecorded(token.hass.states, capability.data));
       // One failed automatic read keeps the last good answer for ten minutes;
       // an earlier failure is replaced by the current one (5.3.6).
       const last = this._traceStatsCapability;
@@ -5811,28 +5885,28 @@ class HAAutomationAnalyzer extends HTMLElement {
     const healthScore = health.score;
     const healthNeutral = health.kind !== 'ok';
     const unchecked = health.kind === 'ok' && health.unchecked === true;
-    const untracked = health.untracked || 0;
-    const unpraised = (unchecked || untracked > 0) && healthScore >= 75;
+    const gaps = health.gaps || {};
+    // With a known failed run nothing is excellent, however many automations are fine.
+    const level = healthScore >= 75 && !stats.failed ? 'excellent' : healthScore >= 50 ? 'good' : 'poor';
+    const unpraised = (unchecked || gaps.any) && level === 'excellent';
     // A count that may miss errors: none found is not known, more are "at least" (5.3.6).
-    const partial = count => !untracked ? count : count > 0 ? `≥\u00a0${count}` : '\u2014';
-    const untrackedText = untracked ? (this._lang === 'pl'
-      ? `${aaPlural(untracked, true, ['automatyzacja nie ma', 'automatyzacje nie mają', 'automatyzacji nie ma'])} identyfikatora (id). Home Assistant nie zapisuje, które uruchomienia są ${untracked === 1 ? 'jej' : 'ich'} ani jak się skończyły, więc błędy nie są znane.`
-      : `${untracked === 1 ? '1 automation has' : `${untracked} automations have`} no id. Home Assistant does not record which runs are ${untracked === 1 ? 'its own' : 'theirs'} or how they ended, so errors are not known.`) : '';
-    const healthClass = healthNeutral || unpraised ? "neutral" : healthScore >= 75 ? "excellent" : healthScore >= 50 ? "good" : "poor";
+    const partial = count => !gaps.any ? count : count > 0 ? `≥\u00a0${count}` : '\u2014';
+    const gapText = health.gaps ? this._gapText(gaps) : '';
+    const healthClass = healthNeutral || unpraised ? "neutral" : level;
     const traceFailure = health.kind === 'unavailable'
       ? this._timelineMessage(this._traceStatsCapability.status, this._traceStatsCapability.evidence?.error_code) : '';
     const healthText = health.kind === 'starting' ? this._t.startingHealth : health.kind === 'empty' ? this._t.healthNoAutomations
       : health.kind === 'unavailable' ? this._t.healthUnavailable
-      : health.kind === 'untracked' ? this._t.healthNoRuns
+      : health.kind === 'unrated' ? (gaps.any ? this._t.healthNoRuns : this._t.healthNotRun)
       : unpraised ? (unchecked ? this._t.healthUnchecked : this._t.healthPartial)
-      : (healthScore >= 75 ? this._t.excellent : healthScore >= 50 ? this._t.good : this._t.needsImprovement) + (untracked ? ` · ${this._t.healthPartial}` : '');
+      : (level === 'poor' ? this._t.needsImprovement : this._t[level]) + (gaps.any ? ` · ${this._t.healthPartial}` : '');
     const healthScope = health.kind === 'starting' ? '' : health.kind === 'empty' ? this._t.healthNoAutomationsHint
-      : health.kind === 'untracked' ? untrackedText
-      : health.kind !== 'unavailable' ? [unchecked ? this._t.healthStatesOnlyScope : this._t.systemHealthScope, untrackedText].filter(Boolean).join('. ').replace(/\.\. /g, '. ')
+      : health.kind === 'unrated' ? gapText || this._t.healthNotRunHint
+      : health.kind !== 'unavailable' ? [unchecked ? this._t.healthStatesOnlyScope : this._t.systemHealthScope, gapText].filter(Boolean).join('. ').replace(/\.\. /g, '. ')
         : traceFailure === this._t.timelineLoadError ? this._t.healthUnavailableHint : traceFailure;
     // Without automations, or while Home Assistant starts, no list is praised (5.3.6).
     const autoName = a => `<span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>`;
-    const noneFound = (praise, some, none) => !untracked ? praise : health.kind === 'untracked' ? none : some;
+    const noneFound = (praise, some, none) => health.kind === 'unrated' ? (gaps.any ? none : this._t.healthNotRun) : gaps.any ? some : praise;
     const nothingToRate = starting ? this._t.startingHealth : this.automationStats.size === 0 ? this._t.healthNoAutomations : '';
     const disabledCount = this.config.show_disabled ? stats.disabled : '\u2014';
 
@@ -5892,12 +5966,14 @@ class HAAutomationAnalyzer extends HTMLElement {
     if (this.currentTab === 'overview') {
       const filteredListHtml = filteredAutos.length > 0
         ? filteredAutos.map(a => {
-            const stateClass = a.isFailed ? "error" : a.state === "on" ? "on" : "off";
+            // The dot says enabled or not; only a known error or an unavailable automation has a colour (5.3.6).
+            const [stateClass, stateLabel] = a.isFailed ? ["error", this._t.dotError] : a.state === "on" ? ["on", this._t.dotOn]
+              : a.state === "off" ? ["off", this._t.dotOff] : ["off unavailable", this._t.dotUnavailable];
             const timeStr = this._formatTimeSince(a.lastTriggered);
             const execStr = typeof a.avgExecutionTime === "number" ? aaDuration(a.avgExecutionTime, this._hass) : "";
             const countStr = a.todayCount > 0 ? `${a.todayCount}\u00d7` : "";
             return `<div class="auto-item-full"${editable && a.automationId ? ' role="button" tabindex="0"' : ' data-aa-readonly'} data-automation-id="${_esc(a.automationId)}">
-              <span class="auto-state-dot ${stateClass}"></span>
+              <span class="auto-state-dot ${stateClass}" role="img" aria-label="${stateLabel}" title="${stateLabel}"></span>
               ${autoName(a)}
               ${countStr ? `<span class="auto-detail">${this._t.todayCount}: ${countStr}</span>` : ""}
               ${execStr ? `<span class="auto-detail">${this._t.averageTime}: ${execStr}</span>` : ""}
@@ -6064,7 +6140,7 @@ ${arrow(a.automationId)}
         </div>
         <div class="opt-section">
           <h2 class="card-title">${this._t.failedAutomationsTitle}</h2>
-          ${untrackedText ? `<p class="aa-chart-caption" data-aa-untracked>${_esc(untrackedText)}</p>` : ''}
+          ${gapText ? `<p class="aa-chart-caption" data-aa-untracked>${_esc(gapText)}</p>` : ''}
           <div class="auto-list">${failedItems}</div>
           ${optData.failed.length > 0 ? this._renderPagination('opt-failed', optData.failed.length) : ''}
         </div>

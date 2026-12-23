@@ -12,7 +12,8 @@
 // 5.3.6: grammatical number of automations in the header; Polish "ślady" as in
 //   Home Assistant instead of "trasy"; no praise while the traces are unread
 //   (an excellent score from states alone); the one-day filter says 24 hours;
-//   the Timeline picker names the time first, so a narrow one never cuts it.
+//   the Timeline picker names the time first, so a narrow one never cuts it;
+//   the dot of a row says what it means.
 const TEXT = [
   ['Surface slow / failing / suspicious automations.', 'Find slow, failing and suspicious automations.'],
   ['<li>Overview shows total + health score + top failing.</li><li>Performance tab ranks by avg runtime.</li><li>Optimization tab suggests improvements (loops, redundant triggers).</li>',
@@ -105,6 +106,8 @@ function copy535(html, { household = false, lang } = {}) {
         '$1\n      $2\n    </section>');
   }
   out = out.replace(/(<select[^>]*id="tl-auto-select"[\s\S]*?<\/select>)/, select => select.replace(/(<option value="automation\.[^>]*>)(.*) \(([^()]*)\)(<\/option>)/g, '$1$3 · $2$4'));
+  const dots = pl ? { on: 'Włączona', off: 'Wyłączona', error: 'Błędy w śladach' } : { on: 'Enabled', off: 'Disabled', error: 'Errors in traces' };
+  out = out.replace(/<span class="auto-state-dot (on|off|error)"><\/span>/g, (_, kind) => `<span class="auto-state-dot ${kind}" role="img" aria-label="${dots[kind]}" title="${dots[kind]}"></span>`);
   out = out.replace(TL_PATH, (_, label) => {
     const next = stepLabel(label, pl ? 'pl' : 'en');
     return `<span class="tl-path" title="${next}">${next}</span>`;

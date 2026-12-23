@@ -10,12 +10,15 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.components import frontend, persistent_notification
+from homeassistant.components.trace import async_store_trace
+from homeassistant.components.trace.models import RestoredTrace
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context
 from homeassistant.exceptions import ServiceValidationError, Unauthorized, UnknownUser
 from homeassistant.helpers import entity_platform, issue_registry as ir
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 import custom_components.ha_automation_analyzer as integration
@@ -193,6 +196,12 @@ async def test_summary_uses_the_loaded_time_zone(hass, hass_ws_client, monkeypat
     """A zone name is read from disk, which must not happen in the event loop."""
     _resources, entry = await _prepare(hass, {RESTRICTED_OPTIONS["health_score"]: True})
     hass.states.async_set("automation.porch", "on", {"id": "porch"})
+    assert await async_setup_component(hass, "trace", {})
+    start = dt_util.utcnow()  # one run: without any there is nothing to rate
+    async_store_trace(hass, RestoredTrace({
+        "short_dict": {"domain": "automation", "item_id": "porch", "run_id": "one", "state": "stopped", "script_execution": "finished",
+                       "timestamp": {"start": start.isoformat(), "finish": start.isoformat()}},
+        "extended_dict": {"domain": "automation", "item_id": "porch", "run_id": "one", "context": Context().as_dict()}}), 5)
 
     def from_disk(_name):
         raise AssertionError("time zone read from disk")

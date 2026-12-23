@@ -26,7 +26,12 @@ they neither announce nor resolve anything.
 Renaming an entity is not a new problem: the memory also holds the registry id
 of each automation, which a rename does not change. A message for the phones is
 stored before it is sent and until every service was called, so a restart in
-between sends it afterwards instead of losing it.
+between sends it afterwards instead of losing it. It expires after PHONE_VALID
+(it speaks of the last 24 hours), and earlier when no problem is open any more.
+
+A failed run that was announced stays open while the latest run of that
+automation left no trace, but for at most UNSURE_KEPT: not known is not solved,
+and a notification must not stay for ever for an automation without traces.
 
 Phones are called in the background, all at the same time and each for at most
 SEND_TIMEOUT seconds, so a service that hangs never holds up the analysis.
@@ -35,6 +40,7 @@ SEND_TIMEOUT seconds, so a service that hangs never holds up the analysis.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timedelta
 import logging
 from typing import Any
 
@@ -42,7 +48,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
-from homeassistant.util import uuid as uuid_util
+from homeassistant.util import dt as dt_util, uuid as uuid_util
 
 from .const import DOMAIN
 from .damaged_store import DiskStore, FileChangedError, async_load_or_set_aside, async_save_confirmed
@@ -63,6 +69,7 @@ MAX_LISTED = 5
 KINDS = ("error", "unavailable")
 SEND_TIMEOUT = 30
 RESUME_WAIT = 600
+PHONE_VALID = UNSURE_KEPT = timedelta(hours=24)
 # hass.data mark: our notification is on screen since this start of Home Assistant.
 SHOWN = f"{DOMAIN}_notification_shown"
 # hass.data: {message id: True once sent} of the messages taken since this start,
@@ -164,13 +171,15 @@ def evaluate(problems: dict[str, Any], announced: set[str]) -> dict[str, Any]:
     """{"active": keys still open, "new": new keys, "names": {key: name}, "total": automations}.
 
     Keys are "<kind>:<entity_id>". Failed runs announced earlier stay remembered
-    while the trace list is unreadable (unknown is not resolved).
+    while the trace list is unreadable, and those of the ``unsure`` automations
+    (unknown is not resolved).
     """
     current: dict[str, str] = {}
     for kind, field in (("error", "errors"), ("unavailable", "unavailable")):
         for entity_id, name in (problems.get(field) or {}).items():
             current[f"{kind}:{entity_id}"] = name
-    kept = set()
+    unsure = problems.get("unsure") or ()
+    kept = {key for key in announced if key.startswith("error:") and key.partition(":")[2] in unsure}
     if not problems.get("errors_known", True):
         kept = {key for key in announced if key.startswith("error:")}
     new = sorted(set(current) - announced, key=lambda key: (current[key].casefold(), key))
@@ -256,14 +265,20 @@ def _clean_ids(data: Any) -> dict[str, str]:
             if isinstance(key, str) and isinstance(value, str)} if isinstance(ids, dict) else {}
 
 
+def _still_valid(item: dict[str, Any]) -> bool:
+    """Whether a waiting message is at most PHONE_VALID old (also after a change of the clock)."""
+    at = dt_util.parse_datetime(item["at"]) if isinstance(item.get("at"), str) else None
+    return at is not None and at.tzinfo is not None and abs(dt_util.utcnow() - at) <= PHONE_VALID
+
+
 def _clean_pending(data: Any) -> list[dict[str, Any]]:
     """Messages for phones that were stored but not sent to every service yet."""
     pending = data.get("pending") if _valid_memory(data) else None
-    return [{"id": item["id"], "title": item["title"], "message": item["message"],
+    return [{"id": item["id"], "at": item["at"], "title": item["title"], "message": item["message"],
              "services": [name for name in item["services"] if isinstance(name, str)]}
             for item in (pending if isinstance(pending, list) else [])
             if isinstance(item, dict) and isinstance(item.get("services"), list)
-            and all(isinstance(item.get(key), str) for key in ("id", "title", "message"))]
+            and all(isinstance(item.get(key), str) for key in ("id", "at", "title", "message"))]
 
 
 def _clean_memory(data: Any) -> tuple[set[str], set[str]]:
@@ -371,6 +386,8 @@ class ProblemNotifier:
         self._ids: dict[str, str] = {}
         # Messages for the phones that are not sent yet.
         self._pending: list[dict[str, Any]] = []
+        # {entity_id of an announced failed run: since when its runs leave no trace}.
+        self._unsure: dict[str, datetime] = {}
         # A message a restart came before waits this long for its phones to register.
         self._wait_until = 0.0
         self._saved: Any = None
@@ -429,6 +446,21 @@ class ProblemNotifier:
         entities = {key.partition(":")[2] for key in self._announced}
         entries = ((entity_id, registry.async_get(entity_id)) for entity_id in sorted(entities))
         self._ids = {entity_id: entry.id for entity_id, entry in entries if entry is not None}
+
+    def _drop_outdated(self) -> None:
+        """Waiting messages that are too old, or whose problems are all solved, are not sent."""
+        taken = self.hass.data.get(SENDING, {})
+        kept = [item for item in self._pending if item["id"] in taken or (self._announced and _still_valid(item))]
+        if len(kept) < len(self._pending):
+            _LOGGER.info("Automation Analyzer: %s outdated phone message(s) not sent", len(self._pending) - len(kept))
+        self._pending = kept
+
+    def _limit_unsure(self, problems: dict[str, Any]) -> dict[str, Any]:
+        """The same problems; an automation is unsure for at most UNSURE_KEPT."""
+        now = dt_util.utcnow()
+        self._unsure = {entity_id: self._unsure.get(entity_id, now) for entity_id in problems.get("unsure") or ()
+                        if f"error:{entity_id}" in self._announced or entity_id in self._unsure}
+        return {**problems, "unsure": {entity_id for entity_id, since in self._unsure.items() if now - since < UNSURE_KEPT}}
 
     async def async_sent(self) -> None:
         """Forget the messages every service was called with."""
@@ -537,12 +569,13 @@ class ProblemNotifier:
             if not _on_screen(self.hass):
                 self._closed()  # closed while the integration was reloading
             self._follow_renames()
+            known, problems = problems, self._limit_unsure(problems)
             details = evaluate(problems, self._announced)
             if details["active"] != self._announced:
                 # Something is about to be announced or saved: first what the disk knows.
                 async with self._save_lock:
                     await self._async_adopt()
-                details = evaluate(problems, self._announced)
+                details = evaluate(self._limit_unsure(known), self._announced)
             before = set(self._announced)
             active = details["active"]
             self._announced = active
@@ -553,7 +586,7 @@ class ProblemNotifier:
                 title, message, phone = texts(details, lang, panel=self._panel)
                 _show(self.hass, title, message)
                 if self.config["notify_services"]:
-                    self._pending.append({"id": uuid_util.random_uuid_hex(), "title": title, "message": phone,
+                    self._pending.append({"id": uuid_util.random_uuid_hex(), "at": dt_util.utcnow().isoformat(), "title": title, "message": phone,
                                           "services": list(self.config["notify_services"])})
             elif self._dismissed == active:
                 # Nothing is left, or only problems the user has closed before.
@@ -561,6 +594,8 @@ class ProblemNotifier:
             elif SHOWN not in self.hass.data or active != before:
                 # Back after a restart, or some problems are solved and none is new.
                 _show(self.hass, *open_texts(active, lang, panel=self._panel, solved=bool(before - active)))
+            self._drop_outdated()
             await self._save()
+            self._drop_outdated()  # saving may have taken over a file put back meanwhile
             self._send_pending()
             return bool(details["new"])

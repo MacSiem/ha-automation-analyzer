@@ -231,7 +231,9 @@ class HealthScoreTests(unittest.TestCase):
             self.automation("never"),
         ]
         now = self.now.replace(microsecond=999)
-        trace_summary = summary.summarize_traces([], now, "UTC")
+        # 5.3.6: a run without any trace would leave the score unknown.
+        trace_summary = summary.summarize_traces(
+            [self.trace(name, duration=5) for name in ("disabled", "stale", "cutoff")], now, "UTC")
         # 74 after the unavailable cap, then two stale penalties across five.
         self.assertEqual(metrics.calculate_health_score(states, trace_summary, now), 72)
         # The cutoff is exactly 30 days old at JavaScript Date's millisecond precision.
@@ -240,7 +242,7 @@ class HealthScoreTests(unittest.TestCase):
 
     def test_rounds_half_up_like_the_overview(self) -> None:
         states = [self.automation("disabled", "off"), self.automation("enabled")]
-        trace_summary = summary.summarize_traces([], self.now, "UTC")
+        trace_summary = summary.summarize_traces([self.trace("enabled", duration=5)], self.now, "UTC")
         self.assertEqual(metrics.calculate_health_score(states, trace_summary, self.now), 93)
 
     def test_failed_summary_and_empty_automation_domain_have_no_score(self) -> None:
@@ -250,7 +252,9 @@ class HealthScoreTests(unittest.TestCase):
         self.assertIsNone(metrics.calculate_health_score([], None, self.now))
         empty_summary = summary.summarize_traces([], self.now, "UTC")
         self.assertIsNone(metrics.calculate_health_score([], empty_summary, self.now))
-        trace_summary = summary.summarize_traces([], self.now, "UTC")
+        # 5.3.6: no run at all is nothing to rate either; one good run is.
+        self.assertIsNone(metrics.calculate_health_score(states, empty_summary, self.now))
+        trace_summary = summary.summarize_traces([self.trace("enabled", duration=5)], self.now, "UTC")
         self.assertEqual(metrics.calculate_health_score(states, trace_summary, self.now), 100)
 
 

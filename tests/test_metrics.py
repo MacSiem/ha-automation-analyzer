@@ -99,7 +99,7 @@ class ProblemAutomationsTest(unittest.TestCase):
         self.assertEqual(problems, {
             "errors": {"automation.hall": "Hall light"},
             "unavailable": {"automation.porch": "Porch", "automation.gate": "automation.gate"},
-            "errors_known": True,
+            "errors_known": True, "unsure": set(),
         })
         counts = metrics.summarize_automations(states, traces, NOW)
         self.assertEqual(len(problems["errors"]), counts["with_errors_24h"])
@@ -126,15 +126,16 @@ class ProblemAutomationsTest(unittest.TestCase):
         self.assertIsNone(metrics.calculate_health_score([item], other, NOW))
 
     def test_automations_without_an_id_leave_errors_and_score_unknown(self):
-        clean = {"by_automation": {}}
+        clean = {"by_automation": {"a": {"error_count": 0, "avg_execution_ms": 5}}}
+        fine = [trace("a", "finished", NOW)]
         none, own, broken = state("on", None, NOW), state("on", "a", NOW), state("unavailable", None, NOW)
         failed = [trace("a", "error", NOW - timedelta(hours=1))]
         for states in ([none], [none, none], [own, none], [state("off", None, NOW), own]):
-            self.assertIsNone(metrics.summarize_automations(states, [], NOW)["with_errors_24h"])
+            self.assertIsNone(metrics.summarize_automations(states, fine, NOW)["with_errors_24h"])
             self.assertIsNone(metrics.calculate_health_score(states, clean, NOW))
         # A known failed run is still said; an unavailable automation has no runs to miss.
         self.assertEqual(metrics.summarize_automations([own, none], failed, NOW)["with_errors_24h"], 1)
-        self.assertEqual(metrics.summarize_automations([own, broken], [], NOW)["with_errors_24h"], 0)
+        self.assertEqual(metrics.summarize_automations([own, broken], fine, NOW)["with_errors_24h"], 0)
         self.assertEqual(metrics.calculate_health_score([own, broken], clean, NOW), 74)
 
 

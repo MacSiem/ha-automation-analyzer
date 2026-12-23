@@ -45,6 +45,37 @@ def untracked_count(states: Iterable[Any]) -> int:
     return count
 
 
+def unrecorded_ids(states: Iterable[Any], traces: Iterable[Any], since: datetime | None = None) -> set[str]:
+    """Config IDs of automations whose latest run (since ``since``) left no trace.
+
+    ``last_triggered`` says that it ran; how that run ended is then not known.
+    Usual reasons: ``stored_traces: 0``, or traces lost when Home Assistant ended
+    abruptly. A run sets ``last_triggered`` before it finishes, so a trace that
+    finished earlier belongs to an older run. Read ``states`` before ``traces``:
+    a run that starts in between is then never taken for a missing one.
+    An automation that never ran has nothing to miss.
+    """
+    finished: dict[str, datetime | None] = {}
+    for row in traces:
+        if not isinstance(row, dict) or row.get("not_triggered") is True or not isinstance(row.get("item_id"), str):
+            continue
+        item_id, timestamp = row["item_id"], row.get("timestamp")
+        # None: still running (or its end is not said), so it can be the latest run.
+        end = _moment(timestamp.get("finish")) if isinstance(timestamp, dict) else None
+        known = finished.get(item_id, end)
+        finished[item_id] = None if end is None or known is None else max(end, known)
+    missing = set()
+    for state in states:
+        attributes = getattr(state, "attributes", None) or {}
+        config_id, last = attributes.get("id"), _moment(attributes.get("last_triggered"))
+        if (not isinstance(config_id, str) or not config_id or last is None or (since is not None and last < since)
+                or getattr(state, "state", None) in UNAVAILABLE_STATES):
+            continue
+        if config_id not in finished or (finished[config_id] is not None and finished[config_id] < last):
+            missing.add(config_id)
+    return missing
+
+
 def errored_config_ids(
     traces: Iterable[Any], config_ids: set[str], now: datetime,
 ) -> set[str]:
@@ -53,7 +84,10 @@ def errored_config_ids(
     errored: set[str] = set()
     window_start = now - ERROR_WINDOW
     for row in traces:
-        if not isinstance(row, dict) or row.get("script_execution") != "error":
+        # A run that failed before its first action (for example in a template of
+        # its variables) has no result, only the error itself.
+        if not isinstance(row, dict) or row.get("not_triggered") is True or (
+                row.get("script_execution") != "error" and row.get("error") is None):
             continue
         item_id = row.get("item_id")
         # Traces of removed automations can outlive them; count current ones only.
@@ -74,8 +108,10 @@ def problem_automations(
     ``errors``: a failed run in the last 24 hours (``with_errors_24h``);
     ``unavailable``: state unavailable or unknown (``unavailable``). Both map
     entity_id to the friendly name. ``errors_known`` is False when the trace
-    list could not be read, so errors are unknown rather than resolved.
+    list could not be read, so errors are unknown rather than resolved;
+    ``unsure`` holds the automations for which only that is true.
     """
+    states = list(states)
     by_config_id: dict[str, str] = {}
     names: dict[str, str] = {}
     unavailable: dict[str, str] = {}
@@ -103,7 +139,9 @@ def problem_automations(
         for config_id in errored_config_ids(traces, set(by_config_id), now):
             entity_id = by_config_id[config_id]
             errors[entity_id] = names[entity_id]
-    return {"errors": errors, "unavailable": unavailable, "errors_known": traces is not None}
+    unsure = {by_config_id[config_id] for config_id in unrecorded_ids(states, traces, now - ERROR_WINDOW)
+              } if traces is not None else set()
+    return {"errors": errors, "unavailable": unavailable, "errors_known": traces is not None, "unsure": unsure}
 
 
 def summarize_automations(
@@ -114,7 +152,8 @@ def summarize_automations(
     ``states`` are Home Assistant ``State`` objects of the automation domain.
     ``traces`` are trace summaries (``trace.as_short_dict()``) or ``None`` when
     the trace list could not be read; the error count is then ``None``. It is
-    ``None`` too when no error was found but some automations have no ``id``.
+    ``None`` too when no error was found but some automations have no ``id`` or
+    left no trace of their latest run in that time.
     """
     states = list(states)
     now = now.astimezone(timezone.utc)
@@ -140,7 +179,7 @@ def summarize_automations(
     with_errors: int | None = None
     if traces is not None:
         with_errors = len(errored_config_ids(traces, config_ids, now))
-        if not with_errors and untracked_count(states):
+        if not with_errors and (untracked_count(states) or unrecorded_ids(states, traces, now - ERROR_WINDOW)):
             with_errors = None
 
     return {
@@ -161,14 +200,18 @@ def calculate_health_score(
 ) -> int | None:
     """Apply the Overview weights to all current automations and retained traces.
 
-    None means "no score": there is nothing to rate (no automations), the trace
-    evidence is unavailable, or some automations have no ``id``, so that their
-    failed runs are not known. It is never reported as 0, and never as 100.
+    None means "no score": there is nothing to rate (no automations, or none has
+    run), the trace evidence is unavailable or covers only the newest runs, or
+    some automations have no ``id`` or no trace of their latest run
+    (``unrecorded``), so that their failed runs are not known. It is never
+    reported as 0, and never as 100.
     """
     if not states:
         return None
-    if trace_summary is None or untracked_count(states):
+    if trace_summary is None or trace_summary.get("truncated") or untracked_count(states):
         return None
+    unrecorded = trace_summary.get("unrecorded", ())
+    rated = False
 
     by_automation = trace_summary["by_automation"]
     stale_before = _millisecond_precision(now.astimezone(timezone.utc)) - timedelta(days=STALE_DAYS)
@@ -181,6 +224,9 @@ def calculate_health_score(
         stats = by_automation.get(config_id, {}) if config_id else {}
         average = stats.get("avg_execution_ms")
         last_triggered = _moment(attributes.get("last_triggered"))
+        if value not in UNAVAILABLE_STATES and last_triggered is not None and (not stats or config_id in unrecorded):
+            return None
+        rated = rated or bool(stats) or value in UNAVAILABLE_STATES
         disabled += value == "off"
         unavailable += value in UNAVAILABLE_STATES
         failed += stats.get("error_count", 0) > 0
@@ -188,6 +234,8 @@ def calculate_health_score(
         if value != "off" and last_triggered is not None:
             stale += _millisecond_precision(last_triggered) < stale_before
 
+    if not rated:
+        return None
     total = len(states)
     score = 100 - (disabled / total) * 15
     if unavailable:

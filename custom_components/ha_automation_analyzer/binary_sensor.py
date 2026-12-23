@@ -33,7 +33,7 @@ class AutomationProblems(AutomationAnalyzerEntity, BinarySensorEntity):
         if unavailable is None:
             return None
         # Shared errors that are not known are not "no problem": the traces could
-        # not be read, or some automations have no id.
+        # not be read, or some runs left none.
         if not unavailable and errors is None and self.coordinator.errors_shared:
             return None
         return bool(unavailable or errors)

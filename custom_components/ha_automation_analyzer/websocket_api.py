@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .metrics import unrecorded_ids
 from .summary import summarize_traces
 from .traces import async_mark_stop_errors
 
@@ -66,8 +67,10 @@ async def ws_summary(
                               translation_key="not_loaded", translation_domain=DOMAIN)
         return
     try:
+        states = hass.states.async_all("automation")  # before the traces, see unrecorded_ids
         traces = await async_mark_stop_errors(hass, await async_list_traces(hass, "automation", None))
         summary = summarize_traces(traces, datetime.now(timezone.utc), dt_util.get_default_time_zone())
+        summary["unrecorded"] = sorted(unrecorded_ids(states, traces))
     except Exception:
         # Never relay trace content or backend exception details to the browser.
         if not _summary_session_current(connection, msg, initial_user, initial_id):

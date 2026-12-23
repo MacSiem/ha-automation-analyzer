@@ -320,7 +320,7 @@ test('legacy is explicit while malformed, polluted, accessor, and over-limit inp
     }).status, 'malformed');
   }
 
-  const tooManyRuns = Array.from({ length: 101 }, (_, index) => ({
+  const tooManyRuns = Array.from({ length: 5001 }, (_, index) => ({
     last_step: 'action/0',
     run_id: `run-${index}`,
     state: 'stopped',
@@ -339,11 +339,11 @@ test('every trace resource limit accepts the exact boundary and rejects boundary
   const shell = createShell();
   t.after(() => shell.dispose());
   const contract = contractFor(shell);
-  const selected100 = Array.from({ length: 100 }, (_, index) => listEntry(index));
-  assert.equal(contract.normalizeList(selected100, {
+  const selected5000 = Array.from({ length: 5000 }, (_, index) => listEntry(index));
+  assert.equal(contract.normalizeList(selected5000, {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'available');
-  assert.equal(contract.normalizeList([...selected100, listEntry(100)], {
+  assert.equal(contract.normalizeList([...selected5000, listEntry(5000)], {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'malformed');
 
@@ -354,21 +354,21 @@ test('every trace resource limit accepts the exact boundary and rejects boundary
   }).status, 'malformed');
 
   const pathBoundary = fixture('trace-v1.json');
-  pathBoundary.trace = Object.fromEntries(Array.from({ length: 512 }, (_, index) => [
+  pathBoundary.trace = Object.fromEntries(Array.from({ length: 5000 }, (_, index) => [
     `action/${index}`,
     [{ path: `action/${index}`, timestamp: '2026-08-31T08:00:00.010Z' }],
   ]));
   assert.equal(contract.normalizeFull(pathBoundary, {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'available');
-  pathBoundary.trace['action/512'] = [{ path: 'action/512', timestamp: '2026-08-31T08:00:00.010Z' }];
+  pathBoundary.trace['action/5000'] = [{ path: 'action/5000', timestamp: '2026-08-31T08:00:00.010Z' }];
   assert.equal(contract.normalizeFull(pathBoundary, {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'malformed');
 
   const elementBoundary = fixture('trace-v1.json');
   elementBoundary.trace = {
-    'action/0': Array.from({ length: 4096 }, () => ({
+    'action/0': Array.from({ length: 20000 }, () => ({
       path: 'action/0', timestamp: '2026-08-31T08:00:00.010Z',
     })),
   };
@@ -380,12 +380,12 @@ test('every trace resource limit accepts the exact boundary and rejects boundary
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'malformed');
 
-  const object128 = Object.fromEntries(Array.from({ length: 128 }, (_, index) => [`field_${index}`, true]));
-  const objectEntry = { ...listEntry(0), trigger: object128 };
+  const object10000 = Object.fromEntries(Array.from({ length: 10000 }, (_, index) => [`field_${index}`, true]));
+  const objectEntry = { ...listEntry(0), trigger: object10000 };
   assert.equal(contract.normalizeList([objectEntry], {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'available');
-  object128.field_128 = true;
+  object10000.field_10000 = true;
   assert.equal(contract.normalizeList([objectEntry], {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'malformed');
@@ -395,31 +395,23 @@ test('every trace resource limit accepts the exact boundary and rejects boundary
     for (let index = 0; index < count; index += 1) value = { value };
     return value;
   };
-  assert.equal(contract.normalizeList([{ ...listEntry(0), trigger: wrap(14) }], {
+  assert.equal(contract.normalizeList([{ ...listEntry(0), trigger: wrap(198) }], {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'available');
-  assert.equal(contract.normalizeList([{ ...listEntry(0), trigger: wrap(15) }], {
+  assert.equal(contract.normalizeList([{ ...listEntry(0), trigger: wrap(199) }], {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'malformed');
 
-  assert.equal(contract.normalizeList([{ ...listEntry(0), trigger: 'x'.repeat(4096) }], {
-    expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
-  }).status, 'available');
-  assert.equal(contract.normalizeList([{ ...listEntry(0), trigger: 'x'.repeat(4097) }], {
-    expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
-  }).status, 'malformed');
-
-  const byteBoundary = [{ ...listEntry(0), trigger: Array.from({ length: 512 }, (_, index) => (
-    index < 511 ? 'x'.repeat(4096) : ''
-  )) }];
-  const remaining = (2 * 1024 * 1024) - inspectionBytes(byteBoundary);
-  assert.ok(remaining >= 0 && remaining <= 4096, `unexpected boundary remainder ${remaining}`);
-  byteBoundary[0].trigger[511] = 'x'.repeat(remaining);
-  assert.equal(inspectionBytes(byteBoundary), 2 * 1024 * 1024);
+  // One text has no limit of its own, only the whole answer has (5.3.6).
+  const MAX_BYTES = 32 * 1024 * 1024;
+  const byteBoundary = [{ ...listEntry(0), trigger: '' }];
+  const remaining = MAX_BYTES - inspectionBytes(byteBoundary);
+  byteBoundary[0].trigger = 'x'.repeat(remaining);
+  assert.equal(inspectionBytes(byteBoundary), MAX_BYTES);
   assert.equal(contract.normalizeList(byteBoundary, {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'available');
-  byteBoundary[0].trigger[511] += 'x';
+  byteBoundary[0].trigger += 'x';
   assert.equal(contract.normalizeList(byteBoundary, {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'malformed');
@@ -452,7 +444,7 @@ test('trace node collection stops before reading past the accepted element bound
   t.after(() => shell.dispose());
   const contract = contractFor(shell);
   let numericReads = 0;
-  const pathNodes = path => new Proxy(Array.from({ length: 4096 }, () => ({
+  const pathNodes = path => new Proxy(Array.from({ length: 20000 }, () => ({
     path,
     timestamp: '2026-08-31T08:00:00.010Z',
   })), {
@@ -470,7 +462,7 @@ test('trace node collection stops before reading past the accepted element bound
   assert.equal(contract.normalizeFull(payload, {
     expectedItemId: 'private-bedroom-routine', observedAt: OBSERVED_AT,
   }).status, 'malformed');
-  assert.equal(numericReads, 4096, 'normalization must stop before reading element 4097');
+  assert.equal(numericReads, 20000, 'normalization must stop before reading element 20001');
 });
 
 test('role and structured-error matrix never reads or leaks raw backend messages', { concurrency: false }, async t => {

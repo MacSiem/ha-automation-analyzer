@@ -1,16 +1,22 @@
 # Changelog — Automation Analyzer
 
-## 5.3.6 (2026-12-23)
+## 5.3.6 (2026-12-24)
 
 **When data is missing**
 
 - Every card size now says the real reason: Home Assistant is starting, or Automation Analyzer is not loaded or is disabled. Administrators read where to fix it, household members read whom to ask. The message goes away by itself. Without the integration the card works on its own, as before, also when it is removed or disabled while Home Assistant runs.
 - The health score is not called "Excellent" until the traces are read (household members and the card without the integration never read them by themselves); the number stays and the card says it counts states only.
 - Home Assistant does not record which automation without an `id` a run belongs to, or how that run ended. Errors of such automations are therefore shown as not known instead of as none: the score is called partial and is not green, or is left out when no automation has an `id`; counts read "—" or "≥ 2"; the *Automations with errors* and *Health score* sensors are unknown, and so is the *Automation problems* binary sensor while nothing else is wrong. The small sizes say how many automations this concerns. The charts show "no data" for them instead of 0, Timeline says why, they have no link to the editor, and they no longer borrow the traces of an automation whose id equals their name.
-- With the integration, a run ended by a `stop` action with `error: true` counts as an error.
+- An automation that has run but whose latest run left no trace (for example with `stored_traces: 0`, or after a sudden stop of Home Assistant) no longer counts as fine. The card says how many there are and calls the score partial, or shows no score when nothing can be rated. The *Health score* sensor is then unknown; the *Automations with errors* sensor and, while nothing else is wrong, the *Automation problems* binary sensor are unknown if that run was in the last 24 hours. This is never reported as an error and sends no notification.
+- When no automation has ever run, the card shows no score instead of "Excellent 100".
+- A run that failed before its first action, for example on an error in a condition or a variable, counts as an error.
+- With the integration, a run ended by a `stop` action with `error: true` counts as an error. Without the integration the card cannot tell such a run from one whose condition was not met, so it says how many runs ended early and does not call them fine.
+- With more than 5000 stored runs only the newest 5000 are counted. The card now says so and calls the score partial, and the *Health score* sensor is unknown.
+- The score is not called "Excellent" while an automation has a failed run.
+- A known error stays announced for up to 24 hours when a later run left no trace, instead of being taken for solved.
 - The *Automation problems* binary sensor is unavailable, not off, when the shared error count cannot be read and nothing is unavailable.
 - With no automations the list says so instead of blaming the filters.
-- A tap on **Enable** or on a name can no longer reach another automation because the list moved. The row stays in its place and says "Enabled", or shows the error right below itself; the list is put in order after a few seconds without touch and focus. When a list does move, for example after a change made elsewhere or on another page, its rows are greyed out for a moment, and a tap in that time does nothing except say so.
+- A tap on **Enable** or on a name can no longer reach another automation because the list moved. The row stays in its place and says "Enabled", or shows the error right below itself; the list is put in order after a few seconds without touch and focus. When a list does move, for example after a change made elsewhere or on another page, a tap right after that does nothing except say so. The rows are greyed out for that moment only while the pointer or the focus is on the list, and never in lists that only show.
 - Enter or Space held down is one press. The keyboard focus stays on the row, or goes to the next one when the row is gone. A held Enter on a small card no longer closes the window it has just opened.
 - No more green "No errors" when the card has no error count, for example because that entity is turned off. The small sizes are then neutral, show the number of automations and say that there is no error data. Other counts whose entities are disabled are read from the automations.
 - When a request fails, the card says why in English or Polish: no answer in time, connection lost, no permission, integration not loaded, or a restart needed after an update.
@@ -21,6 +27,8 @@
 - Fixed: one request without an answer could block all later ones. Every request now has a time limit.
 - After a lost connection, a reload of the integration or a return to the page, the card reads its data again at once. Automation configurations that could not be read are tried again later instead of staying empty.
 - Timeline has a **Try again** button when traces could not be read.
+- Timeline shows traces with long texts, many attributes or deeply nested actions, and more than 100 stored runs of an automation, instead of an error.
+- Reading many stored runs no longer holds up Home Assistant: a run that ended early is opened once, not at every analysis.
 
 **Messages**
 
@@ -30,7 +38,7 @@
 
 **Notifications**
 
-- After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice. A message that a restart stopped from being sent is sent afterwards.
+- After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice. A message that a restart stopped from being sent is sent afterwards, but not when it is older than 24 hours or the problem is gone.
 - Renaming the entity of an automation does not announce its problem again.
 - A phone service that hangs, refuses or no longer exists no longer delays the analysis.
 - No counts, events or notifications are published while Home Assistant is starting, so your own automations are not started by false numbers.
@@ -39,6 +47,7 @@
 **Appearance and size**
 
 - Text, links and buttons have more contrast in the light and dark theme. In the dark theme the selection lists show their arrow again.
+- The dot beside an automation has a label (enabled, disabled, unavailable, errors in traces). It is no longer green for an enabled automation, because green looked like "works fine".
 - Automations that share a name are shown with their entity name, in the card and in phone notifications.
 - The Timeline list names the time of the last run first, so that a narrow card does not cut it off, and a tile leaves out a part that does not fit instead of cutting it.
 - The one-day time filter is named "Last 24 hours", which is what it shows.
@@ -47,7 +56,7 @@
 - Units keep their case in labels: "860 ms", not "860 MS".
 - Polish texts call traces "ślady", like Home Assistant, instead of "trasy".
 - Changing the tab no longer removes parameters from the page address.
-- The chart library in the card now contains only the chart types the card uses. The charts look the same, and the card file is slightly smaller than in 5.3.5.
+- The chart library in the card now contains only the chart types the card uses. The charts look the same. With the new messages the card file is about 585 kB (173 kB compressed), 14 kB more than in 5.3.5.
 
 **Also**
 

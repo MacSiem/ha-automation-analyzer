@@ -113,7 +113,8 @@ def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str |
             stats["today_count"] += 1
         if local_day in daily:
             daily[local_day] += 1
-        if row.get("script_execution") == "error":
+        # Failed before its first action: no result, only the error itself.
+        if row.get("script_execution") == "error" or row.get("error") is not None:
             stats["error_count"] += 1
         if finish is not None:
             duration = round((finish - start).total_seconds() * 1000)

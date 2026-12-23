@@ -29,12 +29,15 @@ const removed = JSON.parse(readFileSync(new URL('./fixtures/v535-removed-css.jso
 // unread, automations without an id, and tells equal names apart (about 3 kB).
 // 5.3.6 last batch: rows that stay under the finger, partial scores and what the
 // card says when a list has just moved (about 3 kB after joining repeated code).
-const SIZE_BUDGET = 579000;
+// 5.3.6 review: what the traces do not say (runs without a trace, runs that ended
+// early, a limited number of runs, nothing run yet), each with its reason in two
+// languages, about 7 kB. This is the project's own guard against accidental growth,
+// not a limit of Home Assistant; the browser downloads about 173 kB (gzip).
+const SIZE_BUDGET = 587500;
 
 test('the card bundle stays under its size budget and both copies are identical', () => {
   const [card, installed] = SOURCES.map(read);
   assert.ok(card.length < SIZE_BUDGET, `card is ${card.length} bytes`);
-  assert.ok(card.length < 581382, 'smaller than 5.3.4');
   assert.ok(card.equals(installed), 'root and integration copies are identical');
 });
 

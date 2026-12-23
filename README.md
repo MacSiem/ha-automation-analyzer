@@ -54,6 +54,15 @@ privacy-minimized trace summary:
    score is then partial (or missing, when no automation has an `id`), the card says
    how many there are, and they have no link to the editor. Adding an `id` fixes this
    for new runs.
+5. **Not known is not "fine".** An automation that has run but whose latest run left no
+   trace (`stored_traces: 0`, or a sudden stop of Home Assistant) is counted as not
+   known: the score is partial, or missing when nothing can be rated. If you turned
+   traces off on purpose, nothing is reported as an error and no notification is sent.
+   The score is also partial when more than 5000 runs are stored, because only the
+   newest 5000 are counted. A run that failed before its first action is an error.
+   Without the integration the card cannot tell a run ended by `stop` with
+   `error: true` from one whose condition was not met; it then says how many runs
+   ended early.
 
 ### What is automatic vs. manual
 
@@ -215,8 +224,9 @@ last analysis; parts that do not fit are left out from the right. Each
 automation is counted once in each group, and the groups are never added
 together. The colour is red for errors, amber for unavailable automations and
 green when there are none; red and amber cards also have a lightly tinted background.
-Automations without an `id` have unknown errors: with some of them the count reads
-"≥ 2", and when no error was found the card is neutral instead of green.
+Automations without an `id`, or whose latest run in the last 24 hours left no trace,
+have unknown errors: when no error was found the card is neutral instead of green.
+With automations without an `id` the count reads "≥ 2".
 Automations not run in 30 days are information only. The
 `Automation problems` binary sensor follows the same rule. On very narrow cards
 only the number is shown, in the state colour; the full breakdown is always in
@@ -288,7 +298,9 @@ card; the options that existed before 5.3.0 keep falling back to their defaults.
   full list with search, sort and time filters. Trace-derived errors and activity
   remain explicitly unknown until trace statistics are loaded: until then the score
   counts states only and is not called excellent. With automations that have no `id`
-  it stays a partial score. Automations that share a name are
+  or no trace of their latest run it stays a partial score; when none has run there is
+  no score. The dot beside a name shows the state: grey enabled, an empty circle disabled,
+  amber unavailable, red errors in traces. Automations that share a name are
   shown with their entity name.
 - **Performance** — trigger types plus execution-time and retained-run activity
   after an admin-only trace-summary load (explicit, or automatic with the
@@ -313,13 +325,13 @@ and after the `ha_automation_analyzer.refresh` action.
 | Entity | Value |
 |---|---|
 | Automations (sensor) | Number of automations. |
-| Automations with errors (24 h) | Optional in integration options; counts automations with a recent error. Unknown when none was found but some automations have no `id`. |
+| Automations with errors (24 h) | Optional in integration options; counts automations with a recent error. Unknown when none was found but some automations have no `id` or left no trace of a run in the last 24 hours. |
 | Automations not triggered in 30 days | Enabled automations whose `last_triggered` is empty or older than 30 days. |
 | Unavailable automations | Automations in the `unavailable` or `unknown` state (for example an invalid configuration). |
 | Disabled automations | Optional in integration options; counts disabled automations. |
-| Health score | Optional in integration options; reports the Overview health score. Unknown while some automations have no `id`. |
+| Health score | Optional in integration options; reports the Overview health score. Unknown while some automations have no `id` or no trace of their latest run, when none has run, and when more than 5000 runs are stored. |
 | Last analysis (sensor, diagnostic) | When the counts were last computed. |
-| Automation problems (binary sensor) | On when an automation is unavailable, or has an error when the errors entity is shared. When nothing else is wrong it is unavailable if the shared errors cannot be read, and unknown if some automations have no `id`. |
+| Automation problems (binary sensor) | On when an automation is unavailable, or has an error when the errors entity is shared. When nothing else is wrong it is unavailable if the shared errors cannot be read, and unknown if some automations have no `id` or left no trace of a run in the last 24 hours. |
 | Refresh analysis (button, configuration) | Runs `ha_automation_analyzer.refresh` as the user who pressed it; only administrators can. |
 
 Home Assistant can record long-term statistics for the measurement sensors that
@@ -347,6 +359,12 @@ jak się skończyło. Dopóki są takie automatyzacje, ocena w karcie jest czę�
 żadna nie ma `id`, nie ma jej wcale), sensor oceny ma stan „nieznany”, tak samo licznik
 błędów, jeśli żadnego nie znaleziono, i flaga problemów, jeśli nic innego nie jest
 nie tak. Wystarczy dodać `id` w konfiguracji.
+Tak samo jest, gdy po ostatnim uruchomieniu automatyzacji nie ma śladu
+(`stored_traces: 0` albo nagłe zatrzymanie Home Assistant): karta pisze, że wyniku nie
+zna, a nie że jest dobrze. Licznik błędów i flaga są wtedy „nieznane” tylko, gdy to
+uruchomienie było w ostatnich 24 godzinach. Brak śladu nie jest błędem i nie wysyła
+powiadomienia. Ocena jest też częściowa, gdy zapisanych uruchomień jest ponad 5000,
+bo liczone jest 5000 najnowszych.
 
 Administrators can still see trace statistics and the health score in Overview.
 The diagnostics download contains the version, options, shared counts and the
@@ -405,8 +423,10 @@ Settings → Automations & scenes and looks at its Traces; for an unavailable
 automation Settings → System → Logs shows the cause). The same problem is not
 announced again, also not when you rename the entity. After a restart a notification that was on screen comes back
 without a second message to phones; one you dismissed stays away. A message that
-the restart stopped from being sent is sent afterwards. It disappears
-by itself when no automation has a problem any more.
+the restart stopped from being sent is sent afterwards, but only within 24 hours and
+only while an automation still has a problem. The notification disappears
+by itself when no automation has a problem any more. When a later run of a failed
+automation left no trace, its error stays for up to 24 hours.
 
 Like every Home Assistant notification, every user sees it, including household
 members, so it never contains automation names. In the integration options
@@ -425,7 +445,8 @@ problem: nieudane uruchomienie w ostatnich 24 godzinach albo stan niedostępny
 zrobić (administrator sprawdza nazwy w Automation Analyzer w pasku bocznym). Ten sam
 problem nie jest zgłaszany ponownie. Po restarcie widoczne wcześniej powiadomienie
 wraca bez drugiej wiadomości na telefony, a zamknięte nie wraca. Wiadomość, której
-restart nie pozwolił wysłać, jest wysyłana potem. Zmiana nazwy encji nie powoduje
+restart nie pozwolił wysłać, jest wysyłana potem, ale tylko w ciągu 24 godzin i tylko
+dopóki jakaś automatyzacja ma problem. Zmiana nazwy encji nie powoduje
 drugiego powiadomienia. Znika samo, gdy
 żadna automatyzacja nie ma problemu. Widzi je każdy użytkownik, także
 domownicy, dlatego nie zawiera nazw automatyzacji. W Opcjach integracji można je
