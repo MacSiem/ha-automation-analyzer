@@ -6,6 +6,7 @@ Runs on Home Assistant's real Store and its real list of storage files.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from homeassistant.components import persistent_notification
@@ -144,4 +145,99 @@ async def test_a_save_the_disk_refused_is_repeated_and_logged_once(hass, path, m
     assert not path.exists()
     assert caplog.text.count("notification memory could not be stored") == 1
     await _analyze(hass)
+    assert json.loads(path.read_text())["data"]["announced"] == [PROBLEM]
+
+
+async def _saved_once(hass, path) -> list:
+    """The integration has already written its own file ("a" is known); the calls to the phone from now on."""
+    calls = []
+
+    async def phone(call) -> None:
+        calls.append(call)
+
+    hass.services.async_register("notify", "mobile_app_admin", phone)
+    hass.states.async_set("automation.a", "unavailable", {"id": "a"})
+    await _start(hass)
+    await _setup(hass, PHONE)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert json.loads(path.read_text())["data"]["announced"] == ["unavailable:automation.a"]
+    calls.clear()
+    return calls
+
+
+async def test_a_good_file_put_back_after_a_save_is_taken_over(hass, path) -> None:
+    calls = await _saved_once(hass, path)
+    path.write_text(GOOD)
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch"})
+    await _analyze(hass)
+    assert calls == [], "a problem the file knows is not sent to phones"
+    data = json.loads(path.read_text())["data"]
+    assert data["announced"] == ["unavailable:automation.a", PROBLEM] and data["dismissed"] == [PROBLEM]
+    assert list(path.parent.glob(f"{KEY}.*")) == []
+
+
+@pytest.mark.parametrize("kind", BAD)
+async def test_an_unusable_file_put_there_after_a_save_is_kept_once(hass, path, kind) -> None:
+    calls = await _saved_once(hass, path)
+    path.write_text(BAD[kind])
+    hass.states.async_set("automation.porch", "unavailable", {"id": "porch"})
+    for _ in range(3):
+        await _analyze(hass)
+    assert [item.read_text() for item in path.parent.glob(f"{KEY}.corrupt.*")] == [BAD[kind]]
+    assert json.loads(path.read_text())["data"]["announced"] == ["unavailable:automation.a", PROBLEM]
+    assert len(calls) == 1
+
+
+async def test_a_file_that_arrives_during_a_save_is_taken_over(hass, path, monkeypatch) -> None:
+    await _saved_once(hass, path)
+    save, arrived = notifications.async_save_confirmed, []
+
+    async def during(*args):
+        if not arrived:
+            arrived.append(path.write_text(GOOD))
+        await save(*args)
+
+    monkeypatch.setattr(notifications, "async_save_confirmed", during)
+    hass.states.async_set("automation.b", "unavailable", {"id": "b"})
+    await _analyze(hass)
+    data = json.loads(path.read_text())["data"]
+    assert arrived and data["dismissed"] == [PROBLEM]
+    assert data["announced"] == ["unavailable:automation.a", "unavailable:automation.b", PROBLEM]
+
+
+async def test_without_a_change_the_file_is_not_read(hass, path, monkeypatch) -> None:
+    await _saved_once(hass, path)
+    reads, load = [], notifications.DiskStore.async_load
+
+    async def counted(self):
+        reads.append(self.key)
+        return await load(self)
+
+    monkeypatch.setattr(notifications.DiskStore, "async_load", counted)
+    for _ in range(3):
+        await _analyze(hass)
+    assert KEY not in reads
+
+
+async def test_a_file_that_cannot_be_set_aside_is_logged_once_and_left_alone(hass, path, monkeypatch, caplog) -> None:
+    await _start(hass)
+    await _setup(hass)
+    path.write_text(BAD["foreign"])
+    replace = os.replace
+
+    def refuse(source, target, *args, **kwargs):
+        if ".corrupt." in str(target):
+            raise OSError("read-only")
+        return replace(source, target, *args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "replace", refuse)
+        hass.states.async_set("automation.porch", "unavailable", {"id": "porch"})
+        for _ in range(4):
+            await _analyze(hass)
+        assert path.read_text() == BAD["foreign"], "never overwritten without a copy"
+    assert caplog.text.count("could not be set aside") == 1
+    assert caplog.text.count("could not be stored") == 1
+    await _analyze(hass)
+    assert [item.read_text() for item in path.parent.glob(f"{KEY}.corrupt.*")] == [BAD["foreign"]]
     assert json.loads(path.read_text())["data"]["announced"] == [PROBLEM]

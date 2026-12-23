@@ -4308,7 +4308,8 @@ class HAAutomationAnalyzer extends HTMLElement {
       this._toggleBusy.delete(entityId);
       if (this.isConnected && !this._isSmall()) {
         this._rerenderContent();
-        if (focused && !this.shadowRoot.activeElement) [...this.shadowRoot.querySelectorAll('.toggle-btn')].find(button => button.dataset.entityId === entityId)?.focus({ preventScroll: true });
+        // Not when the person has gone on to a field elsewhere on the page.
+        if (focused && !this.shadowRoot.activeElement && [null, document.body, this].includes(document.activeElement)) [...this.shadowRoot.querySelectorAll('.toggle-btn')].find(button => button.dataset.entityId === entityId)?.focus({ preventScroll: true });
       }
     }
   }
@@ -6888,10 +6889,13 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
 
   // Why the last refresh failed; over as soon as a newer analysis is there. Any
   // entity of the integration shows one; when the last analysis entity is
-  // disabled and no count changes, the next regular analysis has run by then.
+  // disabled or unavailable now, the next regular analysis was due by `until`.
   _smallFailedNow() {
     const failed = this._smallFailed;
-    if (failed && (Date.now() >= failed.until || Object.entries(aaAnalysisMarks(this._hass)).some(([id, mark]) => failed.marks[id] !== mark))) this._smallFailed = null;
+    if (failed) {
+      const marks = aaAnalysisMarks(this._hass), timed = !marks[aaEntities(this._hass)?.lastAnalysis];
+      if ((timed && Date.now() >= failed.until) || Object.entries(marks).some(([id, mark]) => failed.marks[id] !== mark)) this._smallFailed = null;
+    }
     return this._smallFailed?.code || null;
   }
 
@@ -6916,10 +6920,9 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     // Removed or disabled meanwhile: the card goes on without the integration.
     const alone = failed === 'not_loaded' && aaAlone(this._hass);
     if (failed && !alone) {
-      const marks = aaAnalysisMarks(this._hass), timed = !marks[aaEntities(this._hass)?.lastAnalysis];
-      this._smallFailed = { code: failed, marks, until: timed ? Date.now() + AA_FAILED_SHOWN_MS : Infinity };
+      this._smallFailed = { code: failed, marks: aaAnalysisMarks(this._hass), until: Date.now() + AA_FAILED_SHOWN_MS };
       if (this._smallFailedTimer) clearTimeout(this._smallFailedTimer);
-      this._smallFailedTimer = timed && this.isConnected ? setTimeout(() => {
+      this._smallFailedTimer = this.isConnected ? setTimeout(() => {
         this._smallFailedTimer = null;
         if (this.isConnected && this._isSmall()) this._renderSmall();
       }, AA_FAILED_SHOWN_MS) : null;

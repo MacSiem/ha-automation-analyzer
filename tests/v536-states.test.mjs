@@ -643,3 +643,39 @@ test('the enable button is off while its request runs, so a second click sends n
   await flushTurns();
   assert.equal(button().disabled, false);
 });
+
+test('a failed refresh does not outlive its time when all entities become unavailable later', async t => {
+  const shell = shellFor(t);
+  const hass = hassFor({ language: 'pl' });
+  hass.callService = async () => { throw { code: 'timeout' }; };
+  const card = shell.mount(hass, { variant: 'compact' });
+  await card._smallRefresh();
+  const said = () => /nie odświeżono/.test(text(small(card)));
+  const start = shell.window.Date.now();
+  shell.window.Date.now = () => start + 361000;
+  card.hass = { ...hass, states: { ...hass.states } };
+  assert.equal(said(), true, 'the last analysis is known and there is no newer one');
+  const gone = hassFor({ language: 'pl', values: Object.fromEntries(Object.keys(KEYS).map(key => [key, 'unavailable'])) });
+  gone.connection = hass.connection;
+  card.hass = gone;
+  assert.equal(said(), false);
+});
+
+test('an answer to Enable never takes the focus from a field elsewhere on the page', async t => {
+  const shell = shellFor(t);
+  let settle;
+  const hass = hassFor({ fixture: { state: 'off' } });
+  hass.callService = () => new Promise((resolve, reject) => { settle = reject; });
+  const card = shell.mount(hass, { auto_refresh: false, default_tab: 'optimization' });
+  await loaded(card);
+  const button = card.shadowRoot.querySelector('.toggle-btn');
+  button.focus();
+  button.click();
+  const field = shell.document.body.appendChild(shell.document.createElement('input'));
+  field.focus();
+  settle({ code: 'unauthorized' });
+  await flushTurns();
+  assert.ok(card.shadowRoot.querySelector('.aa-message'));
+  assert.equal(shell.document.activeElement, field);
+  field.remove();
+});

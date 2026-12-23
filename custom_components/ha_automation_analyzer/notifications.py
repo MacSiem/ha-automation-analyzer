@@ -38,7 +38,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
-from .damaged_store import DiskStore, async_load_or_set_aside, async_save_confirmed
+from .damaged_store import DiskStore, FileChangedError, async_load_or_set_aside, async_save_confirmed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -342,14 +342,16 @@ class ProblemNotifier:
             await self._async_adopt()
 
     async def _async_adopt(self) -> None:
-        """Take over the memory on the disk while none was loaded or saved yet.
+        """Take over a memory on the disk that is not the one last read or saved.
 
-        A file can be put back from a backup while Home Assistant runs; without
-        this the first save would replace it and known problems would be announced.
+        A file can be put back from a backup at any time while Home Assistant
+        runs; without this the next save would replace it and problems it knows
+        would be announced. An unusable file is kept as a copy.
         """
-        if self._saved is not None:
+        stored = await async_load_or_set_aside(self.hass, self._store, _valid_memory)
+        if stored == self._saved:
             return
-        self._saved = await async_load_or_set_aside(self.hass, self._store, _valid_memory)
+        self._saved = stored
         announced, dismissed = _clean_memory(self._saved)
         self._dismissed |= dismissed - self._announced
         self._announced |= announced
@@ -390,23 +392,29 @@ class ProblemNotifier:
 
     async def _save(self) -> None:
         async with self._save_lock:
-            if self._active:
-                await self._async_adopt()
-            memory: dict[str, Any] = {"version": STORE_VERSION, "announced": self.announced}
-            if self._dismissed:
-                memory["dismissed"] = sorted(self._dismissed)
-            if not self._active or memory == self._saved or (self._saved is None and not self._announced):
-                return
-            try:
-                await async_save_confirmed(self._store, memory)
-            except Exception:  # noqa: BLE001 - e.g. a full disk; the message matters more
-                # Not counted as saved: every analysis tries again. Logged once.
-                if not self._save_failed:
-                    _LOGGER.warning("Automation Analyzer: notification memory could not be stored; "
-                                    "the next analysis tries again", exc_info=True)
-                self._save_failed = True
-            else:
-                self._saved, self._save_failed = memory, False
+            for _attempt in range(3):
+                memory: dict[str, Any] = {"version": STORE_VERSION, "announced": self.announced}
+                if self._dismissed:
+                    memory["dismissed"] = sorted(self._dismissed)
+                if not self._active or memory == self._saved or (self._saved is None and not self._announced):
+                    return
+                try:
+                    await async_save_confirmed(self._store, memory, self._saved)
+                except FileChangedError:
+                    # Another file is there: use it or keep a copy, then save both together.
+                    await self._async_adopt()
+                    error = None
+                except Exception as err:  # noqa: BLE001 - e.g. a full disk; the message matters more
+                    error = err
+                    break
+                else:
+                    self._saved, self._save_failed = memory, False
+                    return
+            # Not counted as saved: every analysis tries again. Logged once.
+            if not self._save_failed:
+                _LOGGER.warning("Automation Analyzer: notification memory could not be stored (%s); "
+                                "the next analysis tries again", error or "the file there cannot be replaced")
+            self._save_failed = True
 
     async def async_evaluate(self, problems: dict[str, Any]) -> bool:
         """Announce new problems of an analysis; never raises. Returns True when announced."""
@@ -428,12 +436,15 @@ class ProblemNotifier:
                 await self._save()
                 return False
             update_missing_services_issue(self.hass, self.config["notify_services"])
-            async with self._save_lock:
-                await self._async_adopt()
             if not _on_screen(self.hass):
                 self._closed()  # closed while the integration was reloading
-            before = set(self._announced)
             details = evaluate(problems, self._announced)
+            if details["active"] != self._announced:
+                # Something is about to be announced or saved: first what the disk knows.
+                async with self._save_lock:
+                    await self._async_adopt()
+                details = evaluate(problems, self._announced)
+            before = set(self._announced)
             active = details["active"]
             self._announced = active
             self._dismissed &= active
