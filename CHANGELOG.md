@@ -1,9 +1,42 @@
 # Changelog — Automation Analyzer
 
-## 5.3.6 (2026-12-22)
+## 5.3.6 (2026-12-23)
 
-- The card file is about 30 kB smaller (543 kB instead of 574 kB): the chart library inside it now contains only the chart types the card uses. The charts look the same, and the card still works as a single file without the integration.
-- While Automation Analyzer is installed but not loaded, the card now says so and where to fix it, in English or Polish.
+**When data is missing**
+
+- Every card size now says the real reason: Home Assistant is starting, or Automation Analyzer is not loaded or is disabled. Administrators read where to fix it, household members read whom to ask. The message goes away by itself. Without the integration the card works on its own, as before.
+- No more green "No errors" when the card has no error count, for example because that entity is turned off. The small sizes are then neutral, show the number of automations and say that there is no error data. Other counts whose entities are disabled are read from the automations.
+- When a request fails, the card says why in English or Polish: no answer in time, connection lost, no permission, integration not loaded, or a restart needed after an update.
+- An entity from the card's own settings that no longer exists is named on every small size.
+
+**Requests and connection**
+
+- Fixed: one request without an answer could block all later ones. Every request now has a time limit.
+- After a lost connection, a reload of the integration or a return to the page, the card reads its data again at once. Automation configurations that could not be read are tried again later instead of staying empty.
+- Timeline has a **Try again** button when traces could not be read.
+
+**Messages**
+
+- A failed action or read stays on the card until you close it, instead of disappearing after a few seconds. Screen readers announce it, and another user on the same screen does not see it.
+- A failed **Refresh analysis** stays on the small card until a newer analysis arrives.
+
+**Notifications**
+
+- After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice.
+- A phone service that hangs, refuses or no longer exists no longer delays the analysis.
+- No counts, events or notifications are published while Home Assistant is starting, so your own automations are not started by false numbers.
+- A damaged storage file is no longer overwritten silently: it is kept as a copy and the log says so.
+
+**Appearance and size**
+
+- Text, links and buttons have more contrast in the light and dark theme.
+- On narrow screens messages keep the close button beside the text, and a narrow Compact card leaves out its default name so that the value stays whole.
+- Lists with hundreds of automations are drawn faster.
+- Changing the tab no longer removes parameters from the page address.
+- The chart library in the card now contains only the chart types the card uses. The charts look the same, and the card file is slightly smaller than in 5.3.5.
+
+**Also**
+
 - Fixed: if Automation Analyzer failed to start, it could leave its sidebar entry, card or entities behind. It now cleans up, so **Reload** can start it again. A card resource that was there before stays.
 - Privacy: the Repairs entry about a missing notify service no longer shows the service name, which is often the name of a phone, because household members can read Repairs too. It says how many services are missing; the log has the names.
 - Small card sizes: cards with errors or unavailable automations now have a tinted background, like other HA Tools cards.

@@ -125,7 +125,7 @@ Aktualna wersja: **5.3.6**. Wymaga Home Assistant 2025.2 lub nowszego.
 
 **Nowa instalacja.** W HACS pobierz **Automation Analyzer**. Gdy HACS pokazuje go
 jako **Integration**, uruchom Home Assistant ponownie i dodaj **Automation
-Analyzer** w Ustawienia → Urządzenia oraz usługi. (Tam, gdzie HACS pokazuje go
+Analyzer** w menu Ustawienia → Urządzenia oraz usługi. (Tam, gdzie HACS pokazuje go
 jeszcze jako **Dashboard**, karta działa samodzielnie po odświeżeniu przeglądarki,
 a integrację można dodać później, patrz koniec następnej sekcji.) Integracja sama
 dodaje kartę do dashboardów: odśwież przeglądarkę i dodaj
@@ -208,18 +208,25 @@ automations, the enabled automations **not run in 30 days** and the time of the
 last analysis; parts that do not fit are left out from the right. Each
 automation is counted once in each group, and the groups are never added
 together. The colour is red for errors, amber for unavailable automations and
-green otherwise; red and amber cards also have a lightly tinted background.
+green when there are none; red and amber cards also have a lightly tinted background.
 Automations not run in 30 days are information only. The
 `Automation problems` binary sensor follows the same rule. On very narrow cards
 only the number is shown, in the state colour; the full breakdown is always in
 the tooltip and the screen reader label.
+
+Without an error count (the *Automations with errors* entity is off by default)
+the card is never green: it stays neutral, shows the number of automations and
+says that there is no error data. While Home Assistant is starting, or when the
+integration is not loaded or is disabled, the card says that instead; the full
+analyzer shows the same message above its tabs.
 
 The summary is read from the integration's sensors, so every household member
 sees it without any administrator request. Without the integration it is
 computed from the automation states: errors need the automation traces, so the
 value then shows the unavailable automations (or the number of automations),
 and no analysis time is shown. **Refresh analysis** appears only for administrators
-and only with the integration; it calls `ha_automation_analyzer.refresh` and
+and only with the integration. If it fails, the reason stays on the card until a
+newer analysis arrives. It calls `ha_automation_analyzer.refresh` and
 changes nothing else, so it asks for no confirmation.
 
 A small button next to bubble or Mushroom buttons:
