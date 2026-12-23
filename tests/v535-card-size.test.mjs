@@ -24,7 +24,9 @@ const removed = JSON.parse(readFileSync(new URL('./fixtures/v535-removed-css.jso
 // 5.3.5 display fixes (tab picker by card width, chart axis labels, plurals,
 // readable step labels, plain source names) add about 6 kB; the neutral health
 // tile (no automations / trace read failed) adds about 1.5 kB.
-const SIZE_BUDGET = 544000;
+// 5.3.6 also adds the reasons for missing data, time limits, messages that stay
+// and readable colours (about 25 kB).
+const SIZE_BUDGET = 573000;
 
 test('the card bundle stays under its size budget and both copies are identical', () => {
   const [card, installed] = SOURCES.map(read);

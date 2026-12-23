@@ -129,12 +129,16 @@ test('legacy full card renders byte for byte like 5.2.1 without variant', async 
   // 5.3.5: card controls (disabled chart buttons, household rows, pagination row).
   const kitCss = current.match(/const _AA_KIT_CSS_V535 = `([\s\S]*?)`;/)[1];
   assert.ok(rendered.includes(kitCss), '5.3.5 card-control CSS is present');
+  // 5.3.6: readable colours and the card's messages.
+  const readableCss = ['_AA_READABLE_CSS_V536', '_AA_RESULT_CSS_V536'].map(name => current.match(new RegExp(`const ${name} = \`([\\s\\S]*?)\`;`))[1]);
+  for (const css of readableCss) assert.ok(rendered.includes(css), '5.3.6 CSS is present');
+  const withoutReadable = readableCss.reduce((html, css) => html.split(css).join(''), rendered);
   const golden = readFileSync(LEGACY_GOLDEN, 'utf8');
   assert.match(golden, MIGRATION_NOTICE, 'the 5.2.1 render had the notice');
   assert.equal(rendered.includes('migration-notice'), false);
   // 5.3.5 (V8): markup byte for byte; only CSS rules that match nothing are gone.
   // 5.3.5 (named exceptions): display fixes listed in tests/helpers/v535-copy.mjs.
-  assertOnlyUnusedCssRemoved(apply535Copy(golden.replace(MIGRATION_NOTICE, ''), { lang: 'en' }), rendered.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join('').split(kitCss).join(''), '5.2.1 full card');
+  assertOnlyUnusedCssRemoved(apply535Copy(golden.replace(MIGRATION_NOTICE, ''), { lang: 'en' }), withoutReadable.split(listCss).join('').split(filterCss).join('').split(tabRowCss).join('').split(kitCss).join(''), '5.2.1 full card');
 });
 
 const parts = root => [...root.querySelectorAll('.aa-part')].map(text);
@@ -214,7 +218,9 @@ test('without the integration the summary comes from automation states, each aut
 
   const healthy = shell.mount(smallHass({ language: 'pl', states: Object.fromEntries([automation('a', 'on', '2026-08-30T10:00:00.000Z'), automation('b', 'off', null)]) }).hass, { variant: 'button' });
   await flushTurns();
-  assert.equal(small(healthy).dataset.state, 'ok');
+  // 5.3.6: without an error count nothing is called fine.
+  assert.equal(small(healthy).dataset.state, 'idle');
+  assert.equal(text(small(healthy).querySelector('.aa-v-short')), '2');
   assert.equal(text(small(healthy).querySelector('.hat-l-value')), '2 automatyzacje');
   assert.equal(label(small(healthy)), 'Automatyzacje: brak danych o błędach z ostatnich 24 h');
 
@@ -288,7 +294,7 @@ test('refresh: administrator only, only with ha_automation_analyzer.refresh, bus
   card.shadowRoot.querySelector('[data-hat-action="refresh"]').click();
   release({});
   await flushTurns();
-  assert.deepEqual(admin.calls.services, [['ha_automation_analyzer', 'refresh', {}]]);
+  assert.deepEqual(admin.calls.services, [['ha_automation_analyzer', 'refresh', {}, null, false]]);
   assert.deepEqual(toasts, ['Automation analysis refreshed.']);
   const enabled = card.shadowRoot.querySelector('[data-hat-action="refresh"]');
   assert.equal(enabled.disabled, false);
@@ -296,7 +302,7 @@ test('refresh: administrator only, only with ha_automation_analyzer.refresh, bus
   admin.hass.callService = async () => { throw new Error('denied'); };
   enabled.click();
   await flushTurns();
-  assert.deepEqual(toasts.at(-1), 'The automation analysis could not be refreshed.');
+  assert.deepEqual(toasts.at(-1), 'The automation analysis could not be refreshed. Try again; if it fails again, check Settings → System → Logs.');
   assert.deepEqual(admin.calls.ws, []);
 });
 

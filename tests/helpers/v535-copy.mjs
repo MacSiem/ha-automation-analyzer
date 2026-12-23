@@ -9,6 +9,7 @@
 // - no page row when every page size shows all items on one page;
 // - readable timeline step labels with the full label as a tooltip;
 // - grammatical count for unavailable automations.
+// 5.3.6: grammatical number of automations in the header.
 const TEXT = [
   ['Surface slow / failing / suspicious automations.', 'Find slow, failing and suspicious automations.'],
   ['<li>Overview shows total + health score + top failing.</li><li>Performance tab ranks by avg runtime.</li><li>Optimization tab suggests improvements (loops, redundant triggers).</li>',
@@ -24,6 +25,10 @@ const TEXT = [
   ['Źródło: home_assistant.aa_trace_summary_v1', 'Źródło: zachowane trasy automatyzacji w Home Assistant'],
   ['Źródło: home_assistant.trace_ws_v1', 'Źródło: zachowane trasy automatyzacji w Home Assistant'],
   ['Źródło: home_assistant.automation_configuration', 'Źródło: konfiguracja automatyzacji w Home Assistant'],
+  ['<span>1 automations</span>', '<span>1 automation</span>'],
+  ['<span>1 automatyzacji</span>', '<span>1 automatyzacja</span>'],
+  ['<span>2 automatyzacji</span>', '<span>2 automatyzacje</span>'],
+  ['Pozostałe karty pokazują', 'Pozostałe zakładki pokazują'],
   ['</b> automations have an unavailable or unknown state.', '</b> automation has an unavailable or unknown state.', /<b>1<\/b> automations have/],
   ['</b> automatyzacji ma stan niedostępny lub nieznany.', '</b> automatyzacja ma stan niedostępny lub nieznany.', /<b>1<\/b> automatyzacji ma/]
 ];

@@ -495,7 +495,9 @@ test('a delayed HA completion cannot mutate or continue work for a detached card
   assert.equal(Object.hasOwn(card, 'automationTraces'), false);
   assert.equal(Object.hasOwn(card, 'automationHistory'), false);
   assert.equal(hass.__calls.length, detachedCalls, 'detached completion must not issue follow-up HA calls');
-  assert.equal(shell.timers.liveAll().length, detachedLiveTimers);
+  // 5.3.6: the request's own time limit ends with the request.
+  assert.ok(shell.timers.liveAll().length <= detachedLiveTimers);
+  assert.deepEqual(shell.timers.liveAll(), []);
   assert.deepEqual(componentLeaks(shell, card), { listeners: [], observers: [] });
   assert.deepEqual(shell.errors, []);
 });
@@ -825,14 +827,14 @@ test('attached toggle failure emits only a fixed safe message and never reads th
   await waitForLoaded(card);
   card.setActiveTab('optimization');
   let notification = null;
-  card.addEventListener('hass-notification', event => { notification = event.detail.message; }, { once: true });
+  const said = () => card.shadowRoot.querySelector('.aa-message[role="alert"]')?.textContent.replace(/\s+/g, ' ').trim();
   try {
     card.shadowRoot.querySelector('.toggle-btn[data-action="enable"]').click();
-    await waitFor(() => notification !== null, 'safe toggle failure notification');
+    await waitFor(() => (notification = said() ?? null) !== null, 'safe toggle failure notification');
   } finally {
     shell.window.console.error = nativeConsoleError;
   }
-  assert.equal(notification, '? Unconfirmed — The automation state change was not confirmed. Check its state before trying again.');
+  assert.equal(notification, '? Unconfirmed Toggle privacy: The automation state change was not confirmed. Check its state before trying again. ×');
   assert.deepEqual(consoleErrors, [['[ha-automation-analyzer] automation_toggle_failed']]);
   assert.doesNotMatch(JSON.stringify({ notification, consoleErrors }), /PRIVATE_TOGGLE_MESSAGE/);
   card.remove();

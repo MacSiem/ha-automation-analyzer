@@ -16,7 +16,8 @@ const golden = JSON.parse(readFileSync(new URL('./fixtures/no-variant-render-5.3
 const SOURCES = ['ha-automation-analyzer.js', 'custom_components/ha_automation_analyzer/www/ha-automation-analyzer.js'];
 // 5.3.1: the search field takes its own row in a narrow card.
 // 5.3.5: card controls (disabled chart buttons, household rows, pagination row).
-const ADDED_CSS = ['_AA_FILTER_CSS_V531', '_AA_TAB_ROW_CSS', '_AA_KIT_CSS_V535'];
+// 5.3.6: readable colours and the card's messages.
+const ADDED_CSS = ['_AA_FILTER_CSS_V531', '_AA_TAB_ROW_CSS', '_AA_KIT_CSS_V535', '_AA_READABLE_CSS_V536', '_AA_RESULT_CSS_V536'];
 
 for (const file of SOURCES) {
   test(`${file}: cards without variant render byte for byte as 5.3.0 (DOM, grid and card size)`, async () => {

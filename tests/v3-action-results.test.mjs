@@ -165,7 +165,10 @@ for (const language of ['en', 'pl']) {
       const description = language === 'pl'
         ? rejected ? 'Żądanie zmiany stanu automatyzacji zostało odrzucone.' : 'Nie potwierdzono zmiany stanu automatyzacji. Sprawdź jej stan przed ponowieniem.'
         : rejected ? 'The automation state change request was rejected.' : 'The automation state change was not confirmed. Check its state before trying again.';
-      assert.deepEqual(messages, [`${labels[language][rejected ? 'error' : 'unconfirmed']} — ${description}`]);
+      // 5.3.6: a failure stays on the card instead of a toast that is gone in seconds.
+      assert.deepEqual(messages, []);
+      assert.equal(card.shadowRoot.querySelector('.aa-message[role="alert"]').textContent.replace(/\s+/g, ' ').trim(),
+        `${labels[language][rejected ? 'error' : 'unconfirmed']} w4-denial: ${description} ×`);
       assert.equal(privateReads, 0);
       assert.equal(requests, 1);
       assert.equal(hass.states['automation.w4-denial'].state, 'off');
@@ -194,6 +197,9 @@ test('W4 pending toggle uses live locale and loses authority on role change', { 
       assert.deepEqual(messages, []);
       assert.equal(card._refreshTimer, null);
     } else {
+      const said = card.shadowRoot.querySelector('.aa-message[role="alert"]');
+      if (said) messages.push(said.textContent.replace(/\s+/g, ' ').trim());
+      assert.equal(messages.length, 1);
       assert.ok(messages[0].startsWith(labels.pl[rejected ? 'error' : 'unconfirmed']));
       assert.doesNotMatch(messages[0], /accepted|rejected|Enabled|Disabled/);
       if (!rejected) {

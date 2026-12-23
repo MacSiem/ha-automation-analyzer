@@ -25,7 +25,7 @@ function declaration(name) {
   for (; i < SOURCE.length; i++) { if (SOURCE[i] === '{') depth++; else if (SOURCE[i] === '}' && --depth === 0) break; }
   return SOURCE.slice(start, i + 1) + (SOURCE[i + 1] === ';' ? ';' : '');
 }
-const helpers = () => new Function(['_AA_STEP_WORDS', 'aaPluralPick', 'aaStepLabel', 'aaFitLabel', 'aaAxisLabelCallback', 'aaRelativeTime']
+const helpers = () => new Function(['aaIntlCache', 'aaIntl', '_AA_STEP_WORDS', 'aaPluralPick', 'aaStepLabel', 'aaFitLabel', 'aaAxisLabelCallback', 'aaRelativeTime']
   .map(declaration).join('\n') + '\nreturn { aaPluralPick, aaStepLabel, aaFitLabel, aaAxisLabelCallback, aaRelativeTime };')();
 
 function shellWithObserver(t) {
