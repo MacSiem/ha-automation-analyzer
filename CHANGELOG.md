@@ -5,6 +5,10 @@
 **When data is missing**
 
 - Every card size now says the real reason: Home Assistant is starting, or Automation Analyzer is not loaded or is disabled. Administrators read where to fix it, household members read whom to ask. The message goes away by itself. Without the integration the card works on its own, as before, also when it is removed or disabled while Home Assistant runs.
+- The health score is not called "Excellent" until the traces are read (household members and the card without the integration never read them by themselves); the number stays and the card says it counts states only.
+- Automations without an `id` in their configuration get no traces from Home Assistant: the card says how many there are, Timeline says why, they have no link to the editor, and they no longer borrow the traces of an automation whose id equals their name.
+- The *Automation problems* binary sensor is unavailable, not off, when the shared error count cannot be read and nothing is unavailable.
+- With no automations the list says so instead of blaming the filters.
 - No more green "No errors" when the card has no error count, for example because that entity is turned off. The small sizes are then neutral, show the number of automations and say that there is no error data. Other counts whose entities are disabled are read from the automations.
 - When a request fails, the card says why in English or Polish: no answer in time, connection lost, no permission, integration not loaded, or a restart needed after an update.
 - An entity from the card's own settings that no longer exists is named on every small size.
@@ -18,7 +22,7 @@
 **Messages**
 
 - A failed action or read stays on the card until you close it, instead of disappearing after a few seconds. Screen readers announce it, and another user on the same screen does not see it.
-- A failed **Refresh analysis** stays on the small card until a newer analysis arrives.
+- A failed **Refresh analysis** stays on the small card until a newer analysis arrives, also while all entities of the integration are unavailable.
 - The **Enable** button of an automation is off while its request runs.
 
 **Notifications**
@@ -31,6 +35,8 @@
 **Appearance and size**
 
 - Text, links and buttons have more contrast in the light and dark theme. In the dark theme the selection lists show their arrow again.
+- Automations that share a name are shown with their entity name, in the card and in phone notifications.
+- The one-day time filter is named "Last 24 hours", which is what it shows.
 - On narrow screens messages keep the close button beside the text, and a narrow Compact card leaves out its default name so that the value stays whole.
 - Lists with hundreds of automations are drawn faster.
 - Units keep their case in labels: "860 ms", not "860 MS".

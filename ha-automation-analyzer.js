@@ -3618,7 +3618,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         runsTodayOption: 'Zachowane dzi\u015B',
         executionTime: 'Czas wykonania',
         allTime: 'Ca\u0142y czas',
-        today: 'Dzi\u015B',
+        today: 'Ostatnie 24 h',
         executionTimeDistribution: 'Rozk\u0142ad czas\u00f3w wykonania',
         noExecutionTimeData: 'Brak danych o czasach wykonania \u2014 zbyt ma\u0142o uruchomie\u0144 z pe\u0142nymi danymi',
         noTriggerData: 'Brak danych o wyzwalaczach \u2014 konfiguracja automatyzacji niedost\u0119pna',
@@ -3651,6 +3651,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         noTraceOptimizationData: 'Wczytaj statystyki śladów, aby oceni\u0107 czasy i b\u0142\u0119dy w zachowanych wykonaniach.',
         noRetainedActivityData: 'Wczytaj statystyki śladów w zak\u0142adce Wydajno\u015B\u0107 lub Optymalizacja, aby por\u00f3wna\u0107 zachowane wykonania.',
         systemHealthScope: 'Na podstawie stan\u00f3w i dost\u0119pnych danych',
+        healthUnchecked: 'Błędy niesprawdzone',
+        healthStatesOnlyScope: 'Tylko na podstawie stanów: śladów nie odczytano',
         statistics: 'Statystyki',
         avgTimeLabel: '\u015Ar. zachowanego wykonania',
         withTimeData: 'Zachowanych zako\u0144czonych',
@@ -3683,6 +3685,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         timelineSelectPrompt: 'Wybierz automatyzację, aby zobaczyć jej ostatni ślad wykonania.',
         timelineLoadError: 'Nie można pobrać danych śladu.',
         timelineNoTrace: 'Brak zachowanego śladu dla tej automatyzacji.',
+        timelineNoId: 'Ta automatyzacja nie ma w konfiguracji identyfikatora (id), więc Home Assistant nie zachowuje dla niej śladów. Po dodaniu wpisu „id” zobaczysz tu jej przebiegi.',
         timelineLoading: 'Pobieranie śladu…',
         timelinePass: 'OK',
         timelineFail: 'Błąd',
@@ -3741,7 +3744,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         runsTodayOption: 'Retained today',
         executionTime: 'Execution time',
         allTime: 'All time',
-        today: 'Today',
+        today: 'Last 24 hours',
         executionTimeDistribution: 'Execution time distribution',
         noExecutionTimeData: 'No execution time data \u2014 too few runs with complete data',
         noTriggerData: 'No trigger data \u2014 automation configuration unavailable',
@@ -3774,6 +3777,8 @@ class HAAutomationAnalyzer extends HTMLElement {
         noTraceOptimizationData: 'Load trace statistics to evaluate timings and errors in retained executions.',
         noRetainedActivityData: 'Load trace statistics in Performance or Optimization to compare retained executions.',
         systemHealthScope: 'Based on states and available data',
+        healthUnchecked: 'Errors not checked',
+        healthStatesOnlyScope: 'Based on states only: traces have not been read',
         statistics: 'Statistics',
         avgTimeLabel: 'Avg. retained run',
         withTimeData: 'Retained completed',
@@ -3806,6 +3811,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         timelineSelectPrompt: 'Select an automation to view its latest trace.',
         timelineLoadError: 'Could not fetch trace data.',
         timelineNoTrace: 'No retained trace is available for this automation.',
+        timelineNoId: 'This automation has no id in its configuration, so Home Assistant keeps no traces for it. Add an “id” line to see its runs here.',
         timelineLoading: 'Fetching trace…',
         timelinePass: 'Pass',
         timelineFail: 'Error',
@@ -4020,7 +4026,8 @@ class HAAutomationAnalyzer extends HTMLElement {
       && capability.status !== 'available' && capability.status !== 'no_data') {
       return { kind: 'unavailable', score: null };
     }
-    return { kind: 'ok', score };
+    // Without a trace read, run errors and durations are not in the number.
+    return { kind: 'ok', score, unchecked: !['available', 'no_data'].includes(capability?.status) };
   }
 
   async updateAutomationData(loadToken = null, options = {}) {
@@ -4058,17 +4065,23 @@ class HAAutomationAnalyzer extends HTMLElement {
 
       // --- Phase 1: Instant pass using hass states only (ZERO API calls) ---
       const automationMeta = [];
+      const nameOf = ([id, entity]) => this._sanitize(entity.attributes?.friendly_name || id.replace("automation.", ""));
+      const nameCounts = new Map();
+      for (const item of automations) nameCounts.set(nameOf(item), (nameCounts.get(nameOf(item)) || 0) + 1);
       for (const [id, entity] of automations) {
-        const name = this._sanitize(entity.attributes?.friendly_name || id.replace("automation.", ""));
+        // Equal names are told apart by the entity name in lists, charts and the picker.
+        const plain = nameOf([id, entity]);
+        const name = nameCounts.get(plain) > 1 ? `${plain} (${id.replace("automation.", "")})` : plain;
         const isDisabled = entity.state === "off";
         if (isDisabled && !this.config.show_disabled) continue;
         // State data identifies unavailability, but cannot diagnose its cause.
         const isUnavailable = entity.state === "unavailable" || entity.state === "unknown";
+        // Only the configuration id finds traces and the editor page; YAML
+        // automations may have none, and another one's id can equal their name.
+        const internalId = entity.attributes?.id || '';
         if (isUnavailable) {
-          this.unavailableAutomations.push({ id, name, automationId: entity.attributes?.id || id.replace("automation.", "") });
+          this.unavailableAutomations.push({ id, name, automationId: internalId });
         }
-
-        const internalId = entity.attributes?.id || id.replace("automation.", "");
 
         if (isDisabled) {
           this.disabledAutomations.push({ id, name, automationId: internalId });
@@ -4109,7 +4122,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       for (const config of allConfigs) if (config.id && !configsById.has(config.id)) configsById.set(config.id, config);
       const configByEntityId = new Map();
       for (const [entityId, entity] of automations) {
-        const found = configsByEntity.get(entityId) || configsById.get(entity.attributes?.id) || configsById.get(entityId.replace("automation.", ""));
+        const found = configsByEntity.get(entityId) || configsById.get(entity.attributes?.id);
         if (found) configByEntityId.set(entityId, found);
       }
 
@@ -4403,7 +4416,16 @@ class HAAutomationAnalyzer extends HTMLElement {
     const token = this._newTimelineToken();
     if (!token) return;
     const stats = this.automationStats.get(entityId);
-    const automationId = (stats && stats.automationId) ? stats.automationId : entityId.replace('automation.', '');
+    const automationId = stats ? stats.automationId : entityId.replace('automation.', '');
+    if (!automationId) {
+      this._activeTimelineToken = null;
+      this._timelineLoading = false;
+      this._timelineError = null;
+      this._resetTimelineRunState();
+      this._timelineData = { empty: true, noId: true, entityId, stats };
+      this.render();
+      return;
+    }
     this._timelineLoading = true;
     this._timelineData = null;
     this._timelineError = null;
@@ -5708,14 +5730,21 @@ class HAAutomationAnalyzer extends HTMLElement {
     const health = this._healthAssessment();
     const healthScore = health.score;
     const healthNeutral = health.kind !== 'ok';
-    const healthClass = healthNeutral ? "neutral" : healthScore >= 75 ? "excellent" : healthScore >= 50 ? "good" : "poor";
+    const unchecked = health.kind === 'ok' && health.unchecked === true;
+    const unpraised = unchecked && healthScore >= 75;
+    const untracked = Array.from(this.automationStats.values()).filter(a => !a.automationId && a.state !== 'unavailable' && a.state !== 'unknown').length;
+    const untrackedText = untracked ? (this._lang === 'pl'
+      ? `${aaPlural(untracked, true, ['automatyzacja nie ma', 'automatyzacje nie mają', 'automatyzacji nie ma'])} identyfikatora (id), więc nie ma śladów: błędy z uruchomień nie są znane.`
+      : `${untracked === 1 ? '1 automation has' : `${untracked} automations have`} no id, so no traces are kept: run errors are not known.`) : '';
+    const healthClass = healthNeutral || unpraised ? "neutral" : healthScore >= 75 ? "excellent" : healthScore >= 50 ? "good" : "poor";
     const traceFailure = health.kind === 'unavailable'
       ? this._timelineMessage(this._traceStatsCapability.status, this._traceStatsCapability.evidence?.error_code) : '';
     const healthText = health.kind === 'starting' ? this._t.startingHealth : health.kind === 'empty' ? this._t.healthNoAutomations
       : health.kind === 'unavailable' ? this._t.healthUnavailable
+      : unpraised ? this._t.healthUnchecked
       : healthScore >= 75 ? this._t.excellent : healthScore >= 50 ? this._t.good : this._t.needsImprovement;
     const healthScope = health.kind === 'starting' ? '' : health.kind === 'empty' ? this._t.healthNoAutomationsHint
-      : health.kind !== 'unavailable' ? this._t.systemHealthScope
+      : health.kind !== 'unavailable' ? [unchecked ? this._t.healthStatesOnlyScope : this._t.systemHealthScope, untrackedText].filter(Boolean).join('. ').replace(/\.\. /g, '. ')
         : traceFailure === this._t.timelineLoadError ? this._t.healthUnavailableHint : traceFailure;
     // Without automations, or while Home Assistant starts, no list is praised (5.3.6).
     const nothingToRate = starting ? this._t.startingHealth : this.automationStats.size === 0 ? this._t.healthNoAutomations : '';
@@ -5771,9 +5800,9 @@ class HAAutomationAnalyzer extends HTMLElement {
     // Only build content for the active tab
     // Only administrators open an automation in the editor (5.3.5).
     const editable = this._hass?.user?.is_admin === true;
-    const arrow = editable ? `
+    const arrow = id => editable && id ? `
               <span class="auto-arrow">\u203A</span>` : '';
-    const listItem = id => `<div class="auto-item"${editable ? '' : ' data-aa-readonly'} data-automation-id="${_esc(id)}">`;
+    const listItem = id => `<div class="auto-item"${editable && id ? '' : ' data-aa-readonly'} data-automation-id="${_esc(id)}">`;
     if (this.currentTab === 'overview') {
       const filteredListHtml = filteredAutos.length > 0
         ? filteredAutos.map(a => {
@@ -5781,7 +5810,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             const timeStr = this._formatTimeSince(a.lastTriggered);
             const execStr = typeof a.avgExecutionTime === "number" ? aaDuration(a.avgExecutionTime, this._hass) : "";
             const countStr = a.todayCount > 0 ? `${a.todayCount}\u00d7` : "";
-            return `<div class="auto-item-full"${editable ? ' role="button" tabindex="0"' : ' data-aa-readonly'} data-automation-id="${_esc(a.automationId)}">
+            return `<div class="auto-item-full"${editable && a.automationId ? ' role="button" tabindex="0"' : ' data-aa-readonly'} data-automation-id="${_esc(a.automationId)}">
               <span class="auto-state-dot ${stateClass}"></span>
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               ${countStr ? `<span class="auto-detail">${this._t.todayCount}: ${countStr}</span>` : ""}
@@ -5789,7 +5818,7 @@ class HAAutomationAnalyzer extends HTMLElement {
               <span class="auto-detail">${timeStr}</span>
             </div>`;
           }).join("")
-        : `<div class="empty-state">${this._t.noAutomationsMatching}</div>`;
+        : `<div class="empty-state">${nothingToRate || this._t.noAutomationsMatching}</div>`;
 
       activeTabContent = `
         <div class="health-row">
@@ -5888,7 +5917,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-warn aa-unit">${aaDuration(a.avgExecutionTime, this._hass)}</span>
-${arrow}
+${arrow(a.automationId)}
             </div>`).join("")
         : `<div class="empty-state">${nothingToRate || (hasTraceStatistics ? this._t.noSlowAutomations : this._aaTraceEmptyV535(this._t.noTraceOptimizationData))}</div>`;
 
@@ -5897,7 +5926,7 @@ ${arrow}
             ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-error">${_esc(a.reason || this._t.errorBadge)}</span>
-${arrow}
+${arrow(a.automationId)}
             </div>`).join("")
         : `<div class="empty-state">${nothingToRate || (hasTraceStatistics ? this._t.noFailedLabel : this._aaTraceEmptyV535(this._t.noTraceOptimizationData))}</div>`;
 
@@ -5907,7 +5936,7 @@ ${arrow}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-info">${this._t.disabledBadge}</span>
               ${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable"${this._toggleBusy.has(a.id) ? ' disabled' : ''}>${this._t.enableButton}</button>` : ''}
-${arrow}
+${arrow(a.automationId)}
             </div>`).join("")
         : `<div class="empty-state">${!starting && !this.config.show_disabled ? this._t.disabledNotIncluded : nothingToRate || this._t.noDisabledLabel}</div>`;
 
@@ -5916,7 +5945,7 @@ ${arrow}
             ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-stale">${this._formatTimeSince(a.lastTriggered)}</span>
-${arrow}
+${arrow(a.automationId)}
             </div>`).join("")
         : `<div class="empty-state">${nothingToRate || this._t.noStaleLabel}</div>`;
 
@@ -5947,6 +5976,7 @@ ${arrow}
         </div>
         <div class="opt-section">
           <h2 class="card-title">${this._t.failedAutomationsTitle}</h2>
+          ${untrackedText ? `<p class="aa-chart-caption" data-aa-untracked>${_esc(untrackedText)}</p>` : ''}
           <div class="auto-list">${failedItems}</div>
           ${optData.failed.length > 0 ? this._renderPagination('opt-failed', optData.failed.length) : ''}
         </div>
@@ -6056,8 +6086,8 @@ ${arrow}
         timelineBody = `<div class="empty-state" style="text-align:left;padding:20px">
           <div>${_aaReadableUi({ language: this._lang }).statusHtml('no_data')}</div>
           ${lastTriggered ? `<div style="margin-bottom:8px;font-size:13px;color:var(--bento-text)">${_esc(this._t.timelineLastTriggered)}: ${_esc(this._formatTimeSince(lastTriggered))}</div>` : ''}
-          <div>${_esc(this._t.timelineNoTrace)}</div>
-        </div><div class="tl-tip">${_esc(this._t.timelineTracingTip)}</div>`;
+          <div>${_esc(this._timelineData.noId ? this._t.timelineNoId : this._t.timelineNoTrace)}</div>
+        </div>${this._timelineData.noId ? '' : `<div class="tl-tip">${_esc(this._t.timelineTracingTip)}</div>`}`;
       } else if (hasCurrentTrace) {
         const trace = this._timelineData.trace;
         const summary = this._timelineData.summary;
@@ -6894,7 +6924,10 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     const failed = this._smallFailed;
     if (failed) {
       const marks = aaAnalysisMarks(this._hass), timed = !marks[aaEntities(this._hass)?.lastAnalysis];
-      if ((timed && Date.now() >= failed.until) || Object.entries(marks).some(([id, mark]) => failed.marks[id] !== mark)) this._smallFailed = null;
+      // While every entity of the integration is unavailable nothing newer can arrive.
+      const silent = !Object.keys(marks).length
+        && (aaEntities(this._hass)?.own || []).some(id => !id.startsWith('button.') && this._hass.states?.[id]);
+      if ((timed && !silent && Date.now() >= failed.until) || Object.entries(marks).some(([id, mark]) => failed.marks[id] !== mark)) this._smallFailed = null;
     }
     return this._smallFailed?.code || null;
   }

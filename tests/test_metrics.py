@@ -108,6 +108,22 @@ class ProblemAutomationsTest(unittest.TestCase):
         self.assertEqual(unknown["errors"], {})
         self.assertFalse(unknown["errors_known"])
 
+    def test_equal_names_are_told_apart_on_the_phone(self):
+        states = []
+        for item, name in (("porch", "Porch"), ("porch_2", "Porch"), ("hall", "Hall")):
+            entity = state("unavailable", item)
+            entity.entity_id = f"automation.{item}"
+            entity.attributes["friendly_name"] = name
+            states.append(entity)
+        self.assertEqual(metrics.problem_automations(states, [], NOW)["unavailable"], {
+            "automation.porch": "Porch (porch)", "automation.porch_2": "Porch (porch_2)", "automation.hall": "Hall"})
+
+    def test_score_does_not_borrow_traces_for_an_automation_without_an_id(self):
+        item = state("on", None, NOW)
+        item.entity_id = "automation.porch"
+        other = {"by_automation": {"porch": {"error_count": 3, "avg_execution_ms": 5000}}}
+        self.assertEqual(metrics.calculate_health_score([item], other, NOW), 100)
+
 
 if __name__ == "__main__":
     unittest.main()

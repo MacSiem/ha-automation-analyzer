@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 from math import floor
@@ -76,6 +77,13 @@ def problem_automations(
             by_config_id[config_id] = entity_id
         if getattr(state, "state", None) in UNAVAILABLE_STATES:
             unavailable[entity_id] = names[entity_id]
+    # Two automations with one name are told apart on the phone, as in the card.
+    shared = {name for name, count in Counter(names.values()).items() if count > 1}
+    for entity_id, name in names.items():
+        if name in shared:
+            names[entity_id] = f"{name} ({entity_id.partition('.')[2]})"
+            if entity_id in unavailable:
+                unavailable[entity_id] = names[entity_id]
     errors: dict[str, str] = {}
     if traces is not None:
         for config_id in errored_config_ids(traces, set(by_config_id), now):
@@ -149,8 +157,9 @@ def calculate_health_score(
     for state in states:
         value = state.state
         attributes = state.attributes
-        config_id = attributes.get("id") or state.entity_id.partition(".")[2]
-        stats = by_automation.get(config_id, {})
+        # Without an id there are no traces of its own; never take another one's.
+        config_id = attributes.get("id")
+        stats = by_automation.get(config_id, {}) if config_id else {}
         average = stats.get("avg_execution_ms")
         last_triggered = _moment(attributes.get("last_triggered"))
         disabled += value == "off"

@@ -25,8 +25,9 @@ const removed = JSON.parse(readFileSync(new URL('./fixtures/v535-removed-css.jso
 // readable step labels, plain source names) add about 6 kB; the neutral health
 // tile (no automations / trace read failed) adds about 1.5 kB.
 // 5.3.6 also adds the reasons for missing data, time limits, messages that stay
-// and readable colours (about 25 kB).
-const SIZE_BUDGET = 573000;
+// and readable colours (about 25 kB), and says when errors are not known: traces
+// unread, automations without an id, and tells equal names apart (about 3 kB).
+const SIZE_BUDGET = 576000;
 
 test('the card bundle stays under its size budget and both copies are identical', () => {
   const [card, installed] = SOURCES.map(read);

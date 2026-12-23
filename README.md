@@ -34,7 +34,8 @@ privacy-minimized trace summary:
    administrators request configuration; raw payloads are discarded after each
    response. Derived metadata is cached locally and cleared on disconnect or a
    session change, including a change of user or administrator privileges.
-   It does not fetch state history or traces from Overview or in the background.
+   It does not fetch state history. Without the integration it reads no traces
+   until an administrator asks for them.
 3. **Traces only where requested.** Opening Timeline loads the selected automation's
    trace list and one selected run. An administrator can explicitly load one global
    trace-summary snapshot from Performance or Optimization. With the integration,
@@ -46,8 +47,10 @@ privacy-minimized trace summary:
    `trace/list` and `trace/get` to administrators only; non-admin users see an honest
    capability message and the card makes no trace request.
 4. **Trace limits apply.** Home Assistant keeps only the last 5 traces per automation
-   by default and clears them on restart. For richer history, raise `stored_traces`
-   in your automation configuration.
+   by default, so older runs are not shown. For richer history, raise `stored_traces`
+   in your automation configuration. Automations without an `id` in their
+   configuration (possible with YAML) get no traces: their run errors stay unknown,
+   the card says how many there are, and they have no link to the editor.
 
 ### What is automatic vs. manual
 
@@ -56,7 +59,7 @@ privacy-minimized trace summary:
 | Discovering all automations | Loading global trace statistics (admin only; automatic with the integration) |
 | Health score, activity and configuration analysis | Selecting or comparing Timeline runs (admin only) |
 | Configuration-derived trigger/action/condition counts (administrators; read with `automation/config`) | Exporting a redacted local diagnostic file |
-| No trace requests on Overview | Increasing `stored_traces` for deeper retained history |
+| No trace requests without the integration until you ask | Increasing `stored_traces` for deeper retained history |
 | One notification for automations with a new problem (integration; can be turned off) | Notify services (phones) for the same notification |
 
 ## Screenshots
@@ -128,7 +131,7 @@ jako **Integration**, uruchom Home Assistant ponownie i dodaj **Automation
 Analyzer** w menu Ustawienia → Urządzenia oraz usługi. (Tam, gdzie HACS pokazuje go
 jeszcze jako **Dashboard**, karta działa samodzielnie po odświeżeniu przeglądarki,
 a integrację można dodać później, patrz koniec następnej sekcji.) Integracja sama
-dodaje kartę do dashboardów: odśwież przeglądarkę i dodaj
+dodaje kartę do pulpitów: odśwież przeglądarkę i dodaj
 `custom:ha-automation-analyzer`. Dodaje też panel boczny dla administratorów,
 który można wyłączyć w opcjach integracji.
 
@@ -278,7 +281,9 @@ card; the options that existed before 5.3.0 keep falling back to their defaults.
 
 - **Overview** — health score from entity state and available evidence, totals,
   full list with search, sort and time filters. Trace-derived errors and activity
-  remain explicitly unknown until trace statistics are loaded.
+  remain explicitly unknown until trace statistics are loaded: until then the score
+  counts states only and is not called excellent. Automations that share a name are
+  shown with their entity name.
 - **Performance** — trigger types plus execution-time and retained-run activity
   after an admin-only trace-summary load (explicit, or automatic with the
   integration).
@@ -307,7 +312,7 @@ and after the `ha_automation_analyzer.refresh` action.
 | Disabled automations | Optional in integration options; counts disabled automations. |
 | Health score | Optional in integration options; reports the Overview health score. |
 | Last analysis (sensor, diagnostic) | When the counts were last computed. |
-| Automation problems (binary sensor) | On when an automation is unavailable, or has an error when the errors entity is shared. |
+| Automation problems (binary sensor) | On when an automation is unavailable, or has an error when the errors entity is shared. Unavailable when the shared errors cannot be read and nothing else is wrong. |
 | Refresh analysis (button, configuration) | Runs `ha_automation_analyzer.refresh` as the user who pressed it; only administrators can. |
 
 Home Assistant can record long-term statistics for the measurement sensors that

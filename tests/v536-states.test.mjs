@@ -644,7 +644,7 @@ test('the enable button is off while its request runs, so a second click sends n
   assert.equal(button().disabled, false);
 });
 
-test('a failed refresh does not outlive its time when all entities become unavailable later', async t => {
+test('"not refreshed" stays while every entity is unavailable and ends with a newer analysis', async t => {
   const shell = shellFor(t);
   const hass = hassFor({ language: 'pl' });
   hass.callService = async () => { throw { code: 'timeout' }; };
@@ -658,6 +658,13 @@ test('a failed refresh does not outlive its time when all entities become unavai
   const gone = hassFor({ language: 'pl', values: Object.fromEntries(Object.keys(KEYS).map(key => [key, 'unavailable'])) });
   gone.connection = hass.connection;
   card.hass = gone;
+  assert.equal(said(), true, 'nothing newer arrived, so the failure still holds');
+  shell.window.Date.now = () => start + 3600000;
+  card.hass = { ...gone, states: { ...gone.states } };
+  assert.equal(said(), true, 'also an hour later');
+  const back = hassFor({ language: 'pl', values: { last_analysis: '2026-08-31T10:55:00.000Z' } });
+  back.connection = hass.connection;
+  card.hass = back;
   assert.equal(said(), false);
 });
 

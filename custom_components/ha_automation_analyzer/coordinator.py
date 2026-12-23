@@ -40,6 +40,10 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.notifier = ProblemNotifier(
             hass, entry.options, panel=bool(entry.options.get(CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL)))
 
+    @property
+    def errors_shared(self) -> bool:
+        return bool(self._options.get(RESTRICTED_OPTIONS["automations_with_errors"], False))
+
     async def _async_setup(self) -> None:
         # Core saves its in-memory traces on shutdown. Restore existing traces
         # at setup even if no administrator opens the card in this session.

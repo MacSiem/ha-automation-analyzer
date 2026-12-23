@@ -185,9 +185,9 @@ class HealthScoreTests(unittest.TestCase):
     def test_retained_errors_and_slow_runs_match_overview(self) -> None:
         states = [
             self.automation("old_failure", id="config-id"),
-            self.automation("slow"),
-            self.automation("at_threshold"),
-            self.automation("no_completed_duration"),
+            self.automation("slow", id="slow"),
+            self.automation("at_threshold", id="at_threshold"),
+            self.automation("no_completed_duration", id="no_completed_duration"),
         ]
         traces = [
             self.trace("config-id", duration=2, execution="error", state="stopped"),

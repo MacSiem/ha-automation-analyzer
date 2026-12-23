@@ -10,7 +10,8 @@
 // - readable timeline step labels with the full label as a tooltip;
 // - grammatical count for unavailable automations.
 // 5.3.6: grammatical number of automations in the header; Polish "ślady" as in
-//   Home Assistant instead of "trasy".
+//   Home Assistant instead of "trasy"; no praise while the traces are unread
+//   (an excellent score from states alone); the one-day filter says 24 hours.
 const TEXT = [
   ['Surface slow / failing / suspicious automations.', 'Find slow, failing and suspicious automations.'],
   ['<li>Overview shows total + health score + top failing.</li><li>Performance tab ranks by avg runtime.</li><li>Optimization tab suggests improvements (loops, redundant triggers).</li>',
@@ -30,6 +31,13 @@ const TEXT = [
   ['<span>1 automatyzacji</span>', '<span>1 automatyzacja</span>'],
   ['<span>2 automatyzacji</span>', '<span>2 automatyzacje</span>'],
   ['Pozostałe karty pokazują', 'Pozostałe zakładki pokazują'],
+  ['<div class="health-circle excellent">', '<div class="health-circle neutral">'],
+  ['<div class="health-label">Excellent</div>', '<div class="health-label">Errors not checked</div>'],
+  ['<div class="health-label">Doskonały</div>', '<div class="health-label">Błędy niesprawdzone</div>'],
+  ['<div class="health-label">Based on states and available data</div>', '<div class="health-label">Based on states only: traces have not been read</div>'],
+  ['<div class="health-label">Na podstawie stanów i dostępnych danych</div>', '<div class="health-label">Tylko na podstawie stanów: śladów nie odczytano</div>'],
+  ['<option value="1">Today</option>', '<option value="1">Last 24 hours</option>'],
+  ['<option value="1">Dziś</option>', '<option value="1">Ostatnie 24 h</option>'],
   ['</b> automations have an unavailable or unknown state.', '</b> automation has an unavailable or unknown state.', /<b>1<\/b> automations have/],
   ['</b> automatyzacji ma stan niedostępny lub nieznany.', '</b> automatyzacja ma stan niedostępny lub nieznany.', /<b>1<\/b> automatyzacji ma/]
 ];
