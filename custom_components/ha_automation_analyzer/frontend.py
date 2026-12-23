@@ -41,6 +41,7 @@ from .const import (
     STATIC_URL_BASE,
     VERSION,
 )
+from .damaged_store import async_load_or_set_aside
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,6 +67,12 @@ INTEGRATION = "integration"
 PLUGIN = "plugin"
 
 
+def _valid_receipts(data: Any) -> bool:
+    owned = data.get("owned_resources") if isinstance(data, dict) else None
+    return isinstance(owned, list) and all(
+        isinstance(record, dict) and isinstance(record.get("id"), str) for record in owned)
+
+
 class _ResourceOwnership:
     """Serialize resource changes and retain durable creation receipts.
 
@@ -82,8 +89,8 @@ class _ResourceOwnership:
         return Store(self.hass, 1, OWNERSHIP_KEY, private=True, atomic_writes=True)
 
     async def load(self) -> list[dict[str, str]]:
-        data = await self.store().async_load()
-        return deepcopy((data or {}).get("owned_resources", []))
+        data = await async_load_or_set_aside(self.hass, self.store(), _valid_receipts)
+        return deepcopy(data["owned_resources"]) if data else []
 
     async def save(self, owned: list[dict[str, str]]) -> None:
         # Store logs some disk errors without raising and defers shutdown writes.

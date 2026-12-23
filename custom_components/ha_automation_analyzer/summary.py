@@ -82,7 +82,8 @@ def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str |
             if timestamp.get("finish") is not None else None
         )
         if finish is not None and finish < start:
-            raise ValueError("invalid_trace_duration")
+            # The clock went back during the run: the run counts, its duration is unknown.
+            finish = None
         if row.get("not_triggered") is True:
             continue
         execution_count += 1

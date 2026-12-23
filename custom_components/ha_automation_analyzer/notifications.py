@@ -15,10 +15,16 @@ persistent notifications, so that one holds counts only. Automation names (up
 to five) go only to the notify services an administrator chose (their phones).
 
 The announced automations are kept in a small Store, so a restart does not
-announce the same ongoing problem again. When some problems are solved and
-none is new, the notification still shown is rewritten quietly with the
-problems that remain (also the one shown before a reload); phones get nothing. When the trace list could not be
-read, failed runs are unknown: they neither announce nor resolve anything.
+announce the same ongoing problem again. Home Assistant forgets its
+notifications on a restart: this one is shown again with the problems that are
+still open, unless the user closed it, and phones get nothing (5.3.6). When
+some problems are solved and none is new, it is rewritten quietly with the
+problems that remain. A notification the user closed comes back only with a
+new problem. When the trace list could not be read, failed runs are unknown:
+they neither announce nor resolve anything.
+
+Phones are called in the background, all at the same time and each for at most
+SEND_TIMEOUT seconds, so a service that hangs never holds up the analysis.
 """
 
 from __future__ import annotations
@@ -27,10 +33,12 @@ import asyncio
 import logging
 from typing import Any
 
+from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .damaged_store import async_load_or_set_aside
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,6 +54,9 @@ TEST_NOTIFICATION_ID = f"{DOMAIN}_notification_test"
 ISSUE_NOTIFY_SERVICE_MISSING = "notify_service_missing"
 MAX_LISTED = 5
 KINDS = ("error", "unavailable")
+SEND_TIMEOUT = 30
+# hass.data mark: our notification is on screen since this start of Home Assistant.
+SHOWN = f"{DOMAIN}_notification_shown"
 
 TEXT = {
     "en": {
@@ -53,7 +64,7 @@ TEXT = {
         "message": (
             "{new} {new_noun} {new_has} a new problem ({errors} with a failed run in the last 24 hours, "
             "{unavailable} unavailable); {total} {total_noun} {total_has} a problem now.\n\n"
-            "What to do: an administrator opens Automation Analyzer in the sidebar to see which automations "
+            "What to do: an administrator opens {open} to see which automations "
             "they are, then opens the automation in Settings → Automations & scenes. For a failed run, "
             "Traces (top right) shows the step that failed. An unavailable automation usually has an error "
             "in its configuration or uses an integration that did not load; Settings → System → Logs shows "
@@ -66,13 +77,16 @@ TEXT = {
         "title_open": "Automation Analyzer: {total} {total_noun} with a problem",
         "message_open": (
             "{total} {total_noun} {total_has} a problem now ({errors} with a failed run in the last 24 hours, "
-            "{unavailable} unavailable). Some of the problems reported earlier are solved.\n\n"
-            "What to do: an administrator opens Automation Analyzer in the sidebar to see which automations "
+            "{unavailable} unavailable).{solved}\n\n"
+            "What to do: an administrator opens {open} to see which automations "
             "they are, then opens the automation in Settings → Automations & scenes. For a failed run, "
             "Traces (top right) shows the step that failed. An unavailable automation usually has an error "
             "in its configuration or uses an integration that did not load; Settings → System → Logs shows "
             "the cause.\n\n"
             "This notification disappears by itself when no automation has a problem."),
+        "solved": " Some of the problems reported earlier are solved.",
+        "panel": "Automation Analyzer in the sidebar",
+        "card": "the Automation Analyzer card on a dashboard",
         "error": "failed run in the last 24 hours",
         "unavailable": "unavailable",
         "more": "… and {count} more",
@@ -86,26 +100,29 @@ TEXT = {
         "message": (
             "Automatyzacje z nowym problemem: {new} (nieudane uruchomienie w ostatnich 24 godzinach: {errors}, "
             "niedostępne: {unavailable}); razem automatyzacji z problemem teraz: {total}.\n\n"
-            "Co zrobić: administrator otwiera Automation Analyzer w pasku bocznym, aby zobaczyć, które to "
-            "automatyzacje, a potem otwiera automatyzację w Ustawienia → Automatyzacje i sceny. Przy nieudanym "
+            "Co zrobić: administrator otwiera {open}, aby zobaczyć, które to "
+            "automatyzacje, a potem otwiera automatyzację w menu Ustawienia → Automatyzacje oraz sceny. Przy nieudanym "
             "uruchomieniu Ślady (prawy górny róg) pokazują krok, który się nie udał. Niedostępna automatyzacja "
             "ma zwykle błąd w konfiguracji albo używa integracji, która się nie wczytała; przyczynę pokazuje "
-            "Ustawienia → System → Logi.\n\n"
+            "menu Ustawienia → System → Logi.\n\n"
             "To powiadomienie zniknie samo, gdy żadna automatyzacja nie będzie mieć problemu."),
         "phone": (
             "Automatyzacje z nowym problemem: {new}; razem automatyzacji z problemem teraz: {total}.\n\n{items}\n\n"
-            "Co zrobić: otwórz automatyzację w Ustawienia → Automatyzacje i sceny i sprawdź jej Ślady; przy "
-            "niedostępnej automatyzacji sprawdź Ustawienia → System → Logi."),
+            "Co zrobić: otwórz automatyzację w menu Ustawienia → Automatyzacje oraz sceny i sprawdź jej Ślady; przy "
+            "niedostępnej automatyzacji sprawdź menu Ustawienia → System → Logi."),
         "title_open": "Automation Analyzer: automatyzacje z problemem ({total})",
         "message_open": (
             "Automatyzacje z problemem teraz: {total} (nieudane uruchomienie w ostatnich 24 godzinach: {errors}, "
-            "niedostępne: {unavailable}). Część zgłoszonych wcześniej problemów jest już rozwiązana.\n\n"
-            "Co zrobić: administrator otwiera Automation Analyzer w pasku bocznym, aby zobaczyć, które to "
-            "automatyzacje, a potem otwiera automatyzację w Ustawienia → Automatyzacje i sceny. Przy nieudanym "
+            "niedostępne: {unavailable}).{solved}\n\n"
+            "Co zrobić: administrator otwiera {open}, aby zobaczyć, które to "
+            "automatyzacje, a potem otwiera automatyzację w menu Ustawienia → Automatyzacje oraz sceny. Przy nieudanym "
             "uruchomieniu Ślady (prawy górny róg) pokazują krok, który się nie udał. Niedostępna automatyzacja "
             "ma zwykle błąd w konfiguracji albo używa integracji, która się nie wczytała; przyczynę pokazuje "
-            "Ustawienia → System → Logi.\n\n"
+            "menu Ustawienia → System → Logi.\n\n"
             "To powiadomienie zniknie samo, gdy żadna automatyzacja nie będzie mieć problemu."),
+        "solved": " Część zgłoszonych wcześniej problemów jest już rozwiązana.",
+        "panel": "Automation Analyzer w pasku bocznym",
+        "card": "kartę Automation Analyzer na pulpicie",
         "error": "nieudane uruchomienie w ostatnich 24 godzinach",
         "unavailable": "niedostępna",
         "more": "… i jeszcze {count}",
@@ -160,7 +177,7 @@ def _counted(values: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def texts(details: dict[str, Any], lang: str) -> tuple[str, str, str]:
+def texts(details: dict[str, Any], lang: str, *, panel: bool = True) -> tuple[str, str, str]:
     """Title, the Home Assistant message (counts only) and the phone message (with names)."""
     words = TEXT[lang]
     new = details["new"]
@@ -170,52 +187,66 @@ def texts(details: dict[str, Any], lang: str) -> tuple[str, str, str]:
     count = len({key.partition(":")[2] for key in new})
     kinds = [key.partition(":")[0] for key in new]
     values = {"new": count, "total": details["total"], "items": "\n".join(lines),
-              "errors": kinds.count("error"), "unavailable": kinds.count("unavailable")}
+              "errors": kinds.count("error"), "unavailable": kinds.count("unavailable"),
+              "open": words["panel" if panel else "card"]}
     values = _counted(values)
     return words["title"].format(**values), words["message"].format(**values), words["phone"].format(**values)
 
 
-def open_texts(active: set[str], lang: str) -> tuple[str, str]:
+def open_texts(active: set[str], lang: str, *, panel: bool = True, solved: bool = False) -> tuple[str, str]:
     """Title and Home Assistant message (counts only) for the problems still open."""
     words = TEXT[lang]
     kinds = [key.partition(":")[0] for key in active]
     values = {"total": len({key.partition(":")[2] for key in active}),
-              "errors": kinds.count("error"), "unavailable": kinds.count("unavailable")}
-    values = _counted(values)
+              "errors": kinds.count("error"), "unavailable": kinds.count("unavailable"),
+              "open": words["panel" if panel else "card"]}
+    values = {**_counted(values), "solved": words["solved"] if solved else ""}
     return words["title_open"].format(**values), words["message_open"].format(**values)
 
 
-def shown_notification(hass, notification_id: str) -> dict | None:
-    """The notification as Home Assistant shows it now, or None (dismissed, or gone with a restart)."""
+def _persistent():
     from homeassistant.components import persistent_notification  # noqa: PLC0415
 
+    return persistent_notification
+
+
+def _on_screen(hass) -> bool:
     try:
-        return persistent_notification._async_get_or_create_notifications(hass).get(notification_id)
-    except Exception:  # noqa: BLE001 - internal helper; without it nothing is rewritten
-        return None
+        return NOTIFICATION_ID in _persistent()._async_get_or_create_notifications(hass)
+    except Exception:  # noqa: BLE001 - internal helper; without it nothing counts as closed
+        return True
 
 
-def rewrite_quietly(hass, notification_id: str, title: str, message: str) -> bool:
-    """Fewer problems are not news: update the shown notification, never phones.
+def _show(hass, title: str, message: str) -> None:
+    hass.data[SHOWN] = True
+    _persistent().async_create(hass, message, title=title, notification_id=NOTIFICATION_ID)
 
-    A notification that is not shown (dismissed, or gone with a restart of
-    Home Assistant) is not shown again. The text is written only when it differs.
+
+def dismiss(hass) -> None:
+    """Take the notification down. The mark goes first: this is not the user closing it."""
+    hass.data.pop(SHOWN, None)
+    _persistent().async_dismiss(hass, NOTIFICATION_ID)
+
+
+def _keys(value: Any) -> set[str]:
+    return {item for item in value if isinstance(item, str) and item.partition(":")[0] in KINDS
+            and item.partition(":")[2]} if isinstance(value, list) else set()
+
+
+def _valid_memory(data: Any) -> bool:
+    return isinstance(data, dict) and data.get("version") == STORE_VERSION and isinstance(data.get("announced"), list)
+
+
+def _clean_memory(data: Any) -> tuple[set[str], set[str]]:
+    """(announced, closed by the user) from the stored memory.
+
+    {"version": 1, "announced": ["error:automation.x", ...]} and, only when the
+    notification was closed, "dismissed" in the same form (5.3.6).
     """
-    from homeassistant.components import persistent_notification  # noqa: PLC0415
-
-    shown = shown_notification(hass, notification_id)
-    if shown is None or (shown.get("title"), shown.get("message")) == (title, message):
-        return False
-    persistent_notification.async_create(hass, message, title=title, notification_id=notification_id)
-    return True
-
-
-def _clean_memory(data: Any) -> set[str]:
-    """Stored memory: {"version": 1, "announced": ["error:automation.x", ...]}."""
-    if isinstance(data, dict) and data.get("version") == STORE_VERSION and isinstance(data.get("announced"), list):
-        return {item for item in data["announced"]
-                if isinstance(item, str) and item.partition(":")[0] in KINDS and item.partition(":")[2]}
-    return set()
+    if not _valid_memory(data):
+        return set(), set()
+    announced = _keys(data["announced"])
+    return announced, _keys(data.get("dismissed")) & announced
 
 
 def missing_services(hass, services: list[str]) -> list[str]:
@@ -244,38 +275,45 @@ def update_missing_services_issue(hass, services: list[str]) -> list[str]:
     return missing
 
 
-async def async_deliver(
-    hass, title: str, message: str, services: list[str], persistent_id: str, phone_message: str | None = None,
-) -> dict:
-    """HA notification plus each chosen notify service; one failing phone never stops the others."""
-    from homeassistant.components import persistent_notification  # noqa: PLC0415
+async def _async_call(hass, service: str, title: str, message: str) -> str | None:
+    """None when the service took the message, otherwise what went wrong."""
+    try:
+        async with asyncio.timeout(SEND_TIMEOUT):
+            await hass.services.async_call("notify", service, {"title": title, "message": message}, blocking=True)
+    except TimeoutError:
+        return "no answer"
+    except Exception as err:  # noqa: BLE001 - one phone must not stop the others
+        return str(err) or type(err).__name__
+    return None
 
-    delivered, skipped = [], []
-    persistent_notification.async_create(hass, message, title=title, notification_id=persistent_id)
-    delivered.append("persistent_notification")
+
+async def _async_send(hass, title: str, message: str, services: list[str]) -> None:
+    """Every chosen notify service at the same time; one failing phone never stops the others."""
+    names = []
     for service in services:
-        if not hass.services.has_service("notify", service):
+        if hass.services.has_service("notify", service):
+            names.append(service)
+        else:
             _LOGGER.warning("Automation Analyzer: notify.%s is not available; skipped", service)
-            skipped.append(f"notify.{service}")
-            continue
-        try:
-            await hass.services.async_call("notify", service, {"title": title, "message": phone_message or message}, blocking=True)
-            delivered.append(f"notify.{service}")
-        except Exception as err:  # noqa: BLE001 - one phone must not stop the others
-            _LOGGER.warning("Automation Analyzer: could not send to notify.%s: %s", service, err)
-            skipped.append(f"notify.{service}")
-    return {"delivered": delivered, "skipped": skipped}
+    errors = await asyncio.gather(*(_async_call(hass, name, title, message) for name in names))
+    for name, error in zip(names, errors):
+        if error is not None:
+            _LOGGER.warning("Automation Analyzer: could not send to notify.%s: %s", name, error)
 
 
-async def async_send_test(hass, config: dict) -> dict:
+@callback
+def async_send_to_phones(hass, title: str, message: str, services: list[str]) -> None:
+    """Start sending and return at once; the analysis and the options never wait for a phone."""
+    if services:
+        hass.async_create_background_task(_async_send(hass, title, message, services), f"{DOMAIN}_notify")
+
+
+@callback
+def async_send_test(hass, config: dict) -> None:
     words = TEXT[language(hass)]
-    return await async_deliver(hass, words["test_title"], words["test_message"], config["notify_services"], TEST_NOTIFICATION_ID)
-
-
-def dismiss(hass) -> None:
-    from homeassistant.components import persistent_notification  # noqa: PLC0415
-
-    persistent_notification.async_dismiss(hass, NOTIFICATION_ID)
+    title, message = words["test_title"], words["test_message"]
+    _persistent().async_create(hass, message, title=title, notification_id=TEST_NOTIFICATION_ID)
+    async_send_to_phones(hass, title, message, config["notify_services"])
 
 
 def notification_store(hass) -> Store:
@@ -285,27 +323,72 @@ def notification_store(hass) -> Store:
 class ProblemNotifier:
     """Announces automations with a new problem once; one evaluation at a time."""
 
-    def __init__(self, hass, options, store: Store | None = None) -> None:
+    def __init__(self, hass, options, store: Store | None = None, *, panel: bool = True) -> None:
         self.hass = hass
         self._store = store or notification_store(hass)
+        self._panel = panel
         self.config = notification_config(options)
         self._announced: set[str] = set()
-        self._lock = asyncio.Lock()
+        # Problems on a notification the user closed; shown again only with a new one.
+        self._dismissed: set[str] = set()
+        self._saved: Any = None
+        self._active = True
+        self._unsubscribe = None
+        self._lock, self._save_lock = asyncio.Lock(), asyncio.Lock()
 
     async def async_load(self) -> None:
-        try:
-            data = await self._store.async_load()
-        except Exception:  # noqa: BLE001 - worst case one problem is announced again
-            _LOGGER.warning("Automation Analyzer: notification memory unreadable; starting empty")
-            data = None
-        self._announced = _clean_memory(data)
+        self._saved = await async_load_or_set_aside(self.hass, self._store, _valid_memory)
+        self._announced, self._dismissed = _clean_memory(self._saved)
+
+    @callback
+    def async_listen(self) -> None:
+        """Notice when the user closes the notification, so a restart does not bring it back."""
+
+        @callback
+        def _changed(update_type, notifications) -> None:
+            if (getattr(update_type, "value", update_type) == "removed"
+                    and NOTIFICATION_ID in notifications and self._closed()):
+                # At once: a restart may come before the next analysis.
+                self.hass.async_create_task(self._save(), f"{DOMAIN}_notification_closed")
+
+        self._unsubscribe = _persistent().async_register_callback(self.hass, _changed)
+
+    async def async_stop(self) -> None:
+        """Unloaded: nothing is shown or stored any more once this returns."""
+        self._active = False
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None
+        async with self._lock, self._save_lock:
+            pass
+
+    def _closed(self) -> bool:
+        """True when our notification was on screen and somebody closed it."""
+        if SHOWN not in self.hass.data or self.hass.is_stopping:
+            return False
+        self.hass.data.pop(SHOWN)
+        self._dismissed = set(self._announced)
+        return True
 
     @property
     def announced(self) -> list[str]:
         return sorted(self._announced)
 
+    async def _save(self) -> None:
+        async with self._save_lock:
+            memory: dict[str, Any] = {"version": STORE_VERSION, "announced": self.announced}
+            if self._dismissed:
+                memory["dismissed"] = sorted(self._dismissed)
+            if not self._active or memory == self._saved or (self._saved is None and not self._announced):
+                return
+            try:
+                await self._store.async_save(memory)
+                self._saved = memory
+            except Exception:  # noqa: BLE001 - e.g. a full disk; the message matters more
+                _LOGGER.warning("Automation Analyzer: notification memory could not be stored", exc_info=True)
+
     async def async_evaluate(self, problems: dict[str, Any]) -> bool:
-        """Announce new problems of an analysis; never raises. Returns True when sent."""
+        """Announce new problems of an analysis; never raises. Returns True when announced."""
         try:
             return await self._async_evaluate(problems)
         except Exception:  # noqa: BLE001 - a notification must never break the analysis
@@ -314,28 +397,35 @@ class ProblemNotifier:
 
     async def _async_evaluate(self, problems: dict[str, Any]) -> bool:
         async with self._lock:
-            before = self.announced
-            details = None
+            if not self._active:
+                return False
             if not self.config["enabled"]:
                 # Off: nothing is remembered, so turning it on announces what is open then.
-                self._announced = set()
+                self._announced, self._dismissed = set(), set()
                 dismiss(self.hass)
                 ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NOTIFY_SERVICE_MISSING)
-            else:
-                update_missing_services_issue(self.hass, self.config["notify_services"])
-                details = evaluate(problems, self._announced)
-                self._announced = details["active"]
-                if not details["active"]:
-                    dismiss(self.hass)
-                elif not details["new"] and set(details["active"]) != set(before):
-                    # Some problems are solved and none is new. The announced
-                    # set is kept in the Store, so this also corrects the
-                    # notification shown before a reload of the integration.
-                    rewrite_quietly(self.hass, NOTIFICATION_ID, *open_texts(details["active"], language(self.hass)))
-            if self.announced != before:
-                await self._store.async_save({"version": STORE_VERSION, "announced": self.announced})
-            if details and details["new"]:
-                title, message, phone = texts(details, language(self.hass))
-                await async_deliver(self.hass, title, message, self.config["notify_services"], NOTIFICATION_ID, phone)
-                return True
-            return False
+                await self._save()
+                return False
+            update_missing_services_issue(self.hass, self.config["notify_services"])
+            if not _on_screen(self.hass):
+                self._closed()  # closed while the integration was reloading
+            before = set(self._announced)
+            details = evaluate(problems, self._announced)
+            active = details["active"]
+            self._announced = active
+            self._dismissed &= active
+            lang = language(self.hass)
+            phone = None
+            if details["new"]:
+                title, message, phone = texts(details, lang, panel=self._panel)
+                _show(self.hass, title, message)
+            elif self._dismissed == active:
+                # Nothing is left, or only problems the user has closed before.
+                dismiss(self.hass)
+            elif SHOWN not in self.hass.data or active != before:
+                # Back after a restart, or some problems are solved and none is new.
+                _show(self.hass, *open_texts(active, lang, panel=self._panel, solved=bool(before - active)))
+            await self._save()
+            if phone:
+                async_send_to_phones(self.hass, title, phone, self.config["notify_services"])
+            return bool(details["new"])

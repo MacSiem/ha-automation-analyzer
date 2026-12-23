@@ -112,18 +112,22 @@ class SummaryTests(unittest.TestCase):
             datetime(2026, 3, 29, 12, tzinfo=zone), "Europe/Warsaw")
         self.assertEqual(result["durations_ms"], [3000])
 
-    def test_fall_back_wall_forward_but_utc_backward_is_invalid(self) -> None:
+    def test_fall_back_wall_forward_but_utc_backward_counts_without_duration(self) -> None:
         zone = ZoneInfo("Europe/Warsaw")
         start = datetime(2026, 10, 25, 2, 0, 1, tzinfo=zone, fold=1)
         finish = datetime(2026, 10, 25, 2, 59, 58, tzinfo=zone, fold=0)
         self.assertLess((finish.astimezone(timezone.utc) -
                          start.astimezone(timezone.utc)).total_seconds(), 0)
-        with self.assertRaisesRegex(ValueError, "invalid_trace_duration"):
-            summary.summarize_traces([
-                {"domain": "automation", "item_id": "reverse",
-                 "timestamp": {"start": start, "finish": finish}}],
-                datetime(2026, 10, 25, 12, tzinfo=zone), "Europe/Warsaw")
-
+        result = summary.summarize_traces([
+            {"domain": "automation", "item_id": "dst", "script_execution": "finished",
+             "timestamp": {"start": start, "finish": finish}},
+            {"domain": "automation", "item_id": "other", "script_execution": "finished",
+             "timestamp": {"start": "2026-10-25T01:00:00+00:00", "finish": "2026-10-25T01:00:01+00:00"}}],
+            datetime(2026, 10, 25, 12, tzinfo=zone), "Europe/Warsaw")
+        # One run during which the clock went back must not hide the statistics of the others.
+        self.assertEqual(result["execution_count"], 2)
+        self.assertIsNone(result["by_automation"]["dst"]["avg_execution_ms"])
+        self.assertEqual(result["durations_ms"], [1000])
 
     def test_summary_is_stable_when_source_order_changes(self) -> None:
         now = datetime.fromisoformat("2026-10-25T12:00:00+01:00")

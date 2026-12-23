@@ -66,7 +66,7 @@ class AutomationAnalyzerOptionsFlow(OptionsFlow):
         if user_input is not None:
             data = options_from_input(user_input, options)
             if user_input.get(CONF_SEND_TEST):
-                await async_send_test(self.hass, notification_config(data))
+                async_send_test(self.hass, notification_config(data))
             return self.async_create_entry(data=data)
         config = notification_config(options)
         schema: dict[Any, Any] = {

@@ -203,13 +203,13 @@ async def test_summary_uses_the_loaded_time_zone(hass, hass_ws_client, monkeypat
     assert entry.runtime_data.coordinator.restricted["health_score"] is not None
 
 
-async def test_shown_notification_reads_what_core_shows(hass):
-    """Contract with Home Assistant: without its internal list nothing would be rewritten."""
-    persistent_notification.async_create(hass, "message", title="title", notification_id="contract")
-    shown = notifications.shown_notification(hass, "contract")
-    assert (shown["title"], shown["message"]) == ("title", "message")
-    persistent_notification.async_dismiss(hass, "contract")
-    assert notifications.shown_notification(hass, "contract") is None
+async def test_on_screen_reads_what_core_shows(hass):
+    """Contract with Home Assistant: without its internal list a closed notification is not noticed."""
+    assert not notifications._on_screen(hass)
+    persistent_notification.async_create(hass, "message", title="title", notification_id=notifications.NOTIFICATION_ID)
+    assert notifications._on_screen(hass)
+    persistent_notification.async_dismiss(hass, notifications.NOTIFICATION_ID)
+    assert not notifications._on_screen(hass)
 
 
 def test_served_file_never_leaves_the_www_folder(hass):

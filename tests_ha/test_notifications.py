@@ -242,6 +242,7 @@ async def test_notify_services_missing_and_failing_are_skipped_with_a_repair(has
     _phone(hass, "mobile_app_broken", fail=True)
     hass.states.async_set("automation.porch", "unavailable", {"id": "porch", "friendly_name": "Porch"})
     entry = await _setup(hass, {notifications.CONF_NOTIFY_SERVICES: ["mobile_app_broken", "mobile_app_gone", "mobile_app_good"]})
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert NOTIFICATION in _shown(hass)
     assert len(good) == 1 and good[0].data["title"].startswith("Automation Analyzer:")
     # Names only reach the phones the administrator chose.

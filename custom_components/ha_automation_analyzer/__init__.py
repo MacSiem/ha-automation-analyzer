@@ -59,7 +59,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             user = await hass.auth.async_get_user(call.context.user_id)
             if user is None:
                 raise UnknownUser(context=call.context)
-            if not user.is_admin:
+            if not user.is_active or not user.is_admin:
                 raise Unauthorized(context=call.context)
         entry = websocket_api.loaded_entry(hass)
         if entry is None:
@@ -85,6 +85,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfig
     runtime = RuntimeData(coordinator=coordinator)
     entry.runtime_data = runtime
     try:
+        coordinator.notifier.async_listen()
         await frontend.async_register_static(hass)
         # One source of the card (the newer of the integration's copy and a Dashboard
         # download), followed while HA runs; the panel imports the same module.
@@ -105,6 +106,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfig
         await _async_unload_forwarded_platforms(hass, entry)
         await frontend.async_discard(hass, runtime.frontend)
         runtime.frontend = None
+        await coordinator.notifier.async_stop()
         await coordinator.async_shutdown()
         raise
     return True
@@ -131,7 +133,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfi
         return False
     await frontend.async_unregister(hass, entry.runtime_data.frontend)
     entry.runtime_data.frontend = None
+    await entry.runtime_data.coordinator.notifier.async_stop()
     if entry.disabled_by is not None:
+        # Nobody updates them any more; the memory stays for when it is enabled again.
+        notifications.dismiss(hass)
+        ir.async_delete_issue(hass, DOMAIN, notifications.ISSUE_NOTIFY_SERVICE_MISSING)
         # Disabled: hand the card back to the Dashboard download (if any), as on removal.
         await _async_hand_back_card(hass)
     return True
