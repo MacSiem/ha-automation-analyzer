@@ -408,7 +408,7 @@ test('counted words use the right Polish and English form', async t => {
   const card = shell.mount(hassFor({ language: 'pl', answers: { [`${DOMAIN}/summary`]: async () => ({ ...summary(3), by_automation: { porch: { trace_count: 3, today_count: 0, error_count: 2, avg_execution_ms: 5 } } }) } }), { auto_refresh: false, default_tab: 'optimization' });
   await loaded(card);
   await card._loadTraceStatistics({ force: true });
-  assert.match(text(card.shadowRoot.querySelector('.badge-error')), /^2 błędy w zachowanych trasach$/);
+  assert.match(text(card.shadowRoot.querySelector('.badge-error')), /^2 błędy w zachowanych śladach$/);
   assert.match(text(card.shadowRoot.querySelector('.subtitle')), /1 automatyzacja$/);
   card._timelineComparison = { status: 'available', data: { run: { classification: 'slower', delta_ms: 5 }, nodes: { reached_later: [1], reached_earlier: [1, 2], added: [1, 2, 3, 4, 5], removed: [] } } };
   assert.match(card._renderTimelineComparison(), /później: 1 krok · wcześniej: 2 kroki · dodano: 5 kroków/);
@@ -468,4 +468,30 @@ test('narrow compact card: the default name gives its room to the value, a chose
 test('texts name Home Assistant menus as Home Assistant does', () => {
   const own = source.slice(source.indexOf('/* END LOCAL CHART.JS */'));
   assert.doesNotMatch(own, /\bw Ustawienia|(?<!menu )(?<!oraz )Ustawienia →/);
+});
+
+test('Polish calls traces "ślady", the word Home Assistant uses', () => {
+  const own = source.slice(source.indexOf('/* END LOCAL CHART.JS */'));
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  for (const content of [own, readme]) {
+    assert.doesNotMatch(content, /(?<!\p{L})tras(a|y|ę|ą|om|ami|ach|ie)?(?!\p{L})/iu);
+    assert.match(content, /śladów/);
+  }
+});
+
+test('a unit in a label keeps its case: "860 ms", never "860 MS"', async t => {
+  const shell = shellFor(t);
+  const answer = { ...summary(3), by_automation: { porch: { trace_count: 3, today_count: 0, error_count: 2, avg_execution_ms: 860 } } };
+  for (const default_tab of ['overview', 'performance', 'optimization']) {
+    const card = shell.mount(hassFor({ answers: { [`${DOMAIN}/summary`]: async () => answer } }), { auto_refresh: false, default_tab });
+    await loaded(card);
+    await card._loadTraceStatistics({ force: true });
+    const labels = [...card.shadowRoot.querySelectorAll('.badge, .tag, .tl-badge, .stat-label, th')];
+    for (const label of labels) if (/\d\s*(ms|s|min|h)\b/.test(text(label))) assert.ok(label.classList.contains('aa-unit'), text(label));
+    if (default_tab === 'optimization') assert.equal(text(card.shadowRoot.querySelector('.badge.aa-unit')), '860 ms');
+    const css = [...card.shadowRoot.querySelectorAll('style')].map(style => style.textContent).join('');
+    assert.match(css, /\.badge\.aa-unit \{ text-transform:none; \}/);
+    assert.match(css, /\.badge, \.tag \{[^}]*text-transform: uppercase/, 'other labels look as before');
+    card.remove();
+  }
 });

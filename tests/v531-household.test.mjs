@@ -153,7 +153,7 @@ for (const source of SOURCES) {
       await flushTurns(20);
       assert.equal(root.getElementById('trace-stats-load'), null, `${tab}: Load trace statistics is hidden`);
       assert.deepEqual([...root.querySelectorAll('button[disabled]:not(.pagination-btn)')].map(node => node.id || node.className), [], `${tab}: no disabled administrator control`);
-      if (tab === 'performance') assert.match(root.textContent, /Statystyki tras wymagają konta administratora Home Assistanta\./);
+      if (tab === 'performance') assert.match(root.textContent, /Statystyki śladów wymagają konta administratora Home Assistanta\./);
       if (tab === 'optimization') {
         const garage = [...root.querySelectorAll('.auto-item')].find(item => item.textContent.includes('garage') && item.querySelector('.badge-info'));
         assert.ok(garage, 'the disabled automation is listed with its badge');
@@ -162,7 +162,7 @@ for (const source of SOURCES) {
     }
     const note = root.querySelector('[data-aa-admin-only="timeline"]');
     assert.ok(note, 'Timeline explains that traces are for administrators');
-    assert.equal(note.textContent.trim(), 'Dostęp do tras wymaga konta administratora Home Assistanta. Pozostałe zakładki pokazują automatyzacje na podstawie ich stanów.');
+    assert.equal(note.textContent.trim(), 'Dostęp do śladów wymaga konta administratora Home Assistanta. Pozostałe zakładki pokazują automatyzacje na podstawie ich stanów.');
     assert.equal(root.getElementById('tl-auto-select'), null);
     await card._toggleAutomation('automation.garage', true);
     shell.advanceClock(120_000);

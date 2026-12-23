@@ -141,10 +141,10 @@ skopiuj folder `custom_components/ha_automation_analyzer` do
 
 - **Instalacja z HACS jako Dashboard (sama karta)?** Nic się nie zmienia. Ten
   wpis działa dalej i jak dotąd dostaje aktualizacje w HACS. Sama karta analizuje
-  automatyzacje i na żądanie wczytuje statystyki tras z Home Assistant, jak
+  automatyzacje i na żądanie wczytuje statystyki śladów z Home Assistant, jak
   dotychczas.
 - **Dodatkowe funkcje integracji** (panel boczny dla administratorów, statystyki
-  tras liczone przez Home Assistant i odświeżane automatycznie, czujniki liczników,
+  śladów liczone przez Home Assistant i odświeżane automatycznie, czujniki liczników,
   dzięki którym domownicy widzą podsumowanie w małych rozmiarach karty, akcja i
   przycisk **Odśwież analizę**) są opcjonalne (jak dodać: ostatni akapit tej
   sekcji). Gdy zainstalowane są obie, karta ładuje się z dokładnie jednej –

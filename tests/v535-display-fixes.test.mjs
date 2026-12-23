@@ -6,7 +6,7 @@
 // 3. counted phrases use the right plural (EN one/other, PL one/few/many);
 // 4. timeline step labels are readable words in the card language, with the
 //    full label as a tooltip;
-// 5. Polish uses "trasy", never "Trace"; no claim that restarts clear traces;
+// 5. Polish uses "ślady", never "Trace"; no claim that restarts clear traces;
 // 6. no internal source ids in the card;
 // 7. household members get no administrator hint, no action they cannot take,
 //    and nobody gets a page row for a single page;
@@ -135,11 +135,11 @@ test('4: timeline step labels are readable words in the card language with the f
   assert.doesNotMatch(html, /Action|repeat\/sequence/);
 });
 
-test('5 + 8: Polish hint says "Trasy", no restart claim; intro is plain sentences in both languages', async t => {
+test('5 + 8: Polish hint says "Ślady", no restart claim; intro is plain sentences in both languages', async t => {
   const pl = await mount(t, { language: 'pl' });
   const plText = pl.root.textContent;
-  assert.match(plText, /Trasy są dostępne tylko dla administratora/);
-  assert.doesNotMatch(plText, /Trace są|czyszczone po restarcie/);
+  assert.match(plText, /Ślady są dostępne tylko dla administratora/);
+  assert.doesNotMatch(plText, /Trace są|\btras(y|ach)?\b|czyszczone po restarcie/);
   assert.match(pl.root.querySelector('.intro-headline').textContent, /Znajdź wolne, nieudane i podejrzane automatyzacje\./);
   const en = await mount(t, { language: 'en' });
   assert.doesNotMatch(en.root.textContent, /cleared on restart/);
@@ -167,9 +167,9 @@ test('7: household gets no stored_traces hint and no "load statistics" action; o
     assert.equal(household.root.querySelector('#trace-storage-notice'), null, `${language}: no administrator hint`);
     for (const tab of ['overview', 'performance', 'optimization']) {
       household.card.setActiveTab(tab); await flushTurns();
-      assert.doesNotMatch(household.root.textContent, /Load trace statistics|Wczytaj statystyki tras|too few runs|zbyt mało uruchomień/, `${language} ${tab}`);
+      assert.doesNotMatch(household.root.textContent, /Load trace statistics|Wczytaj statystyki śladów|too few runs|zbyt mało uruchomień/, `${language} ${tab}`);
     }
-    assert.match(household.root.textContent, language === 'pl' ? /Statystyki tras są dostępne dla administratora Home Assistanta\./ : /Trace statistics are available to Home Assistant administrators\./);
+    assert.match(household.root.textContent, language === 'pl' ? /Statystyki śladów są dostępne dla administratora Home Assistanta\./ : /Trace statistics are available to Home Assistant administrators\./);
     assert.equal(household.root.querySelectorAll('.pagination').length, 0, `${language}: no page row for one disabled automation`);
     const admin = await mount(t, { language, extra: disabled, config: { show_disabled: true } });
     assert.ok(admin.root.querySelector('#trace-storage-notice'), `${language}: the administrator keeps the hint`);

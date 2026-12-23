@@ -2480,6 +2480,7 @@ const _AA_READABLE_CSS_V536 = `
 .health-circle.poor { background:#b91c1c; }
 .trace-stats-copy,.tl-tip,.loading-toast,.trace-notice-global .detail { color:var(--bento-text); }
 :host(.bento-dark) .filter-bar select,:host(.bento-dark) .page-size-select,:host(.bento-dark) .tl-select-bar select { background:var(--bento-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23cbd5e1'/%3E%3C/svg%3E") no-repeat right 8px center !important; }
+.badge.aa-unit { text-transform:none; }
 .opt-stat.warn .opt-stat-label { color:var(--aa-warn-text,#92400e); }
 .opt-stat.error .opt-stat-label { color:var(--aa-error-text,#991b1b); }
 .opt-stat.info .opt-stat-label { color:var(--aa-info-text,#1e40af); }
@@ -3077,8 +3078,8 @@ function aaAxisLabelCallback(value) {
 
 // 5.3.5: chart sources in plain words; the internal ids stay in the data model.
 const _AA_SOURCE_LABELS = {
-  'home_assistant.aa_trace_summary_v1': { pl: 'zachowane trasy automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
-  'home_assistant.trace_ws_v1': { pl: 'zachowane trasy automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
+  'home_assistant.aa_trace_summary_v1': { pl: 'zachowane ślady automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
+  'home_assistant.trace_ws_v1': { pl: 'zachowane ślady automatyzacji w Home Assistant', en: 'automation traces kept by Home Assistant' },
   'home_assistant.automation_configuration': { pl: 'konfiguracja automatyzacji w Home Assistant', en: 'automation configuration in Home Assistant' }
 };
 function aaSourceLabel(source, lang) {
@@ -3563,7 +3564,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         healthNoAutomations: 'Brak automatyzacji do oceny',
         healthNoAutomationsHint: 'Ocena pojawi si\u0119, gdy w Home Assistancie b\u0119dzie co najmniej jedna automatyzacja.',
         healthUnavailable: 'Ocena chwilowo niedost\u0119pna',
-        healthUnavailableHint: 'Nie uda\u0142o si\u0119 odczyta\u0107 tras automatyzacji. Spr\u00f3buj ponownie za chwil\u0119.',
+        healthUnavailableHint: 'Nie uda\u0142o si\u0119 odczyta\u0107 śladów automatyzacji. Spr\u00f3buj ponownie za chwil\u0119.',
         noAutomationsMatching: 'Brak automatyzacji pasuj\u0105cych do filtr\u00f3w',
         totalLabel: '\u0141\u0105cznie',
         active: 'Aktywnych',
@@ -3573,7 +3574,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         unavailableBannerHousehold: 'Same stany nie wskazują przyczyny. Administrator może sprawdzić Problemy i log Home Assistanta.',
         showUnavailable: 'Pokaż niedostępne',
         showAllAutomations: 'Pokaż wszystkie',
-        errorsLabel: 'B\u0142\u0119dy w trasach',
+        errorsLabel: 'B\u0142\u0119dy w śladach',
         searchPlaceholder: 'Szukaj automatyzacji\u2026',
         runsTodayOption: 'Zachowane dzi\u015B',
         executionTime: 'Czas wykonania',
@@ -3589,14 +3590,14 @@ class HAAutomationAnalyzer extends HTMLElement {
         enableButton: 'W\u0142\u0105cz',
         withErrors: 'Z b\u0142\u0119dami',
         disabledAutomations: 'Wy\u0142\u0105czone automatyzacje',
-        tracesNotice: 'Domy\u015blnie HA przechowuje tylko <strong>5 ostatnich tras</strong> na automatyzacj\u0119. Starsze uruchomienia nie s\u0105 wtedy widoczne. Limit mo\u017cesz zwi\u0119kszy\u0107 przez <code>stored_traces</code> w konfiguracji automatyzacji.',
-        tracesNoticeDetail: '\u2139\uFE0F Trasy s\u0105 dost\u0119pne tylko dla administratora Home Assistanta i pozostaj\u0105 lokalnie w przegl\u0105darce.',
+        tracesNotice: 'Domy\u015blnie HA przechowuje tylko <strong>5 ostatnich śladów</strong> na automatyzacj\u0119. Starsze uruchomienia nie s\u0105 wtedy widoczne. Limit mo\u017cesz zwi\u0119kszy\u0107 przez <code>stored_traces</code> w konfiguracji automatyzacji.',
+        tracesNoticeDetail: '\u2139\uFE0F Ślady s\u0105 dost\u0119pne tylko dla administratora Home Assistanta i pozostaj\u0105 lokalnie w przegl\u0105darce.',
         closeButton: 'Zamknij',
         loadingData: '\u0141adowanie danych...',
         never: 'nigdy',
         todayCount: 'Zachowane uruchomienia dzi\u015B',
         averageTime: '\u015Aredni czas',
-        noFailedLabel: '\u2705 Brak b\u0142\u0119d\u00f3w w zachowanych trasach',
+        noFailedLabel: '\u2705 Brak b\u0142\u0119d\u00f3w w zachowanych śladach',
         noDisabledLabel: '\u2705 Brak wy\u0142\u0105czonych automatyzacji',
         noStaleLabel: '\u2705 Wszystkie automatyzacje by\u0142y ostatnio aktywne',
         sevenDays: '7 dni',
@@ -3606,19 +3607,19 @@ class HAAutomationAnalyzer extends HTMLElement {
         state: 'Stan',
         descending: 'Malejąco',
         ascending: 'Rosnąco',
-        traceStatsAdminOnlyEmpty: 'Statystyki tras są dostępne dla administratora Home Assistanta.',
-        noDailyTraceData: 'Wczytaj statystyki tras, aby zobaczy\u0107 zachowane wykonania z ostatnich 14 dni.',
-        noTraceOptimizationData: 'Wczytaj statystyki tras, aby oceni\u0107 czasy i b\u0142\u0119dy w zachowanych wykonaniach.',
-        noRetainedActivityData: 'Wczytaj statystyki tras w zak\u0142adce Wydajno\u015B\u0107 lub Optymalizacja, aby por\u00f3wna\u0107 zachowane wykonania.',
+        traceStatsAdminOnlyEmpty: 'Statystyki śladów są dostępne dla administratora Home Assistanta.',
+        noDailyTraceData: 'Wczytaj statystyki śladów, aby zobaczy\u0107 zachowane wykonania z ostatnich 14 dni.',
+        noTraceOptimizationData: 'Wczytaj statystyki śladów, aby oceni\u0107 czasy i b\u0142\u0119dy w zachowanych wykonaniach.',
+        noRetainedActivityData: 'Wczytaj statystyki śladów w zak\u0142adce Wydajno\u015B\u0107 lub Optymalizacja, aby por\u00f3wna\u0107 zachowane wykonania.',
         systemHealthScope: 'Na podstawie stan\u00f3w i dost\u0119pnych danych',
         statistics: 'Statystyki',
         avgTimeLabel: '\u015Ar. zachowanego wykonania',
         withTimeData: 'Zachowanych zako\u0144czonych',
         retainedRuns: 'Zachowane wykonania',
         triggerTypes: 'Typ\u00f3w wyzwalaczy',
-        noSlowAutomations: '\u2705 Brak wolnych automatyzacji w zachowanych trasach',
+        noSlowAutomations: '\u2705 Brak wolnych automatyzacji w zachowanych śladach',
         slowAutomationsTitle: '\u26A0\uFE0F Wolne zachowane wykonania (&gt;800ms)',
-        failedAutomationsTitle: '\u274C B\u0142\u0119dy w zachowanych trasach',
+        failedAutomationsTitle: '\u274C B\u0142\u0119dy w zachowanych śladach',
         disabledAutomationsTitle: '\u23F8\uFE0F Wy\u0142\u0105czone automatyzacje',
         inactiveAutomationsTitle: '\uD83D\uDCA4 Nieaktywne automatyzacje (&gt;30 dni)',
         slowStat: 'Wolnych (&gt;800ms)',
@@ -3640,10 +3641,10 @@ class HAAutomationAnalyzer extends HTMLElement {
         systemHealth: 'Stan systemu automatyzacji',
         tabTimeline: 'Oś czasu',
         timelineTitle: 'Linia czasu automatyzacji',
-        timelineSelectPrompt: 'Wybierz automatyzację, aby zobaczyć jej ostatnią trasę wykonania.',
-        timelineLoadError: 'Nie można pobrać danych trasy.',
-        timelineNoTrace: 'Brak zachowanej trasy dla tej automatyzacji.',
-        timelineLoading: 'Pobieranie trasy…',
+        timelineSelectPrompt: 'Wybierz automatyzację, aby zobaczyć jej ostatni ślad wykonania.',
+        timelineLoadError: 'Nie można pobrać danych śladu.',
+        timelineNoTrace: 'Brak zachowanego śladu dla tej automatyzacji.',
+        timelineLoading: 'Pobieranie śladu…',
         timelinePass: 'OK',
         timelineFail: 'Błąd',
         timelineSkipped: 'Pominięto',
@@ -3655,14 +3656,14 @@ class HAAutomationAnalyzer extends HTMLElement {
         timelineCompare: 'Porównaj',
         timelineComparing: 'Porównywanie…',
         timelineExport: 'Eksport diagnostyczny',
-        traceStatsLoad: 'Wczytaj statystyki tras',
-        traceStatsReload: 'Odśwież statystyki tras',
-        traceStatsLoading: 'Wczytywanie statystyk tras…',
-        traceStatsHint: 'Po zainstalowaniu integracji statystyki tras są odświeżane automatycznie dla administratora, gdy odświeżanie jest włączone.',
-        traceStatsLoaded: 'Wczytano podsumowania tras',
-        traceStatsTruncated: 'Przechowywanych jest {total} tras; statystyki obejmują {shown} najnowszych.',
-        traceStatsNoData: 'Home Assistant nie przechowuje obecnie żadnych podsumowań tras.',
-        traceStatsAdmin: 'Statystyki tras wymagają konta administratora Home Assistanta.',
+        traceStatsLoad: 'Wczytaj statystyki śladów',
+        traceStatsReload: 'Odśwież statystyki śladów',
+        traceStatsLoading: 'Wczytywanie statystyk śladów…',
+        traceStatsHint: 'Po zainstalowaniu integracji statystyki śladów są odświeżane automatycznie dla administratora, gdy odświeżanie jest włączone.',
+        traceStatsLoaded: 'Wczytano podsumowania śladów',
+        traceStatsTruncated: 'Przechowywanych jest {total} śladów; statystyki obejmują {shown} najnowszych.',
+        traceStatsNoData: 'Home Assistant nie przechowuje obecnie żadnych podsumowań śladów.',
+        traceStatsAdmin: 'Statystyki śladów wymagają konta administratora Home Assistanta.',
       },
       en: {
         title: 'Automation Analyzer',
@@ -4321,12 +4322,12 @@ class HAAutomationAnalyzer extends HTMLElement {
   _timelineMessage(status, code = null) {
     if (status === 'permission_denied' || status === 'unknown_role') {
       return this._lang === 'pl'
-        ? 'Dostęp do tras wymaga konta administratora Home Assistanta.'
+        ? 'Dostęp do śladów wymaga konta administratora Home Assistanta.'
         : 'Automation traces require a Home Assistant administrator account.';
     }
     if (status === 'malformed') {
       return this._lang === 'pl'
-        ? 'Home Assistant zwrócił nieobsługiwany format trasy. Dane zostały bezpiecznie odrzucone.'
+        ? 'Home Assistant zwrócił nieobsługiwany format śladu. Dane zostały bezpiecznie odrzucone.'
         : 'Home Assistant returned an unsupported trace format. The data was safely rejected.';
     }
     if (status === 'no_data') return this._t.timelineNoTrace;
@@ -4525,10 +4526,10 @@ class HAAutomationAnalyzer extends HTMLElement {
     if (diagnostic.status === 'unavailable') return { status: 'no_data', serialized: '' };
     const pl = this._lang === 'pl';
     const included = [pl ? 'Anonimowy stan wykonania, zmierzone czasy i ścieżki kroków' : 'Anonymous run state, measured times and step paths'];
-    if (diagnostic.comparison) included.push(pl ? 'Porównanie dwóch wybranych tras' : 'Comparison of the two selected traces');
-    const excluded = [pl ? 'Identyfikatory i nazwy automatyzacji, tras, osób oraz urządzeń' : 'Automation, run, person and device IDs and names',
+    if (diagnostic.comparison) included.push(pl ? 'Porównanie dwóch wybranych śladów' : 'Comparison of the two selected traces');
+    const excluded = [pl ? 'Identyfikatory i nazwy automatyzacji, śladów, osób oraz urządzeń' : 'Automation, run, person and device IDs and names',
       pl ? 'Tokeny, użytkownicy, adresy, zmienne, komunikaty i surowa konfiguracja' : 'Tokens, users, addresses, variables, messages and raw configuration'];
-    const sourceLimit = pl ? 'Tylko zachowane kroki wybranej trasy. Retencja HA może pomijać historię; brak czasu pozostaje null. Ten raport zawsze pomija pola identyfikujące, również po zaznaczeniu opcji prywatnych.'
+    const sourceLimit = pl ? 'Tylko zachowane kroki wybranego śladu. Retencja HA może pomijać historię; brak czasu pozostaje null. Ten raport zawsze pomija pola identyfikujące, również po zaznaczeniu opcji prywatnych.'
       : 'Only retained steps of the selected trace. HA retention may omit history; missing duration stays null. This report always excludes identifying fields, including when private fields are requested.';
     const status = diagnostic.run.duration_ms === null || diagnostic.run.state === 'running' ? 'partial' : 'success';
     const payload = { ...diagnostic, status, included, excluded, sourceLimit };
@@ -4691,7 +4692,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             automationId: stats.automationId,
             name: stats.name,
             reason: this._lang === 'pl'
-              ? `${aaPlural(errors, true, ['błąd', 'błędy', 'błędów'])} w zachowanych trasach`
+              ? `${aaPlural(errors, true, ['błąd', 'błędy', 'błędów'])} w zachowanych śladach`
               : `${errors} ${errors === 1 ? 'error' : 'errors'} in retained traces`
           });
         }
@@ -4724,7 +4725,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           automationId: stats.automationId,
           name: stats.name,
           reason: this._lang === 'pl'
-            ? `${aaPlural(errors, true, ['błąd', 'błędy', 'błędów'])} w zachowanych trasach`
+            ? `${aaPlural(errors, true, ['błąd', 'błędy', 'błędów'])} w zachowanych śladach`
             : `${errors} ${errors === 1 ? 'error' : 'errors'} in retained traces`
         });
       }
@@ -4988,7 +4989,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     const index = model.rows.indexOf(row);
     const isConfig = key === 'trigger-type';
     const caveat = isConfig ? (pl ? 'Typy odczytane z konfiguracji automatyzacji.' : 'Types read from automation configuration.')
-      : (pl ? 'Zachowane trasy mogą obejmować tylko część historii. Zero oznacza brak wykonań w tym odczycie.' : 'Retained traces may cover only part of the history. Zero means no runs in this snapshot.');
+      : (pl ? 'Zachowane ślady mogą obejmować tylko część historii. Zero oznacza brak wykonań w tym odczycie.' : 'Retained traces may cover only part of the history. Zero means no runs in this snapshot.');
     // 5.3.5: without data for this role (household, trace charts) only the
     // neutral text remains; a chart without a source has no source line.
     if (!row && this._hass?.user?.is_admin !== true) {
@@ -5828,7 +5829,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         ? slowPaginated.map(a => `
             ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
-              <span class="badge badge-warn">${aaDuration(a.avgExecutionTime, this._hass)}</span>
+              <span class="badge badge-warn aa-unit">${aaDuration(a.avgExecutionTime, this._hass)}</span>
 ${arrow}
             </div>`).join("")
         : `<div class="empty-state">${nothingToRate || (hasTraceStatistics ? this._t.noSlowAutomations : this._aaTraceEmptyV535(this._t.noTraceOptimizationData))}</div>`;

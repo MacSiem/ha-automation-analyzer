@@ -9,7 +9,8 @@
 // - no page row when every page size shows all items on one page;
 // - readable timeline step labels with the full label as a tooltip;
 // - grammatical count for unavailable automations.
-// 5.3.6: grammatical number of automations in the header.
+// 5.3.6: grammatical number of automations in the header; Polish "ślady" as in
+//   Home Assistant instead of "trasy".
 const TEXT = [
   ['Surface slow / failing / suspicious automations.', 'Find slow, failing and suspicious automations.'],
   ['<li>Overview shows total + health score + top failing.</li><li>Performance tab ranks by avg runtime.</li><li>Optimization tab suggests improvements (loops, redundant triggers).</li>',
@@ -60,7 +61,12 @@ function stepLabel(old, lang) {
   return out.join(' › ');
 }
 
-export function apply535Copy(html, { household = false, lang } = {}) {
+const TRACES_PL = [['ostatnią trasę', 'ostatni ślad'], ['zachowanej trasy', 'zachowanego śladu'], ['Pobieranie trasy', 'Pobieranie śladu'],
+  ['Trasy', 'Ślady'], ['trasy', 'ślady'], ['trasach', 'śladach'], ['tras', 'śladów']];
+const traces536 = html => TRACES_PL.reduce((out, [from, to]) => out.replace(new RegExp(`(?<![\\p{L}])${from}(?![\\p{L}])`, 'gu'), to), html);
+
+export function apply535Copy(html, options) { return traces536(copy535(html, options)); }
+function copy535(html, { household = false, lang } = {}) {
   const pl = lang ? lang === 'pl' : /Automatyzacje|automatyzacji/.test(html);
   let out = html;
   for (const [from, to, guard] of TEXT) {
