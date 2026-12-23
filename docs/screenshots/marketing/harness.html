@@ -53,17 +53,17 @@
     ['garden_irrigation', 'Garden irrigation', 'on', 13, ['time', 'numeric_state'], 2, 3, 14, 1, 1, 640],
     ['bedroom_heating_schedule', 'Bedroom heating schedule', 'on', 1.1, ['time'], 1, 2, 56, 4, 0, 210],
     ['office_presence_lights', 'Office presence lights', 'on', 0.8, ['state'], 1, 2, 132, 11, 0, 120],
-    ['sonos_doorbell_chime', 'Sonos doorbell chime', 'on', 6, ['device'], 0, 3, 23, 2, 0, 860],
+    ['doorbell_chime', 'Doorbell chime', 'on', 6, ['device'], 0, 3, 23, 2, 0, 860],
     ['away_mode_security', 'Away mode security', 'on', 30, ['zone'], 1, 5, 6, 0, 0, 420],
     ['washing_machine_finished', 'Washing machine finished', 'on', 26, ['numeric_state'], 1, 2, 8, 0, 0, 160],
     ['bathroom_fan_humidity', 'Bathroom fan humidity', 'on', 3.5, ['numeric_state'], 0, 2, 64, 5, 0, 75],
     ['night_mode_all_off', 'Night mode all off', 'on', 9.5, ['time'], 0, 7, 14, 1, 0, 1120],
     ['christmas_lights_timer', 'Christmas lights timer', 'on', 7, ['sun'], 0, 2, 14, 1, 0, 130],
     ['wake_up_light_weekdays', 'Wake-up light weekdays', 'on', 5.8, ['time'], 2, 3, 10, 1, 0, 180],
-    ['vacation_lights_simulation', 'Vacation lights simulation', 'on', 24 * 47, ['time_pattern'], 1, 2, 0, 0, 0, null],
-    ['pool_pump_summer', 'Pool pump summer schedule', 'on', 24 * 112, ['time'], 1, 1, 0, 0, 0, null],
-    ['guest_wifi_qr_display', 'Guest Wi-Fi QR display', 'off', 24 * 20, ['event'], 0, 2, 0, 0, 0, null],
-    ['old_motion_porch_light', 'Porch light on motion (old sensor)', 'off', 24 * 64, ['state'], 0, 1, 0, 0, 0, null],
+    ['vacation_lights_simulation', 'Vacation lights simulation', 'on', 24 * 47, ['time_pattern'], 1, 2, 1, 0, 0, 210],
+    ['pool_pump_summer', 'Pool pump summer schedule', 'on', 24 * 112, ['time'], 1, 1, 1, 0, 0, 95],
+    ['guest_wifi_qr_display', 'Guest Wi-Fi QR display', 'off', 24 * 20, ['event'], 0, 2, 1, 0, 0, 340],
+    ['old_motion_porch_light', 'Porch light on motion (old sensor)', 'off', 24 * 64, ['state'], 0, 1, 1, 0, 0, 120],
   ];
 
   const states = {}, configs = {};
@@ -116,7 +116,8 @@
   }
   const summary = {
     schema: 'aa-trace-summary-v1', run_count: runCount, execution_count: runCount,
-    by_automation: by, daily_counts: daily, durations_ms: durations, truncated: false,
+    total_run_count: runCount, run_limit: 5000, truncated: false,
+    by_automation: by, daily_counts: daily, durations_ms: durations, unrecorded: [],
   };
 
   // Per-automation trace lists and full traces (Timeline tab).
