@@ -62,7 +62,7 @@ const summary = (count = 0) => ({ schema: 'aa-trace-summary-v1', run_count: coun
   daily_counts: Array.from({ length: 14 }, (_, index) => ({ date: `2026-08-${18 + index}`, count: 0 })), durations_ms: [] });
 const never = () => new Promise(() => {});
 // Fires the pending timers with this delay.
-const elapse = (shell, delay) => { const due = shell.timers.liveAll().filter(record => record.delay === delay); for (const record of due) { record.live = false; record.callback(); } return due.length; };
+const elapse = (shell, delay) => { const due = shell.timers.liveAll().filter(record => record.delay === delay); for (const record of due) { shell.window.clearTimeout(record.handle); record.callback(); } return due.length; };
 
 for (const language of ['en', 'pl']) for (const admin of [true, false]) for (const [name, options, words] of [
   ['starting', { state: 'STARTING' }, { en: 'Home Assistant is starting', pl: 'Home Assistant się uruchamia' }],
