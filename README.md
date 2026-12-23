@@ -218,7 +218,9 @@ Without an error count (the *Automations with errors* entity is off by default)
 the card is never green: it stays neutral, shows the number of automations and
 says that there is no error data. While Home Assistant is starting, or when the
 integration is not loaded or is disabled, the card says that instead; the full
-analyzer shows the same message above its tabs.
+analyzer shows the same message above its tabs. When the integration is removed or
+disabled while Home Assistant runs, the card goes on without it: an administrator
+can still load trace statistics on request.
 
 The summary is read from the integration's sensors, so every household member
 sees it without any administrator request. Without the integration it is

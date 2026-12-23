@@ -1,16 +1,54 @@
-"""Load a small Store file; a damaged one is kept aside instead of being overwritten."""
+"""Small Store files: never overwritten unread, and saved only when they are on the disk."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+import json
 import logging
 import os
+from pathlib import Path
 from typing import Any
 
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _read_file(path: str, version: int) -> Any:
+    """The stored data straight from the disk; None when there is no file (or an empty object)."""
+    try:
+        raw = Path(path).read_bytes()
+    except FileNotFoundError:
+        return None
+    content = json.loads(raw)
+    if content == {}:
+        return None
+    if not isinstance(content, dict) or content.get("version") != version or content.get("data") is None:
+        raise ValueError("not a file of this version")
+    return content["data"]
+
+
+class DiskStore(Store):
+    """A Store that says "no file" only when there is none.
+
+    Home Assistant lists the storage folder once, at its start, and answers
+    ``None`` from that list. A file put back from a backup while it runs would
+    look missing, and the next save would replace it.
+    """
+
+    async def async_load(self) -> Any:
+        data = await super().async_load()
+        if data is None:
+            data = await self.hass.async_add_executor_job(_read_file, self.path, self.version)
+        return data
+
+
+async def async_save_confirmed(store: Store, data: Any) -> None:
+    """Save and read back: Store only logs a write error (e.g. a full disk) and raises nothing."""
+    await store.async_save(data)
+    if await store.async_load() != data:
+        raise OSError(f"{store.key} was not written")
 
 
 async def async_load_or_set_aside(hass, store: Store, valid: Callable[[Any], bool]) -> Any:

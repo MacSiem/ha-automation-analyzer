@@ -100,7 +100,8 @@ class ReconcileTests(unittest.IsolatedAsyncioTestCase):
 
         class Store:
             def __init__(self, hass, version, key, **kwargs):
-                self.key = key
+                self.key, self.hass, self.version = key, hass, version
+                self.path = f'/nonexistent/{key}'
 
             async def async_load(self):
                 return deepcopy(stored.get(self.key))

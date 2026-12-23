@@ -2474,7 +2474,8 @@ const _AA_READABLE_CSS_V536 = `
 .tab-btn.active { color:var(--aa-link) !important; }
 .stat-value,.toggle-btn,.pagination-btn,.trace-action-btn.secondary,.filter-bar .sort-dir-btn:hover { color:var(--aa-link); }
 .trace-action-btn:not(.secondary) { background:var(--aa-fill);border-color:var(--aa-fill);color:#fff; }
-.toggle-btn:hover,.pagination-btn:hover:not([disabled]) { background:var(--aa-fill);color:#fff; }
+.toggle-btn[disabled],.toggle-btn[disabled]:hover { opacity:.6;cursor:default;background:var(--bento-card);color:var(--aa-link); }
+.toggle-btn:hover:not([disabled]),.pagination-btn:hover:not([disabled]) { background:var(--aa-fill);color:#fff; }
 .health-circle.excellent { background:#047857; }
 .health-circle.good { background:#b45309; }
 .health-circle.poor { background:#b91c1c; }
@@ -2681,6 +2682,23 @@ function aaIntegrationState(hass) {
   const value = presence === 'none' ? aaEntryRecord(hass)?.value : null;
   return value === 'not_loaded' || value === 'disabled' ? value : null;
 }
+// A card that left the page is not kept by the record of its connection.
+function aaForgetCard(card) {
+  card._entryRecord?.cards.delete(card);
+  card._entryRecord = null;
+}
+// Set up no longer or disabled while Home Assistant runs: its commands still
+// exist, but the card works on its own, as without the integration.
+const aaAlone = hass => aaPresence(hass) === 'none' && ['absent', 'disabled'].includes(aaEntryRecord(hass)?.value);
+const aaServed = hass => aaInstalled(hass) && !aaAlone(hass);
+// The integration just said that it is not loaded: is it removed, disabled or failing?
+async function aaRecheckEntry(card) {
+  if (aaPresence(card._hass) !== 'none') return;
+  const record = aaEntryRecord(card._hass);
+  if (record?.value === 'loaded') record.next = 0;
+  aaAskEntry(card);
+  await aaEntryRecord(card._hass)?.wire;
+}
 function aaAskEntry(card) {
   const hass = card._hass, presence = aaPresence(hass);
   let record = aaEntryRecord(hass);
@@ -2691,22 +2709,23 @@ function aaAskEntry(card) {
   }
   if (!card.isConnected || aaStarting(hass) || !aaCanAsk(hass)) return;
   if (!record) {
-    record = { userId: hass.user.id, value: null, failures: 0, next: 0, wire: false, installed: null, cards: new Set() };
+    record = { userId: hass.user.id, value: null, failures: 0, next: 0, wire: null, installed: null, cards: new Set() };
     aaEntryRecords.set(hass.connection, record);
   }
+  if (card._entryRecord !== record) { aaForgetCard(card); card._entryRecord = record; }
   record.cards.add(card);
   if (record.wire) return;
   const installed = aaInstalled(hass);
   if (record.installed !== null && record.installed !== installed) record.next = 0;
   if (Date.now() < record.next) return;
-  record.wire = true; record.installed = installed;
+  record.installed = installed;
   const tell = method => {
     for (const item of [...record.cards]) {
       if (!item.isConnected) record.cards.delete(item);
       else if (aaEntryRecord(item._hass) === record) item[method]();
     }
   };
-  _aaDeadline(Promise.resolve().then(() => hass.callWS({ type: 'config_entries/get', domain: AA_DOMAIN })), 10000).then(list => {
+  record.wire = _aaDeadline(Promise.resolve().then(() => hass.callWS({ type: 'config_entries/get', domain: AA_DOMAIN })), 10000).then(list => {
     if (!Array.isArray(list)) throw new Error('invalid');
     record.value = aaEntryState(list);
     record.failures = 0;
@@ -2716,14 +2735,14 @@ function aaAskEntry(card) {
     const delay = Math.min(120000, 5000 * 2 ** Math.min(record.failures++, 5));
     record.next = Date.now() + delay;
     setTimeout(() => tell('_askEntry'), delay + 50);
-  }).finally(() => { record.wire = false; tell('_entryAnswered'); });
+  }).finally(() => { record.wire = null; tell('_entryAnswered'); });
 }
 // [administrator, household member]; a member never reads what only an administrator can do.
 const AA_STATE_TEXTS = {
   starting: { en: ['Home Assistant is starting. The automations appear when it is ready.'], pl: ['Home Assistant się uruchamia. Automatyzacje pojawią się, gdy będzie gotowy.'] },
   not_loaded: {
-    en: ['Automation Analyzer is not loaded. In Settings → Devices & services, find “Automation Analyzer” and add, enable or reload it.', 'Automation Analyzer is not loaded. Ask an administrator to check the integration.'],
-    pl: ['Automation Analyzer nie jest załadowany. W menu Ustawienia → Urządzenia oraz usługi znajdź integrację „Automation Analyzer” i dodaj ją, włącz albo przeładuj.', 'Automation Analyzer nie jest załadowany. Poproś administratora o sprawdzenie integracji.'] },
+    en: ['Automation Analyzer is not loaded. In Settings → Devices & services, find “Automation Analyzer” and choose Reload.', 'Automation Analyzer is not loaded. Ask an administrator to check the integration.'],
+    pl: ['Automation Analyzer nie jest załadowany. W menu Ustawienia → Urządzenia oraz usługi znajdź integrację „Automation Analyzer” i wybierz „Wczytaj ponownie”.', 'Automation Analyzer nie jest załadowany. Poproś administratora o sprawdzenie integracji.'] },
   disabled: {
     en: ['Automation Analyzer is disabled. In Settings → Devices & services, enable “Automation Analyzer”.', 'Automation Analyzer is disabled. Ask an administrator to enable the integration.'],
     pl: ['Automation Analyzer jest wyłączony. W menu Ustawienia → Urządzenia oraz usługi włącz integrację „Automation Analyzer”.', 'Automation Analyzer jest wyłączony. Poproś administratora o włączenie integracji.'] },
@@ -2793,6 +2812,16 @@ function aaSummaryData(hass, now = Date.now()) {
     }
   }
   return aaStateCounts(states, now);
+}
+// What the integration's entities say now; a newer analysis changes at least one.
+const AA_FAILED_SHOWN_MS = 360000;
+function aaAnalysisMarks(hass) {
+  const marks = {};
+  for (const id of aaEntities(hass)?.own || []) {
+    const state = hass.states?.[id];
+    if (state && !id.startsWith('button.') && !['unavailable', 'unknown'].includes(state.state)) marks[id] = `${state.state}|${state.last_updated ?? ''}`;
+  }
+  return marks;
 }
 function aaStateCounts(states, now) {
   let total = 0, unavailable = 0, stale = 0;
@@ -3142,6 +3171,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._toolId = this.tagName.toLowerCase().replace('ha-', '');
     this.currentTab = "overview";
     this.automationStats = new Map();
+    this._toggleBusy = new Set();
     this.executionTimes = [];
     this.triggerTypes = new Map();
     this.failedAutomations = new Map();
@@ -3374,7 +3404,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._askEntry();
     const integration = aaIntegrationState(hass), installed = aaInstalled(hass);
     const integrationChanged = this._integrationShown !== integration;
-    const ready = (this._integrationShown && !integration) || (previousHass && installed && !aaInstalled(previousHass));
+    const ready = (this._integrationShown && !integration) || (previousHass && installed && !aaInstalled(previousHass)) || this._servedAgain();
     if (timelineInvalidated || traceSnapshotChanged || traceTimezoneChanged || languageChanged || displayLocaleChanged || integrationChanged) this._rerenderContent();
     if (ready && this._firstHassRender) this._readAgain({ reconnected: true });
     if (hassChanged && traceSnapshotChanged && this._loadingInProgress) {
@@ -3493,7 +3523,16 @@ class HAAutomationAnalyzer extends HTMLElement {
   _entryAnswered() {
     if (!this._hass || !this.isConnected) return;
     if (this._isSmall()) this._renderSmall();
-    else if (this._integrationShown !== aaIntegrationState(this._hass)) this._rerenderContent();
+    else {
+      if (this._integrationShown !== aaIntegrationState(this._hass)) this._rerenderContent();
+      if (this._servedAgain() && this._firstHassRender) this._readAgain({ reconnected: true });
+    }
+  }
+  // True once when the integration is back after it was removed or disabled.
+  _servedAgain() {
+    const before = this._served;
+    this._served = aaServed(this._hass);
+    return before === false && this._served;
   }
 
   // The connection came back, the integration is loaded again or the page is
@@ -4225,7 +4264,12 @@ class HAAutomationAnalyzer extends HTMLElement {
     const hass = this._hass;
     const previousEntity = hass.states?.[entityId];
     const previousState = previousEntity?.state;
+    // One request at a time for each automation; its button is off meanwhile.
+    if (this._toggleBusy.has(entityId)) return;
+    const focused = this.shadowRoot.activeElement?.dataset?.entityId === entityId;
+    this._toggleBusy.add(entityId);
     this._message = null;
+    this._rerenderContent();
     try {
       await _aaDeadline(hass.callService("automation", enable ? "turn_on" : "turn_off", {
         entity_id: entityId
@@ -4260,7 +4304,12 @@ class HAAutomationAnalyzer extends HTMLElement {
       // happen after the service executed, so they cannot prove rejection.
       const rejected = ['unauthorized', 'service_not_found', 'invalid_format'].includes(_aaErrorCode(_error));
       this._message = { code: rejected ? 'toggleRejected' : 'toggleUnconfirmed', name: this.automationStats.get(entityId)?.name || entityId };
-      this._rerenderContent();
+    } finally {
+      this._toggleBusy.delete(entityId);
+      if (this.isConnected && !this._isSmall()) {
+        this._rerenderContent();
+        if (focused && !this.shadowRoot.activeElement) [...this.shadowRoot.querySelectorAll('.toggle-btn')].find(button => button.dataset.entityId === entityId)?.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -4612,11 +4661,11 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   _scheduleTraceStatistics(delay = 60000) {
     if (this._traceStatsTimer || this._isSmall() || !this.isConnected || !this._isAutoRefreshEnabled()
-      || this._hass?.user?.is_admin !== true || !aaInstalled(this._hass)) return;
+      || this._hass?.user?.is_admin !== true || !aaServed(this._hass)) return;
     this._traceStatsTimer = setTimeout(async () => {
       this._traceStatsTimer = null;
       // Without the integration nothing is scheduled; its return schedules again (_readAgain).
-      if (!this.isConnected || !this._isAutoRefreshEnabled() || this._hass?.user?.is_admin !== true || !aaInstalled(this._hass)) return;
+      if (!this.isConnected || !this._isAutoRefreshEnabled() || this._hass?.user?.is_admin !== true || !aaServed(this._hass)) return;
       if (!document.hidden && !aaStarting(this._hass)) await this._loadTraceStatistics({ automatic: true });
       this._scheduleTraceStatistics();
     }, delay);
@@ -4768,12 +4817,20 @@ class HAAutomationAnalyzer extends HTMLElement {
     let changed = !options.automatic;
     if (!options.automatic) this.render();
     try {
-      const hasServerSummary = Array.isArray(token.hass.config?.components)
-        && token.hass.config.components.includes('ha_automation_analyzer');
-      const capability = hasServerSummary
-        ? await _aaRequestServerSummary({ hass: token.hass, signal: token.controller.signal })
-        : await _aaRequestTraceList({ hass: token.hass, global: true, signal: token.controller.signal });
+      const onItsOwn = () => _aaRequestTraceList({ hass: token.hass, global: true, signal: token.controller.signal });
+      let capability = aaServed(token.hass)
+        ? await _aaRequestServerSummary({ hass: token.hass, signal: token.controller.signal }) : await onItsOwn();
       if (!this._isTraceStatsActive(token)) return;
+      if (capability.status === 'not_loaded') {
+        await aaRecheckEntry(this);
+        if (!this._isTraceStatsActive(token)) return;
+        if (aaAlone(this._hass)) {
+          // On its own the card reads all traces only when somebody asks for them.
+          if (options.automatic) return;
+          capability = await onItsOwn();
+          if (!this._isTraceStatsActive(token)) return;
+        }
+      }
       const valid = capability.status === 'available' || capability.status === 'no_data';
       // One failed automatic read keeps the last good answer for ten minutes;
       // an earlier failure is replaced by the current one (5.3.6).
@@ -5848,7 +5905,7 @@ ${arrow}
             ${listItem(a.automationId)}
               <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
               <span class="badge badge-info">${this._t.disabledBadge}</span>
-              ${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable">${this._t.enableButton}</button>` : ''}
+              ${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable"${this._toggleBusy.has(a.id) ? ' disabled' : ''}>${this._t.enableButton}</button>` : ''}
 ${arrow}
             </div>`).join("")
         : `<div class="empty-state">${!starting && !this.config.show_disabled ? this._t.disabledNotIncluded : nothingToRate || this._t.noDisabledLabel}</div>`;
@@ -6781,7 +6838,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
   // A refresh re-reads counts; it changes nothing, so it needs no confirmation.
   _smallActions() {
     const hass = this._hass;
-    if (hass?.user?.is_admin !== true || !hass.services?.[AA_DOMAIN]?.refresh) return [];
+    if (hass?.user?.is_admin !== true || !hass.services?.[AA_DOMAIN]?.refresh || aaAlone(hass)) return [];
     const pl = this._lang === 'pl';
     return [{ id: 'refresh', label: pl ? 'Odśwież analizę' : 'Refresh analysis', icon: 'mdi:refresh', disabled: !!this._smallRefreshBusy }];
   }
@@ -6829,9 +6886,12 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     refocus?.focus({ preventScroll: true });
   }
 
-  // Why the last refresh failed; over as soon as a newer analysis is there.
+  // Why the last refresh failed; over as soon as a newer analysis is there. Any
+  // entity of the integration shows one; when the last analysis entity is
+  // disabled and no count changes, the next regular analysis has run by then.
   _smallFailedNow() {
-    if (this._smallFailed && aaSummaryData(this._hass).checked !== this._smallFailed.checked) this._smallFailed = null;
+    const failed = this._smallFailed;
+    if (failed && (Date.now() >= failed.until || Object.entries(aaAnalysisMarks(this._hass)).some(([id, mark]) => failed.marks[id] !== mark))) this._smallFailed = null;
     return this._smallFailed?.code || null;
   }
 
@@ -6849,12 +6909,24 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
       failed = _aaErrorField(error, 'translation_domain') === AA_DOMAIN && _aaErrorField(error, 'translation_key') === 'not_loaded' ? 'not_loaded'
         : code === 'not_found' ? 'service_not_found' : ['timeout', 'connection_lost', 'unauthorized', 'service_not_found'].includes(code) ? code : 'refresh_failed';
     }
+    if (failed === 'not_loaded') await aaRecheckEntry(this);
     // Another person took over meanwhile: the result is not theirs.
     if (this._hass?.user?.id !== owner) return;
     this._smallRefreshBusy = false;
-    if (failed) this._smallFailed = { code: failed, checked: aaSummaryData(this._hass).checked };
+    // Removed or disabled meanwhile: the card goes on without the integration.
+    const alone = failed === 'not_loaded' && aaAlone(this._hass);
+    if (failed && !alone) {
+      const marks = aaAnalysisMarks(this._hass), timed = !marks[aaEntities(this._hass)?.lastAnalysis];
+      this._smallFailed = { code: failed, marks, until: timed ? Date.now() + AA_FAILED_SHOWN_MS : Infinity };
+      if (this._smallFailedTimer) clearTimeout(this._smallFailedTimer);
+      this._smallFailedTimer = timed && this.isConnected ? setTimeout(() => {
+        this._smallFailedTimer = null;
+        if (this.isConnected && this._isSmall()) this._renderSmall();
+      }, AA_FAILED_SHOWN_MS) : null;
+    }
     if (!this.isConnected || !this._isSmall()) return;
     this._renderSmall();
+    if (alone) return;
     const message = !failed ? (this._lang === 'pl' ? 'Analiza automatyzacji odświeżona.' : 'Automation analysis refreshed.')
       : failed === 'not_loaded' ? aaStateText(this._hass, 'not_loaded', this._lang) : aaCodeText(failed, this._lang);
     // Time to read a failure, with Home Assistant's close button; the card keeps it as well.
@@ -6873,6 +6945,9 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
   }
 
   disconnectedCallback() {
+    aaForgetCard(this);
+    if (this._smallFailedTimer) clearTimeout(this._smallFailedTimer);
+    this._smallFailedTimer = null;
     this._unbindSmall?.();
     this._unbindSmall = null;
     this._lastSmallHtml = null;

@@ -41,7 +41,7 @@ from .const import (
     STATIC_URL_BASE,
     VERSION,
 )
-from .damaged_store import async_load_or_set_aside
+from .damaged_store import DiskStore, async_load_or_set_aside
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,7 +86,7 @@ class _ResourceOwnership:
         self.lock = asyncio.Lock()
 
     def store(self) -> Store:
-        return Store(self.hass, 1, OWNERSHIP_KEY, private=True, atomic_writes=True)
+        return DiskStore(self.hass, 1, OWNERSHIP_KEY, private=True, atomic_writes=True)
 
     async def load(self) -> list[dict[str, str]]:
         data = await async_load_or_set_aside(self.hass, self.store(), _valid_receipts)

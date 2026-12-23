@@ -15,8 +15,8 @@ const read = file => readFileSync(new URL(file, root), 'utf8');
 const text = node => node?.textContent.replace(/\s+/g, ' ').trim();
 const card = read('ha-automation-analyzer.js');
 const notLoaded = { code: 'not_loaded', message: 'Automation Analyzer is not loaded', translation_key: 'not_loaded', translation_domain: 'ha_automation_analyzer' };
-const EXPECTED = { en: /Automation Analyzer is not loaded\. In Settings → Devices & services, find “Automation Analyzer” and add, enable or reload it\./,
-  pl: /Automation Analyzer nie jest załadowany\. W menu Ustawienia → Urządzenia oraz usługi znajdź integrację „Automation Analyzer” i dodaj ją, włącz albo przeładuj\./ };
+const EXPECTED = { en: /Automation Analyzer is not loaded\. In Settings → Devices & services, find “Automation Analyzer” and choose Reload\./,
+  pl: /Automation Analyzer nie jest załadowany\. W menu Ustawienia → Urządzenia oraz usługi znajdź integrację „Automation Analyzer” i wybierz „Wczytaj ponownie”\./ };
 
 test('the card holds exactly the trimmed Chart.js build named in the provenance', () => {
   const provenance = JSON.parse(read('vendor/Chart.js-PROVENANCE.json'));

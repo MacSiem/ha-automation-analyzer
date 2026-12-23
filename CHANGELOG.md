@@ -4,7 +4,7 @@
 
 **When data is missing**
 
-- Every card size now says the real reason: Home Assistant is starting, or Automation Analyzer is not loaded or is disabled. Administrators read where to fix it, household members read whom to ask. The message goes away by itself. Without the integration the card works on its own, as before.
+- Every card size now says the real reason: Home Assistant is starting, or Automation Analyzer is not loaded or is disabled. Administrators read where to fix it, household members read whom to ask. The message goes away by itself. Without the integration the card works on its own, as before, also when it is removed or disabled while Home Assistant runs.
 - No more green "No errors" when the card has no error count, for example because that entity is turned off. The small sizes are then neutral, show the number of automations and say that there is no error data. Other counts whose entities are disabled are read from the automations.
 - When a request fails, the card says why in English or Polish: no answer in time, connection lost, no permission, integration not loaded, or a restart needed after an update.
 - An entity from the card's own settings that no longer exists is named on every small size.
@@ -19,13 +19,14 @@
 
 - A failed action or read stays on the card until you close it, instead of disappearing after a few seconds. Screen readers announce it, and another user on the same screen does not see it.
 - A failed **Refresh analysis** stays on the small card until a newer analysis arrives.
+- The **Enable** button of an automation is off while its request runs.
 
 **Notifications**
 
 - After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice.
 - A phone service that hangs, refuses or no longer exists no longer delays the analysis.
 - No counts, events or notifications are published while Home Assistant is starting, so your own automations are not started by false numbers.
-- A damaged storage file is no longer overwritten silently: it is kept as a copy and the log says so.
+- A damaged storage file is no longer overwritten silently: it is kept as a copy and the log says so. A file put back from a backup while Home Assistant runs is used instead of overwritten, and a save that the disk refused is repeated.
 
 **Appearance and size**
 

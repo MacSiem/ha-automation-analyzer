@@ -38,7 +38,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
-from .damaged_store import async_load_or_set_aside
+from .damaged_store import DiskStore, async_load_or_set_aside, async_save_confirmed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -317,7 +317,7 @@ def async_send_test(hass, config: dict) -> None:
 
 
 def notification_store(hass) -> Store:
-    return Store(hass, STORE_VERSION, STORE_KEY, private=True, atomic_writes=True)
+    return DiskStore(hass, STORE_VERSION, STORE_KEY, private=True, atomic_writes=True)
 
 
 class ProblemNotifier:
@@ -332,13 +332,27 @@ class ProblemNotifier:
         # Problems on a notification the user closed; shown again only with a new one.
         self._dismissed: set[str] = set()
         self._saved: Any = None
+        self._save_failed = False
         self._active = True
         self._unsubscribe = None
         self._lock, self._save_lock = asyncio.Lock(), asyncio.Lock()
 
     async def async_load(self) -> None:
+        async with self._save_lock:
+            await self._async_adopt()
+
+    async def _async_adopt(self) -> None:
+        """Take over the memory on the disk while none was loaded or saved yet.
+
+        A file can be put back from a backup while Home Assistant runs; without
+        this the first save would replace it and known problems would be announced.
+        """
+        if self._saved is not None:
+            return
         self._saved = await async_load_or_set_aside(self.hass, self._store, _valid_memory)
-        self._announced, self._dismissed = _clean_memory(self._saved)
+        announced, dismissed = _clean_memory(self._saved)
+        self._dismissed |= dismissed - self._announced
+        self._announced |= announced
 
     @callback
     def async_listen(self) -> None:
@@ -376,16 +390,23 @@ class ProblemNotifier:
 
     async def _save(self) -> None:
         async with self._save_lock:
+            if self._active:
+                await self._async_adopt()
             memory: dict[str, Any] = {"version": STORE_VERSION, "announced": self.announced}
             if self._dismissed:
                 memory["dismissed"] = sorted(self._dismissed)
             if not self._active or memory == self._saved or (self._saved is None and not self._announced):
                 return
             try:
-                await self._store.async_save(memory)
-                self._saved = memory
+                await async_save_confirmed(self._store, memory)
             except Exception:  # noqa: BLE001 - e.g. a full disk; the message matters more
-                _LOGGER.warning("Automation Analyzer: notification memory could not be stored", exc_info=True)
+                # Not counted as saved: every analysis tries again. Logged once.
+                if not self._save_failed:
+                    _LOGGER.warning("Automation Analyzer: notification memory could not be stored; "
+                                    "the next analysis tries again", exc_info=True)
+                self._save_failed = True
+            else:
+                self._saved, self._save_failed = memory, False
 
     async def async_evaluate(self, problems: dict[str, Any]) -> bool:
         """Announce new problems of an analysis; never raises. Returns True when announced."""
@@ -407,6 +428,8 @@ class ProblemNotifier:
                 await self._save()
                 return False
             update_missing_services_issue(self.hass, self.config["notify_services"])
+            async with self._save_lock:
+                await self._async_adopt()
             if not _on_screen(self.hass):
                 self._closed()  # closed while the integration was reloading
             before = set(self._announced)

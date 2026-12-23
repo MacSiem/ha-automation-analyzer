@@ -495,3 +495,151 @@ test('a unit in a label keeps its case: "860 ms", never "860 MS"', async t => {
     card.remove();
   }
 });
+
+test('a card that left the page is not kept by the shared question about the integration', async t => {
+  const own = source.replace('const aaEntryRecords = new WeakMap();', 'const aaEntryRecords = window.__records = new WeakMap();');
+  const shell = createShell({ source: own });
+  t.after(() => shell.dispose());
+  shell.startCase();
+  const hass = hassFor({ entities: [], components: ['automation'], entries: [] });
+  const cards = [];
+  for (let index = 0; index < 20; index += 1) {
+    const card = shell.mount(hass, index % 2 ? { variant: 'tile' } : { auto_refresh: false });
+    await flushTurns(2);
+    card.hass = { ...hass };
+    cards.push(card);
+    if (index) card.remove();
+  }
+  const kept = shell.window.__records.get(hass.connection).cards;
+  assert.deepEqual([...kept].map(card => cards.indexOf(card)), [0]);
+  // Back on the page it is told again; on another connection it leaves the first.
+  shell.document.body.append(cards[1]);
+  assert.equal(kept.size, 2);
+  cards[1].hass = { ...hass, connection: connection() };
+  assert.equal(kept.size, 1);
+  assert.deepEqual(shell.errors, []);
+});
+
+for (const [name, entries] of [['removed', []], ['disabled', entry('not_loaded', 'user')]]) {
+  test(`integration ${name} while Home Assistant runs: the card works on its own and never asks to add it`, async t => {
+    const shell = shellFor(t);
+    const run = { run_id: 'r1', item_id: 'porch', domain: 'automation', state: 'stopped', script_execution: 'finished', timestamp: { start: '2026-08-31T08:00:00.000Z', finish: '2026-08-31T08:00:02.000Z' } };
+    for (const language of ['en', 'pl']) {
+      // Home Assistant keeps the component, the command and the action until it restarts.
+      const hass = hassFor({ language, entities: [], entries, answers: { [`${DOMAIN}/summary`]: async () => { throw { code: 'not_loaded' }; }, 'trace/list': async () => [run] } });
+      const card = shell.mount(hass, { default_tab: 'performance' });
+      await loaded(card);
+      elapse(shell, 0); await flushTurns(12);
+      assert.equal(asked(hass, 'trace/list'), 0, 'traces are read only on request');
+      card.shadowRoot.getElementById('trace-stats-load').click();
+      await flushTurns(12);
+      assert.equal(asked(hass, 'trace/list'), 1);
+      assert.match(text(card.shadowRoot.querySelector('.trace-stats-copy')), language === 'pl' ? /Wczytano.*: 1/ : /loaded: 1/);
+      const said = text(card.shadowRoot.querySelector('.aa-integration'));
+      if (name === 'removed') assert.equal(said, undefined);
+      else assert.match(said, language === 'pl' ? /jest wyłączony/ : /is disabled/);
+      assert.doesNotMatch(text(card.shadowRoot), /nie jest załadowany|is not loaded/);
+      const before = asked(hass, `${DOMAIN}/summary`);
+      elapse(shell, 60000); await flushTurns(12);
+      assert.equal(asked(hass, `${DOMAIN}/summary`), before, 'no polling of an integration that is gone');
+      // Back again: its statistics are read without a new page.
+      const back = hassFor({ language, answers: { [`${DOMAIN}/summary`]: async () => summary(7) } });
+      back.connection = hass.connection;
+      card.hass = back;
+      elapse(shell, 0); await flushTurns(12);
+      assert.match(text(card.shadowRoot.querySelector('.trace-stats-copy')), /: 7/);
+      card.remove();
+      const tile = shell.mount(hassFor({ language, entities: [], entries }), { variant: 'tile' });
+      await flushTurns(12);
+      assert.equal(small(tile).querySelector('[data-hat-action="refresh"]'), null, 'no action that cannot work');
+      tile.remove();
+    }
+  });
+}
+
+test('removed with all its entities disabled: found out by the first answer "not loaded"', async t => {
+  const shell = shellFor(t);
+  let entries = entry('loaded'), failing = false;
+  const hass = hassFor({ entities: [], answers: { 'config_entries/get': async () => entries, 'trace/list': async () => [],
+    [`${DOMAIN}/summary`]: async () => { if (failing) throw { code: 'not_loaded' }; return summary(2); } } });
+  hass.callService = async () => { throw { code: 'service_validation_error', translation_key: 'not_loaded', translation_domain: DOMAIN }; };
+  const card = shell.mount(hass, { auto_refresh: false, default_tab: 'performance' });
+  const tile = shell.mount(hass, { variant: 'compact' });
+  await loaded(card);
+  entries = []; failing = true;
+  await tile._smallRefresh();
+  assert.equal(small(tile).querySelector('.hat-l-notice'), null);
+  await card._loadTraceStatistics({ force: true });
+  assert.equal(asked(hass, 'trace/list'), 1);
+  assert.equal(asked(hass, 'config_entries/get'), 2);
+});
+
+test('a failed refresh ends with newer data also without the last analysis entity', async t => {
+  const shell = shellFor(t);
+  const all = Object.keys(KEYS);
+  for (const [name, off, newer] of [
+    ['last analysis disabled', ['last_analysis'], { stale_automations: '3' }],
+    ['both counters disabled', ['automations_with_errors', 'unavailable_automations'], { last_analysis: '2026-08-31T10:55:00.000Z' }],
+  ]) {
+    const entities = all.filter(key => !off.includes(key));
+    const hass = hassFor({ entities });
+    hass.callService = async () => { throw { code: 'timeout' }; };
+    const card = shell.mount(hass, { variant: 'compact' });
+    await card._smallRefresh();
+    assert.ok(small(card).querySelector('.hat-l-notice'), name);
+    card.hass = { ...hass, states: { ...hass.states } };
+    assert.ok(small(card).querySelector('.hat-l-notice'), `${name}: the same data keep the reason`);
+    const later = hassFor({ entities, values: newer });
+    later.connection = hass.connection;
+    card.hass = later;
+    assert.equal(small(card).querySelector('.hat-l-notice'), null, name);
+    card.remove();
+  }
+  // Nothing changes and nothing tells the time of the analysis: over after the next regular one.
+  const hass = hassFor({ entities: all.filter(key => key !== 'last_analysis') });
+  hass.callService = async () => { throw { code: 'timeout' }; };
+  const card = shell.mount(hass, { variant: 'compact' });
+  await card._smallRefresh();
+  card._smallFailed.until = 0;
+  assert.equal(elapse(shell, 360000), 1);
+  assert.equal(small(card).querySelector('.hat-l-notice'), null);
+  await card._smallRefresh();
+  card.remove();
+  assert.deepEqual(shell.timers.liveAll().filter(record => record.delay === 360000), []);
+});
+
+test('reload is called what Polish Home Assistant calls it', () => {
+  const texts = JSON.parse(readFileSync(new URL('../custom_components/ha_automation_analyzer/translations/pl.json', import.meta.url), 'utf8'));
+  const own = source.slice(source.indexOf('/* END LOCAL CHART.JS */'));
+  assert.match(own, /wybierz „Wczytaj ponownie”/);
+  assert.match(texts.exceptions.not_loaded.message, /wybierz „Wczytaj ponownie”/);
+  assert.doesNotMatch(own + JSON.stringify(texts), /przeładuj|załaduj ponownie/i);
+});
+
+test('the enable button is off while its request runs, so a second click sends nothing', async t => {
+  const shell = shellFor(t);
+  let calls = 0, settle;
+  const hass = hassFor({ fixture: { state: 'off' } });
+  hass.callService = () => { calls += 1; return new Promise((resolve, reject) => { settle = { resolve, reject }; }); };
+  const card = shell.mount(hass, { auto_refresh: false, default_tab: 'optimization' });
+  await loaded(card);
+  const button = () => card.shadowRoot.querySelector('.toggle-btn');
+  button().focus();
+  button().click();
+  assert.equal(button().disabled, true);
+  button().click();
+  card._toggleAutomation('automation.porch', true);
+  await flushTurns();
+  assert.equal(calls, 1);
+  settle.reject({ code: 'unauthorized' });
+  await flushTurns();
+  assert.equal(button().disabled, false);
+  assert.equal(card.shadowRoot.activeElement, button(), 'the keyboard focus is back');
+  // No answer at all: the time limit frees the button.
+  button().click();
+  await flushTurns();
+  assert.equal(calls, 2);
+  assert.equal(elapse(shell, 30000), 1);
+  await flushTurns();
+  assert.equal(button().disabled, false);
+});

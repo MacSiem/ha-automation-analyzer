@@ -72,7 +72,7 @@
   },
   "exceptions": {
     "not_loaded": {
-      "message": "Automation Analyzer nie jest załadowany. Dodaj go albo załaduj ponownie w menu Ustawienia → Urządzenia oraz usługi."
+      "message": "Automation Analyzer nie jest załadowany. W menu Ustawienia → Urządzenia oraz usługi dodaj go albo wybierz „Wczytaj ponownie”."
     },
     "refresh_failed": {
       "message": "Nie udało się odświeżyć podsumowania automatyzacji."
