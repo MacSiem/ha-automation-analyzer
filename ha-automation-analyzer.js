@@ -6519,10 +6519,15 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
       });
     });
 
-    // Toggle buttons for disabled automations
-    this.shadowRoot.querySelectorAll(".toggle-btn").forEach(btn => {
+    // Toggle buttons for disabled automations. After one is gone another stands
+    // in its place: a second tap meant for the first must not enable it.
+    const offered = [...this.shadowRoot.querySelectorAll(".toggle-btn")];
+    if (this._offered?.some(id => !offered.some(btn => btn.dataset.entityId === id))) this._movedAt = Date.now();
+    this._offered = offered.map(btn => btn.dataset.entityId);
+    offered.forEach(btn => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (Date.now() - this._movedAt < 800) return;
         const entityId = btn.dataset.entityId;
         const action = btn.dataset.action;
         if (entityId) this._toggleAutomation(entityId, action === "enable");

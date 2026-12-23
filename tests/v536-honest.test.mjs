@@ -123,3 +123,29 @@ test('without any automation the list does not blame the filters', async t => {
   await flushTurns(8);
   assert.equal(text(card.shadowRoot.querySelector('.auto-list-full')), 'No automations to rate');
 });
+
+test('a second tap does not enable the automation that moved under the finger', async t => {
+  let now = 1_000_000;
+  const hass = hassFor({ others: [['one', { id: 'one', friendly_name: 'One' }], ['two', { id: 'two', friendly_name: 'Two' }]] });
+  for (const name of ['one', 'two']) hass.states[`automation.${name}`] = { ...hass.states[`automation.${name}`], state: 'off' };
+  const toggled = [];
+  hass.callService = async (domain, service, data) => { toggled.push(data.entity_id); };
+  const { shell, card } = await mount(t, hass, { default_tab: 'optimization' });
+  shell.window.Date.now = () => now;
+  const buttons = () => [...card.shadowRoot.querySelectorAll('.toggle-btn')];
+  const [first, second] = buttons().map(button => button.dataset.entityId);
+  buttons()[0].click();
+  await flushTurns(8);
+  card.hass = { ...hass, states: { ...hass.states, [first]: { ...hass.states[first], state: 'on' } } };
+  await card.updateAutomationData(null, { background: true });
+  card._rerenderContent();
+  assert.deepEqual(buttons().map(button => button.dataset.entityId), [second]);
+  now += 600;
+  buttons()[0].click();
+  await flushTurns(8);
+  assert.deepEqual(toggled, [first], 'the tap that followed belongs to the row that is gone');
+  now += 600;
+  buttons()[0].click();
+  await flushTurns(8);
+  assert.deepEqual(toggled, [first, second]);
+});

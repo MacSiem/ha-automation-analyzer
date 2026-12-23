@@ -9,6 +9,7 @@
 - Automations without an `id` in their configuration get no traces from Home Assistant: the card says how many there are, Timeline says why, they have no link to the editor, and they no longer borrow the traces of an automation whose id equals their name.
 - The *Automation problems* binary sensor is unavailable, not off, when the shared error count cannot be read and nothing is unavailable.
 - With no automations the list says so instead of blaming the filters.
+- A second tap on **Enable** no longer turns on the next automation, which takes the place of the one just enabled.
 - No more green "No errors" when the card has no error count, for example because that entity is turned off. The small sizes are then neutral, show the number of automations and say that there is no error data. Other counts whose entities are disabled are read from the automations.
 - When a request fails, the card says why in English or Polish: no answer in time, connection lost, no permission, integration not loaded, or a restart needed after an update.
 - An entity from the card's own settings that no longer exists is named on every small size.
