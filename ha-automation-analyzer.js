@@ -2487,9 +2487,12 @@ const _AA_READABLE_CSS_V536 = `
 .tl-inline-err .trace-action-btn { margin-top:8px; }
 :host(:not(.bento-dark)) .intro-banner .intro-headline { background:linear-gradient(135deg,#4f46e5,#be185d);-webkit-background-clip:text;background-clip:text; }
 :host(:not(.bento-dark)) .intro-banner .intro-steps li::before { color:#4338ca; }
-.aa-message { display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;padding:8px 8px 8px 12px;border:1px solid var(--bento-error-border);border-radius:var(--bento-radius-sm);background:var(--bento-card);color:var(--bento-text);font-size:13px;line-height:1.5; }
-.aa-message > span:not(.ht-result-state) { flex:1 1 160px;min-width:0;overflow-wrap:anywhere; }
-.aa-message-close { border:0;border-radius:8px;background:none;color:var(--bento-text);font-size:20px;line-height:1;cursor:pointer; }
+.aa-message { display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:8px 8px 8px 12px;border:1px solid var(--bento-error-border);border-radius:var(--bento-radius-sm);background:var(--bento-card);color:var(--bento-text);font-size:13px;line-height:1.5; }
+.aa-message > span:not(.ht-result-state) { flex:1 1 0;min-width:0;overflow-wrap:anywhere; }
+.trace-notice-global { flex-wrap:nowrap; }
+.trace-notice-global > div { flex:1 1 0;order:0; }
+.subtitle { flex-wrap:wrap; }
+.aa-message-close { flex:none;border:0;border-radius:8px;background:none;color:var(--bento-text);font-size:20px;line-height:1;cursor:pointer; }
 .aa-integration { margin-bottom:12px;padding:10px 12px;border:1px solid var(--bento-border);border-inline-start:4px solid var(--bento-warning);border-radius:var(--bento-radius-sm);background:var(--bento-card);color:var(--bento-text);font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
 `;
 const _AA_RESULT_CSS_V536 = `
@@ -2878,7 +2881,9 @@ function aaSummary(hass, options = {}) {
   const failedText = options.failed ? (options.failed === 'not_loaded' ? aaStateText(hass, 'not_loaded', lang) : aaCodeText(options.failed, lang)) : '';
   const notes = [...new Set([failedText, why && !(options.failed === 'not_loaded' && why === 'not_loaded') ? aaStateText(hass, why, lang) : '', gone ? gone.long : ''])].filter(Boolean);
   const notice = notes.join(' ');
-  if (data.source === 'states' && !data.total) return { icon: 'mdi:robot-off-outline', name, value: w.none, secondary: lines.join(' · '), parts: lines, notice,
+  // Without its own row for the notice a small card starts with the reason.
+  const reason = notice ? lines[0] || '' : '';
+  if (data.source === 'states' && !data.total) return { icon: 'mdi:robot-off-outline', name, value: w.none, secondary: lines.join(' · '), parts: lines, notice, reason,
     state: options.failed || gone ? 'warn' : 'idle', actions, detail: [w.none, ...notes].join('. '), short: { text: '0', icon: '' } };
   const count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
   const errors = data.errors, unavailable = count(data.unavailable), stale = count(data.stale);
@@ -2907,7 +2912,7 @@ function aaSummary(hass, options = {}) {
   const short = state === 'error' ? { text: String(errors), icon: 'mdi:alert-circle' }
     : state === 'warn' ? { text: unavailable > 0 ? String(unavailable) : '!', icon: 'mdi:alert' }
       : state === 'ok' ? { text: 'OK', icon: 'mdi:check-circle' } : { text: Number.isSafeInteger(data.total) ? String(data.total) : '—', icon: '' };
-  return { icon, name, value, secondary: parts.join(' · '), parts, notice, state, actions, detail: spokenParts.join(', ') + (notice ? `. ${notice}` : ''), short };
+  return { icon, name, value, secondary: parts.join(' · '), parts, notice, reason, state, actions, detail: spokenParts.join(', ') + (notice ? `. ${notice}` : ''), short };
 }
 // Decorates the module's summary markup: the full breakdown as aria-label and
 // tooltip, the secondary parts as separate items (a part that does not fit is
@@ -2928,9 +2933,12 @@ function aaDecorateSmall(host, summary, name, failed = false) {
   // A failed refresh is an alert, not a polite status.
   if (failed) host.querySelector('.hat-l-notice')?.setAttribute('role', 'alert');
   const secondary = line?.querySelector('.hat-l-secondary');
-  if (secondary) { line.classList.add('aa-line'); fill(secondary, summary.parts); }
-  fill(host.querySelector('.hat-l-summary'), summary.parts);
   const valueNode = line?.querySelector('.hat-l-value');
+  const lead = Boolean(valueNode && secondary && summary.reason && !host.querySelector('.hat-l-notice'));
+  const parts = lead ? [summary.value, ...summary.parts.filter(part => part !== summary.reason)] : summary.parts;
+  if (lead) valueNode.textContent = summary.reason.charAt(0).toLocaleUpperCase() + summary.reason.slice(1);
+  if (secondary) { line.classList.add('aa-line'); fill(secondary, parts); }
+  fill(host.querySelector('.hat-l-summary'), summary.parts);
   if (valueNode && summary.short) {
     const short = doc.createElement('span');
     short.className = 'aa-v-short';

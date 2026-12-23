@@ -96,6 +96,16 @@ for (const language of ['en', 'pl']) for (const admin of [true, false]) for (con
   });
 }
 
+test('Button and Tile show the reason before any number, so that a narrow card does not cut it off', async t => {
+  const shell = shellFor(t);
+  for (const [language, words, count] of [['en', 'Integration not loaded', '1 automation'], ['pl', 'Integracja niezaładowana', '1 automatyzacja']]) for (const variant of ['button', 'tile']) {
+    const card = shell.mount(hassFor({ language, restored: true }), { variant });
+    await flushTurns();
+    assert.equal(text(small(card).querySelector('.hat-l-value')), words);
+    assert.equal(text(small(card).querySelector('.aa-part')), count);
+  }
+});
+
 test('the reason ends by itself when the integration is back, without a new connection', async t => {
   const shell = shellFor(t);
   const off = hassFor({ restored: true });
