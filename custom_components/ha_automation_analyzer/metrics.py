@@ -31,6 +31,20 @@ def _moment(value: Any) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
+def untracked_count(states: Iterable[Any]) -> int:
+    """Automations whose failed runs nobody can know: they have no ``id``.
+
+    Home Assistant keeps the runs of all of them together, without saying whose
+    run it was or how it ended. An unavailable automation does not run and is
+    counted as a problem anyway.
+    """
+    count = 0
+    for state in states:
+        config_id = (getattr(state, "attributes", None) or {}).get("id")
+        count += getattr(state, "state", None) not in UNAVAILABLE_STATES and not (isinstance(config_id, str) and config_id)
+    return count
+
+
 def errored_config_ids(
     traces: Iterable[Any], config_ids: set[str], now: datetime,
 ) -> set[str]:
@@ -99,8 +113,10 @@ def summarize_automations(
 
     ``states`` are Home Assistant ``State`` objects of the automation domain.
     ``traces`` are trace summaries (``trace.as_short_dict()``) or ``None`` when
-    the trace list could not be read; the error count is then ``None``.
+    the trace list could not be read; the error count is then ``None``. It is
+    ``None`` too when no error was found but some automations have no ``id``.
     """
+    states = list(states)
     now = now.astimezone(timezone.utc)
     stale_before = now - timedelta(days=STALE_DAYS)
     total = disabled = unavailable = stale = 0
@@ -124,6 +140,8 @@ def summarize_automations(
     with_errors: int | None = None
     if traces is not None:
         with_errors = len(errored_config_ids(traces, config_ids, now))
+        if not with_errors and untracked_count(states):
+            with_errors = None
 
     return {
         "automations": total,
@@ -143,12 +161,13 @@ def calculate_health_score(
 ) -> int | None:
     """Apply the Overview weights to all current automations and retained traces.
 
-    None means "no score": there is nothing to rate (no automations) or the
-    trace evidence is unavailable. It is never reported as 0.
+    None means "no score": there is nothing to rate (no automations), the trace
+    evidence is unavailable, or some automations have no ``id``, so that their
+    failed runs are not known. It is never reported as 0, and never as 100.
     """
     if not states:
         return None
-    if trace_summary is None:
+    if trace_summary is None or untracked_count(states):
         return None
 
     by_automation = trace_summary["by_automation"]
@@ -157,7 +176,7 @@ def calculate_health_score(
     for state in states:
         value = state.state
         attributes = state.attributes
-        # Without an id there are no traces of its own; never take another one's.
+        # Only an unavailable one can be without an id here; never take another one's traces.
         config_id = attributes.get("id")
         stats = by_automation.get(config_id, {}) if config_id else {}
         average = stats.get("avg_execution_ms")

@@ -149,6 +149,25 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(len(result["daily_counts"]), 14)
         self.assertTrue(all(day["count"] == 0 for day in result["daily_counts"]))
 
+    def test_runs_of_automations_without_an_id_belong_to_nobody(self) -> None:
+        # Home Assistant keeps them all under the key "None", never finished.
+        def row(item_id, run_id):
+            return {"domain": "automation", "item_id": item_id, "run_id": run_id, "script_execution": None,
+                    "state": "running", "timestamp": {"start": "2026-10-20T10:00:00Z", "finish": None}}
+        now = datetime(2026, 10, 20, 12, tzinfo=timezone.utc)
+        result = summary.summarize_traces([row("None", "a"), row("None", "b"), row("own", "c")], now, "UTC")
+        self.assertEqual(list(result["by_automation"]), ["own"])
+        self.assertEqual((result["run_count"], result["execution_count"], result["total_run_count"]), (1, 1, 1))
+        self.assertEqual(sum(day["count"] for day in result["daily_counts"]), 1)
+
+    def test_only_a_stop_step_with_error_is_a_failed_stop(self) -> None:
+        def run(*results):
+            return {"trace": {f"action/{index}": [{"result": item}] for index, item in enumerate(results)}}
+        self.assertTrue(summary.stopped_with_error(run({"delay": 1}, {"stop": "bad", "error": True})))
+        for other in (run({"stop": "fine", "error": False}), run({"result": False}), run({"wait": {}, "timeout": True}),
+                      {"trace": {}}, {}, None):
+            self.assertFalse(summary.stopped_with_error(other), other)
+
     def test_running_trace_does_not_invent_zero_duration(self) -> None:
         zone = ZoneInfo("Europe/Warsaw")
         result = summary.summarize_traces([
@@ -168,7 +187,7 @@ class HealthScoreTests(unittest.TestCase):
         return SimpleNamespace(
             entity_id=f"automation.{name}",
             state=value,
-            attributes={"last_triggered": last_triggered, **attributes},
+            attributes={"last_triggered": last_triggered, "id": name, **attributes},
         )
 
     def trace(self, item_id, *, duration=None, execution="finished", **extra):

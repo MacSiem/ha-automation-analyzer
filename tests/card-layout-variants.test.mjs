@@ -265,7 +265,10 @@ test('narrow sizes show the number in the state colour; the custom name leads th
   assert.match(css, /@container \(max-width:140px\)\{\.hat-l-line \.hat-l-value\{display:none\}\.aa-v-short\{display:inline-flex\}\}/);
   assert.match(css, /@container \(max-width:90px\)\{\.aa-v-short ha-icon\{display:inline-flex\}\}/);
   assert.match(css, /\.aa-v-short\{display:none;[^}]*color:var\(--hat-l-state\)/);
-  assert.match(css, /\.hat-l-line \.aa-parts\{flex:1 1 0;block-size:16px\}/, 'a part that does not fit wraps out of the one-line box');
+  assert.match(css, /\.hat-l-line \.aa-parts\{flex:1 1 0;block-size:16px;block-size:1lh\}/, 'a part that does not fit wraps out of the box of exactly one line');
+  // An empty first item: also the first part wraps out whole instead of being cut ("1 niedostę…").
+  assert.match(css, /\.hat-l-secondary\.aa-parts::before\{content:"\\200b";inline-size:0\}/);
+  assert.match(css, /\.hat-l-line \.aa-part\{flex:none\}/);
   assert.match(css, /\.aa-parts\{display:flex;flex-wrap:wrap;[^}]*overflow:hidden/);
 });
 

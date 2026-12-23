@@ -1258,6 +1258,10 @@ function _aaTraceCapability(status, observedAt, evidence, data) {
   return result;
 }
 
+function _aaMalformed(observedAt, endpoint, error_code = 'malformed') {
+  return _aaTraceCapability('malformed', observedAt, { endpoint, error_code });
+}
+
 function _aaUtf8Bytes(value, maxBytes = Infinity) {
   let bytes = 0;
   for (let index = 0; index < value.length; index += 1) {
@@ -1414,17 +1418,17 @@ function _aaNormalizeListChecked(payload, options = {}) {
   const inspection = _aaInspectTracePayload(payload, { maxRootArray: maxRuns });
   if (!inspection.ok || !Array.isArray(payload) || payload.length > maxRuns
     || (!global && typeof expectedItemId !== 'string')) {
-    return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/list', error_code: 'malformed' });
+    return _aaMalformed(observedAt, 'trace/list');
   }
   const runs = [];
   for (const value of payload) {
     if (!_aaIsPlainObject(value) || !_aaHasOnlyFields(value, AA_TRACE_LIST_FIELDS)) {
-      return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/list', error_code: 'malformed' });
+      return _aaMalformed(observedAt, 'trace/list');
     }
     const identity = _aaValidateRunIdentity(value, expectedItemId, global);
-    if (!identity) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/list', error_code: 'malformed' });
+    if (!identity) return _aaMalformed(observedAt, 'trace/list');
     if (value.not_triggered !== undefined && typeof value.not_triggered !== 'boolean') {
-      return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/list', error_code: 'malformed' });
+      return _aaMalformed(observedAt, 'trace/list');
     }
     runs.push({
       run_id: value.run_id,
@@ -1454,9 +1458,7 @@ function _aaNormalizeList(payload, options = {}) {
   try {
     return _aaNormalizeListChecked(payload, options);
   } catch (_error) {
-    return _aaTraceCapability('malformed', options.observedAt, {
-      endpoint: 'trace/list', error_code: 'malformed'
-    });
+    return _aaMalformed(options.observedAt, 'trace/list');
   }
 }
 
@@ -1471,11 +1473,11 @@ function _aaNormalizeFullChecked(payload, options = {}) {
   const observedAt = options.observedAt;
   const expectedItemId = options.expectedItemId;
   if (!_aaIsPlainObject(payload) || typeof expectedItemId !== 'string') {
-    return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+    return _aaMalformed(observedAt, 'trace/get');
   }
   const isV1 = Object.hasOwn(payload, 'trace');
   const isLegacy = Object.hasOwn(payload, 'path');
-  if (isV1 === isLegacy) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+  if (isV1 === isLegacy) return _aaMalformed(observedAt, 'trace/get');
   const traceDescriptor = isV1 ? Reflect.getOwnPropertyDescriptor(payload, 'trace') : null;
   const wideObject = traceDescriptor && 'value' in traceDescriptor ? traceDescriptor.value : null;
   const inspection = _aaInspectTracePayload(payload, {
@@ -1483,42 +1485,42 @@ function _aaNormalizeFullChecked(payload, options = {}) {
     wideObjectMaxFields: AA_TRACE_MAX_PATHS
   });
   if (!inspection.ok) {
-    return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+    return _aaMalformed(observedAt, 'trace/get');
   }
   const allowed = isV1 ? AA_TRACE_FULL_FIELDS : AA_TRACE_LEGACY_FIELDS;
   if (!_aaHasOnlyFields(payload, allowed)) {
-    return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+    return _aaMalformed(observedAt, 'trace/get');
   }
   const identity = _aaValidateRunIdentity(payload, expectedItemId);
-  if (!identity) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+  if (!identity) return _aaMalformed(observedAt, 'trace/get');
   if (payload.not_triggered !== undefined && typeof payload.not_triggered !== 'boolean') {
-    return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+    return _aaMalformed(observedAt, 'trace/get');
   }
 
   const rawNodes = [];
   if (isV1) {
-    if (!_aaIsPlainObject(payload.trace)) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+    if (!_aaIsPlainObject(payload.trace)) return _aaMalformed(observedAt, 'trace/get');
     const paths = Reflect.ownKeys(payload.trace);
-    if (paths.length > AA_TRACE_MAX_PATHS) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+    if (paths.length > AA_TRACE_MAX_PATHS) return _aaMalformed(observedAt, 'trace/get');
     for (const path of paths) {
       if (typeof path !== 'string' || !AA_TRACE_PATH_PATTERN.test(path)) {
-        return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+        return _aaMalformed(observedAt, 'trace/get');
       }
       const values = payload.trace[path];
-      if (!Array.isArray(values)) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+      if (!Array.isArray(values)) return _aaMalformed(observedAt, 'trace/get');
       for (let ordinal = 0; ordinal < values.length; ordinal += 1) {
         if (rawNodes.length >= AA_TRACE_MAX_ELEMENTS) {
-          return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+          return _aaMalformed(observedAt, 'trace/get');
         }
         rawNodes.push({ value: values[ordinal], path, ordinal });
       }
     }
   } else {
-    if (!Array.isArray(payload.path)) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+    if (!Array.isArray(payload.path)) return _aaMalformed(observedAt, 'trace/get');
     const ordinalByPath = new Map();
     for (const value of payload.path) {
       if (rawNodes.length >= AA_TRACE_MAX_ELEMENTS) {
-        return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+        return _aaMalformed(observedAt, 'trace/get');
       }
       const path = value?.path;
       const ordinal = ordinalByPath.get(path) || 0;
@@ -1526,21 +1528,21 @@ function _aaNormalizeFullChecked(payload, options = {}) {
       rawNodes.push({ value, path, ordinal });
     }
   }
-  if (rawNodes.length > AA_TRACE_MAX_ELEMENTS) return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+  if (rawNodes.length > AA_TRACE_MAX_ELEMENTS) return _aaMalformed(observedAt, 'trace/get');
 
   const nodes = [];
   for (const raw of rawNodes) {
     const value = raw.value;
     if (!_aaIsPlainObject(value) || !_aaHasOnlyFields(value, AA_TRACE_ELEMENT_FIELDS)) {
-      return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+      return _aaMalformed(observedAt, 'trace/get');
     }
     if (value.path !== raw.path || !AA_TRACE_PATH_PATTERN.test(raw.path)) {
-      return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+      return _aaMalformed(observedAt, 'trace/get');
     }
     const timestamp = _aaParseTimestamp(value.timestamp);
     if (timestamp === null || timestamp < identity.timestamp.start
       || (identity.timestamp.finish !== null && timestamp > identity.timestamp.finish)) {
-      return _aaTraceCapability('malformed', observedAt, { endpoint: 'trace/get', error_code: 'malformed' });
+      return _aaMalformed(observedAt, 'trace/get');
     }
     nodes.push({
       path: raw.path,
@@ -1574,14 +1576,14 @@ function _aaNormalizeFull(payload, options = {}) {
   try {
     return _aaNormalizeFullChecked(payload, options);
   } catch (_error) {
-    return _aaTraceCapability('malformed', options.observedAt, {
-      endpoint: 'trace/get', error_code: 'malformed'
-    });
+    return _aaMalformed(options.observedAt, 'trace/get');
   }
 }
 
 // 5.3.6: every request ends. Home Assistant answers these in well under a
 // second; without an answer the card says so instead of waiting for ever.
+// AA_CONFIRM_MS: how long Home Assistant may take to show a changed state.
+const AA_CONFIRM_MS = 10000, AA_QUIET_MS = 4000;
 const AA_REQUEST_TIMEOUT_MS = 30000, AA_CONFIG_TIMEOUT_MS = 10000, AA_REFRESH_TIMEOUT_MS = 60000;
 function _aaDeadline(promise, ms = AA_REQUEST_TIMEOUT_MS) {
   let timer;
@@ -1658,49 +1660,47 @@ function _aaRoleCapability(hass, endpoint, observedAt) {
   return null;
 }
 
-async function _aaRequestTraceList(options = {}) {
-  const endpoint = 'trace/list';
+// Role, abort, time limit and error of a request; `read` checks the answer.
+async function _aaRequest(options, message, read) {
+  const endpoint = message.type;
   const denied = _aaRoleCapability(options.hass, endpoint, options.observedAt);
   if (denied) return denied;
   if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
   try {
-    const request = { type: 'trace/list', domain: 'automation' };
-    if (options.global !== true) request.item_id = options.itemId;
-    const payload = await _aaAbortRace(_aaDeadline(options.hass.callWS(request)), options.signal);
+    const result = await _aaAbortRace(_aaDeadline(options.hass.callWS(message)), options.signal);
     if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
-    return _aaNormalizeList(payload, {
-      expectedItemId: options.itemId,
-      observedAt: options.observedAt,
-      global: options.global === true
-    });
+    return read(result);
   } catch (error) {
-    if (options.signal?.aborted || _aaIsAbortMarker(error)) {
-      return _aaAbortedCapability(endpoint, options.observedAt);
-    }
+    if (options.signal?.aborted || _aaIsAbortMarker(error)) return _aaAbortedCapability(endpoint, options.observedAt);
     return _aaClassifyTraceError(error, { endpoint, observedAt: options.observedAt });
   }
 }
 
+async function _aaRequestTraceList(options = {}) {
+  const request = { type: 'trace/list', domain: 'automation' };
+  if (options.global !== true) request.item_id = options.itemId;
+  return _aaRequest(options, request, payload => _aaNormalizeList(payload, {
+    expectedItemId: options.itemId,
+    observedAt: options.observedAt,
+    global: options.global === true
+  }));
+}
+
 async function _aaRequestServerSummary(options = {}) {
   const endpoint = 'ha_automation_analyzer/summary';
-  const denied = _aaRoleCapability(options.hass, endpoint, options.observedAt);
-  if (denied) return denied;
-  if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
-  try {
-    const result = await _aaAbortRace(_aaDeadline(options.hass.callWS({ type: endpoint })), options.signal);
-    if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
+  return _aaRequest(options, { type: endpoint }, result => {
     const count = value => Number.isInteger(value) && value >= 0 && value <= AA_TRACE_MAX_GLOBAL_RUNS;
     const byAutomation = result?.by_automation;
     const daily = result?.daily_counts;
     const durations = result?.durations_ms;
     const truncated = result?.truncated === true;
     if (result?.truncated !== undefined && typeof result.truncated !== 'boolean') {
-      return _aaTraceCapability('malformed', options.observedAt, { endpoint, error_code: 'malformed' });
+      return _aaMalformed(options.observedAt, endpoint);
     }
     const totalRuns = truncated ? result.total_run_count : result?.run_count;
     if (truncated && !(Number.isInteger(totalRuns) && totalRuns > result.run_count
       && Number.isInteger(result.run_limit) && result.run_limit >= result.run_count)) {
-      return _aaTraceCapability('malformed', options.observedAt, { endpoint, error_code: 'malformed' });
+      return _aaMalformed(options.observedAt, endpoint);
     }
     if (result?.schema !== 'aa-trace-summary-v1' || !count(result.run_count)
       || !count(result.execution_count) || result.execution_count > result.run_count
@@ -1713,7 +1713,7 @@ async function _aaRequestServerSummary(options = {}) {
         && _aaIsPlainObject(row) && count(row.trace_count) && count(row.today_count) && count(row.error_count)
         && row.today_count <= row.trace_count && row.error_count <= row.trace_count
         && (row.avg_execution_ms === null || Number.isInteger(row.avg_execution_ms) && row.avg_execution_ms >= 0 && row.avg_execution_ms < 300000))) {
-      return _aaTraceCapability('malformed', options.observedAt, { endpoint, error_code: 'malformed' });
+      return _aaMalformed(options.observedAt, endpoint);
     }
     return {
       status: result.execution_count ? 'available' : 'no_data',
@@ -1722,32 +1722,12 @@ async function _aaRequestServerSummary(options = {}) {
       evidence: { endpoint, schema: result.schema, run_count: result.run_count, truncated, total_run_count: totalRuns, run_limit: truncated ? result.run_limit : null },
       data: { summary: result }
     };
-  } catch (error) {
-    if (options.signal?.aborted || _aaIsAbortMarker(error)) return _aaAbortedCapability(endpoint, options.observedAt);
-    return _aaClassifyTraceError(error, { endpoint, observedAt: options.observedAt });
-  }
+  });
 }
 
 async function _aaRequestFullTrace(options = {}) {
-  const endpoint = 'trace/get';
-  const denied = _aaRoleCapability(options.hass, endpoint, options.observedAt);
-  if (denied) return denied;
-  if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
-  try {
-    const payload = await _aaAbortRace(_aaDeadline(options.hass.callWS({
-      type: 'trace/get', domain: 'automation', item_id: options.itemId, run_id: options.runId
-    })), options.signal);
-    if (options.signal?.aborted) return _aaAbortedCapability(endpoint, options.observedAt);
-    return _aaNormalizeFull(payload, {
-      expectedItemId: options.itemId,
-      observedAt: options.observedAt
-    });
-  } catch (error) {
-    if (options.signal?.aborted || _aaIsAbortMarker(error)) {
-      return _aaAbortedCapability(endpoint, options.observedAt);
-    }
-    return _aaClassifyTraceError(error, { endpoint, observedAt: options.observedAt });
-  }
+  return _aaRequest(options, { type: 'trace/get', domain: 'automation', item_id: options.itemId, run_id: options.runId },
+    payload => _aaNormalizeFull(payload, { expectedItemId: options.itemId, observedAt: options.observedAt }));
 }
 
 async function _aaRequestLatestTrace(options = {}) {
@@ -1788,15 +1768,15 @@ function _aaPaginateTraceRuns(runs, options = {}) {
   } catch (_error) {}
   if (!validRuns || !Number.isInteger(options.limit)
     || options.limit < 1 || options.limit > 50) {
-    return _aaTraceCapability('malformed', observedAt, { endpoint: 'local/page', error_code: 'malformed' });
+    return _aaMalformed(observedAt, 'local/page');
   }
   let offset = 0;
   if (options.cursor !== null && options.cursor !== undefined) {
     const match = /^aatc1\.(0|[1-9]\d*)$/.exec(options.cursor);
-    if (!match) return _aaTraceCapability('malformed', observedAt, { endpoint: 'local/page', error_code: 'invalid_cursor' });
+    if (!match) return _aaMalformed(observedAt, 'local/page', 'invalid_cursor');
     offset = Number(match[1]);
     if (!Number.isSafeInteger(offset) || offset >= runs.length) {
-      return _aaTraceCapability('malformed', observedAt, { endpoint: 'local/page', error_code: 'invalid_cursor' });
+      return _aaMalformed(observedAt, 'local/page', 'invalid_cursor');
     }
   }
   const items = runs.slice(offset, offset + options.limit);
@@ -1830,7 +1810,7 @@ function _aaIsComparableTraceData(data) {
 function _aaCompareTraceRuns(baseline, current, options = {}) {
   const observedAt = options.observedAt;
   if (!_aaIsComparableTraceData(baseline) || !_aaIsComparableTraceData(current)) {
-    return _aaTraceCapability('malformed', observedAt, { endpoint: 'local/compare', error_code: 'malformed' });
+    return _aaMalformed(observedAt, 'local/compare');
   }
   if (baseline.kind !== 'execution' || current.kind !== 'execution') {
     return _aaTraceCapability('no_data', observedAt, {
@@ -1886,23 +1866,8 @@ function _aaIsDiagnosticTraceCapability(capability) {
     || capability.evidence.endpoint !== 'trace/get'
     || (capability.evidence.schema !== 'ha-trace-v1'
       && capability.evidence.schema !== 'ha-trace-legacy-path-v0')
-    || !_aaIsPlainObject(capability.data)
-    || !_aaHasOnlyFields(capability.data, new Set([
-      'run_id', 'item_id', 'run_state', 'kind', 'run_duration_ms', 'nodes'
-    ]))
-    || typeof capability.data.run_id !== 'string' || !capability.data.run_id
-    || typeof capability.data.item_id !== 'string' || !capability.data.item_id
-    || (capability.data.run_state !== 'running' && capability.data.run_state !== 'stopped')
-    || (capability.data.kind !== 'execution' && capability.data.kind !== 'non_execution')
-    || !(capability.data.run_duration_ms === null
-      || (Number.isFinite(capability.data.run_duration_ms) && capability.data.run_duration_ms >= 0))
-    || !Array.isArray(capability.data.nodes)) return false;
-  return capability.data.nodes.every(node => _aaIsPlainObject(node)
-    && _aaHasOnlyFields(node, new Set(['path', 'ordinal', 'status', 'offset_ms']))
-    && typeof node.path === 'string' && AA_TRACE_PATH_PATTERN.test(node.path)
-    && Number.isInteger(node.ordinal) && node.ordinal >= 0
-    && ['pass', 'error', 'changed', 'skipped'].includes(node.status)
-    && Number.isFinite(node.offset_ms) && node.offset_ms >= 0);
+    || !_aaIsComparableTraceData(capability.data)) return false;
+  return true;
 }
 
 function _aaIsDiagnosticComparison(comparison) {
@@ -2495,6 +2460,9 @@ const _AA_READABLE_CSS_V536 = `
 .trace-notice-global { flex-wrap:nowrap; }
 .trace-notice-global > div { flex:1 1 0;order:0; }
 .subtitle { flex-wrap:wrap; }
+.aa-on { color:var(--aa-ok-text);border-color:currentColor; }
+.aa-gone.toggle-btn[disabled] { opacity:0; }
+:host([data-aa-moved]) .auto-item,:host([data-aa-moved]) .auto-item-full { opacity:.4;cursor:default; }
 .aa-message-close { flex:none;border:0;border-radius:8px;background:none;color:var(--bento-text);font-size:20px;line-height:1;cursor:pointer; }
 .aa-integration { margin-bottom:12px;padding:10px 12px;border:1px solid var(--bento-border);border-inline-start:4px solid var(--bento-warning);border-radius:var(--bento-radius-sm);background:var(--bento-card);color:var(--bento-text);font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
 `;
@@ -2557,17 +2525,18 @@ function _renderLocalIntro(lang = 'en') {
     + '<ol class="intro-steps">' + steps + '</ol>'
     + '</div>';
 }
-function _bindLocalIntroDismiss(root) {
+function _bindLocalIntroDismiss(root, change) {
   const button = root && root.querySelector('.intro-banner[data-intro="ha-automation-analyzer"] .intro-dismiss');
   if (!button) return;
   button.addEventListener('click', event => {
     event.stopPropagation();
     try { localStorage.setItem(_LOCAL_INTRO_KEY, '1'); } catch(e) {}
-    button.closest('.intro-banner')?.remove();
+    change(() => button.closest('.intro-banner')?.remove());
   });
 }
 /* ============================================================ */
 
+const AA_CHART_TOOLTIP = { backgroundColor: "rgba(30,41,59,0.9)", titleColor: "#fff", bodyColor: "#fff", padding: 8 };
 const _AA_CONFIG_CONCURRENCY = 6;
 const _AA_CONFIG_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -2600,15 +2569,17 @@ const AA_SMALL_CSS = `:host{display:block;block-size:100%;font-family:inherit}
 .hat-l-line.aa-line{display:flex;align-items:baseline}
 .aa-line .hat-l-value{flex:0 1 auto;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .aa-parts{display:flex;flex-wrap:wrap;align-content:flex-start;overflow:hidden;min-inline-size:0}
-.hat-l-line .aa-parts{flex:1 1 0;block-size:16px}
+.hat-l-line .aa-parts{flex:1 1 0;block-size:16px;block-size:1lh}
 .hat-l-summary.aa-parts{block-size:20px}
-.hat-l-line .hat-l-secondary.aa-parts::before{content:none}
+.hat-l-line .hat-l-secondary.aa-parts::before{content:"\\200b";inline-size:0}
+.hat-l-line .aa-part{flex:none}
 .aa-part{flex:0 1 auto;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hat-l-line .aa-part::before,.aa-part+.aa-part::before{content:"·";padding-inline:.35em}
 .aa-v-short{display:none;align-items:center;gap:2px;font-weight:600;color:var(--hat-l-state);color:color-mix(in srgb,var(--hat-l-state) 40%,var(--primary-text-color,#212121));--mdc-icon-size:16px}
 .aa-v-short ha-icon{display:none}
 @container (max-width:140px){.hat-l-line .hat-l-value{display:none}.aa-v-short{display:inline-flex}}
 @container (max-width:90px){.aa-v-short ha-icon{display:inline-flex}}
+@container (max-width:359px){.hat-l[data-variant=tile] .hat-l-action-label{display:none}}
 @container (max-width:212px){.hat-l[data-variant=compact] .aa-name-extra{display:none}.hat-l[data-variant=compact] .aa-name-extra+.hat-l-line{grid-column:1/-1;text-align:start}}`;
 const aaLanguage = hass => String(hass?.language || hass?.locale?.language || '').startsWith('pl') ? 'pl' : 'en';
 const aaCount = state => {
@@ -2798,9 +2769,13 @@ function aaSummaryData(hass, now = Date.now()) {
   const index = aaEntities(hass);
   if (index) {
     const read = id => id ? aaCount(states[id]) : null;
-    const errors = read(index.withErrors), unavailable = read(index.unavailable);
-    if (errors !== null || unavailable !== null) {
-      const data = { source: 'entities', errors, unavailable, stale: read(index.stale), total: read(index.total),
+    const known = read(index.withErrors), unavailable = read(index.unavailable);
+    if (known !== null || unavailable !== null) {
+      // Runs of automations without an id are not known: none found is not "no errors" (5.3.6).
+      const errorState = states[index.withErrors]?.state;
+      const untracked = known !== null || errorState === 'unknown' ? Object.keys(states).filter(id => id.startsWith('automation.') && aaUntracked(states[id])).length : 0;
+      const errors = known === 0 && untracked ? null : known;
+      const data = { source: 'entities', errors, untracked, unavailable, stale: read(index.stale), total: read(index.total),
         problem: !!index.problem && states[index.problem]?.state === 'on',
         checked: index.lastAnalysis ? aaIsoTime(states[index.lastAnalysis]?.state) : null };
       // A counter whose entity is disabled is read from the automations (5.3.6).
@@ -2823,6 +2798,14 @@ function aaAnalysisMarks(hass) {
   }
   return marks;
 }
+// A key held down is one press: it neither repeats an action nor starts another
+// one where the focus went meanwhile, such as the close button of a new window.
+const aaOnePress = node => node?.addEventListener('keydown', event => {
+  if (!event.repeat || !['Enter', ' '].includes(event.key) || event.composedPath()[0].matches?.('input,select,textarea')) return;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
+const aaUntracked = entity => !entity?.attributes?.id && !['unavailable', 'unknown'].includes(entity?.state);
 function aaStateCounts(states, now) {
   let total = 0, unavailable = 0, stale = 0;
   for (const entityId in states) {
@@ -2873,13 +2856,13 @@ function aaClock(hass, stamp, now = Date.now()) {
 }
 const AA_WORDS = {
   en: { name: 'Automations', loading: 'Loading…', none: 'No automations', noData: 'No data',
-    withErrors: n => `${n} with errors`, noErrors: 'No errors', errors24: n => `${n} with errors in the last 24 h`,
+    withErrors: n => `${n} with errors`, noErrors: 'No errors', errors24: n => `${n} with errors in the last 24 h`, untracked: n => `errors of ${aaPlural(n, false, ['automation', 'automations'])} without an id are not known`,
     noErrors24: 'no errors in the last 24 h', unknown24: 'no error data for the last 24 h', starting: 'Starting…', isStarting: 'Home Assistant is starting',
     noErrorData: 'no error data', problem: 'Problems found', refreshFailed: 'not refreshed',
     unavailable: n => `${n} unavailable`, stale: n => `${n} not run in 30 days`, staleSpoken: n => `${n} not run in 30 days`,
     total: n => aaPlural(n, false, ['automation', 'automations']), checked: 'checked' },
   pl: { name: 'Automatyzacje', loading: 'Wczytywanie…', none: 'Brak automatyzacji', noData: 'Brak danych',
-    withErrors: n => `${n} z błędami`, noErrors: 'Bez błędów', errors24: n => `${n} z błędami w ostatnich 24 h`,
+    withErrors: n => `${n} z błędami`, noErrors: 'Bez błędów', errors24: n => `${n} z błędami w ostatnich 24 h`, untracked: n => `błędy ${n} automatyzacji bez id nie są znane`,
     noErrors24: 'bez błędów w ostatnich 24 h', unknown24: 'brak danych o błędach z ostatnich 24 h', starting: 'Uruchamianie…', isStarting: 'Home Assistant się uruchamia',
     noErrorData: 'brak danych o błędach', problem: 'Wykryto problemy', refreshFailed: 'nie odświeżono',
     unavailable: n => aaPlural(n, true, ['niedostępna', 'niedostępne', 'niedostępnych']),
@@ -2919,7 +2902,9 @@ function aaSummary(hass, options = {}) {
   const count = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
   const errors = data.errors, unavailable = count(data.unavailable), stale = count(data.stale);
   let value, valueIsUnavailable = false;
-  if (Number.isSafeInteger(errors)) value = errors > 0 ? w.withErrors(errors) : w.noErrors;
+  // "≥": more automations may have errors, see untracked.
+  const atLeast = `${data.untracked ? '≥\u00a0' : ''}${errors}`;
+  if (Number.isSafeInteger(errors)) value = errors > 0 ? w.withErrors(atLeast) : w.noErrors;
   else if (unavailable > 0) { value = w.unavailable(unavailable); valueIsUnavailable = true; }
   else if (data.problem) value = w.problem;
   else if (Number.isSafeInteger(data.total)) value = w.total(data.total);
@@ -2932,7 +2917,8 @@ function aaSummary(hass, options = {}) {
   if (unrated && !why && value !== w.noData) parts.push(w.noErrorData);
   if (stale > 0) parts.push(w.stale(stale));
   if (clock) parts.push(`${w.checked} ${clock}`);
-  const spokenParts = [Number.isSafeInteger(errors) ? (errors > 0 ? w.errors24(errors) : w.noErrors24) : w.unknown24];
+  const spokenParts = [Number.isSafeInteger(errors) ? (errors > 0 ? w.errors24(atLeast) : w.noErrors24) : w.unknown24];
+  if (data.untracked) spokenParts.push(w.untracked(data.untracked));
   if (unavailable > 0) spokenParts.push(w.unavailable(unavailable));
   if (stale > 0) spokenParts.push(w.staleSpoken(stale));
   if (clock) spokenParts.push(`${w.checked} ${clock}`);
@@ -2940,7 +2926,7 @@ function aaSummary(hass, options = {}) {
   const warn = unavailable > 0 || (data.problem && !Number.isSafeInteger(errors));
   const state = errors > 0 ? 'error' : warn || options.failed || gone ? 'warn' : unrated ? 'idle' : 'ok';
   const icon = state === 'error' ? 'mdi:robot-confused-outline' : state === 'warn' ? 'mdi:robot-outline' : state === 'idle' ? (value === w.noData ? 'mdi:robot-off-outline' : 'mdi:robot-outline') : 'mdi:robot-happy-outline';
-  const short = state === 'error' ? { text: String(errors), icon: 'mdi:alert-circle' }
+  const short = state === 'error' ? { text: atLeast, icon: 'mdi:alert-circle' }
     : state === 'warn' ? { text: unavailable > 0 ? String(unavailable) : '!', icon: 'mdi:alert' }
       : state === 'ok' ? { text: 'OK', icon: 'mdi:check-circle' } : { text: Number.isSafeInteger(data.total) ? String(data.total) : '—', icon: '' };
   return { icon, name, value, secondary: parts.join(' · '), parts, notice, reason, state, actions, detail: spokenParts.join(', ') + (notice ? `. ${notice}` : ''), short };
@@ -3171,7 +3157,10 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._toolId = this.tagName.toLowerCase().replace('ha-', '');
     this.currentTab = "overview";
     this.automationStats = new Map();
-    this._toggleBusy = new Set();
+    // Enable requests by entity id: running, or failed with what to say at its row.
+    this._toggles = new Map();
+    this._held = null;
+    this._watchInputV536();
     this.executionTimes = [];
     this.triggerTypes = new Map();
     this.failedAutomations = new Map();
@@ -3208,13 +3197,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._timelineData = null;         // fetched trace object
     this._timelineError = null;        // error string or null
     this._timelineLoading = false;     // true while fetching
-    this._timelineRuns = [];
-    this._timelineSelectedRunId = null;
-    this._timelineBaselineRunId = null;
-    this._timelineBaselineData = null;
-    this._timelineComparison = null;
-    this._timelineCompareLoading = false;
-    this._timelinePageCursor = null;
+    this._resetTimelineRunState();
     this._timelinePageSize = 20;
     // Trace summaries are admin-only; integration summaries can refresh automatically.
     this._traceStatsCapability = null;
@@ -3235,8 +3218,6 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._configRetryAt = 0;
     this._configFailures = 0;
     this._configAccess = 'unknown';
-    // 5.3.6: what the card has to say stays on it until it is closed.
-    this._message = null;
     this._integrationShown = null;
     this._visibilityHandler = () => { if (!document.hidden) this._readAgain(); };
     this._diagnosticRevisionV3 = 0;
@@ -3361,7 +3342,8 @@ class HAAutomationAnalyzer extends HTMLElement {
       || this._lastTraceUserId !== nextUserId
       || this._lastAutomationSetSignature !== nextAutomationSetSignature;
     // Messages belong to the person who caused them.
-    if (previousHass && this._lastTraceUserId !== nextUserId) { this._message = null; this._fetchError = null; }
+    if (previousHass && this._lastTraceUserId !== nextUserId) this._fetchError = null;
+    if (previousHass && (this._lastTraceUserId !== nextUserId || this._lastTraceRole !== nextRole || this._lastHassConnection !== nextConnection)) this._forgetToggles();
     if (traceSnapshotChanged) {
       this._sessionGeneration += 1;
       this._configCache.clear();
@@ -3405,7 +3387,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     const integration = aaIntegrationState(hass), installed = aaInstalled(hass);
     const integrationChanged = this._integrationShown !== integration;
     const ready = (this._integrationShown && !integration) || (previousHass && installed && !aaInstalled(previousHass)) || this._servedAgain();
-    if (timelineInvalidated || traceSnapshotChanged || traceTimezoneChanged || languageChanged || displayLocaleChanged || integrationChanged) this._rerenderContent();
+    if (this._confirmToggles() || timelineInvalidated || traceSnapshotChanged || traceTimezoneChanged || languageChanged || displayLocaleChanged || integrationChanged) this._rerenderContent();
     if (ready && this._firstHassRender) this._readAgain({ reconnected: true });
     if (hassChanged && traceSnapshotChanged && this._loadingInProgress) {
       this._activeLoadToken = null;
@@ -3585,7 +3567,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         title: 'Analizator Automatyzacji',
         loading: 'Wczytywanie...',
         noData: 'Brak danych',
-        error: 'B\u0142\u0105d',
+        error: 'Błąd',
         refresh: 'Od\u015Bwie\u017C',
         automations: 'Automatyzacje',
         enabled: 'Aktywne',
@@ -3596,49 +3578,49 @@ class HAAutomationAnalyzer extends HTMLElement {
         conditions: 'Warunki',
         lastTriggered: 'Ostatnie uruchomienie',
         never: 'Nigdy',
-        justNow: 'przed chwil\u0105',
-        excellent: 'Doskona\u0142y',
+        justNow: 'przed chwilą',
+        excellent: 'Doskonały',
         good: 'Dobry',
         needsImprovement: 'Wymaga poprawy',
         healthNoAutomations: 'Brak automatyzacji do oceny',
-        healthNoAutomationsHint: 'Ocena pojawi si\u0119, gdy w Home Assistancie b\u0119dzie co najmniej jedna automatyzacja.',
-        healthUnavailable: 'Ocena chwilowo niedost\u0119pna',
-        healthUnavailableHint: 'Nie uda\u0142o si\u0119 odczyta\u0107 śladów automatyzacji. Spr\u00f3buj ponownie za chwil\u0119.',
-        noAutomationsMatching: 'Brak automatyzacji pasuj\u0105cych do filtr\u00f3w',
-        totalLabel: '\u0141\u0105cznie',
+        healthNoAutomationsHint: 'Ocena pojawi się, gdy w Home Assistancie będzie co najmniej jedna automatyzacja.',
+        healthUnavailable: 'Ocena chwilowo niedostępna',
+        healthUnavailableHint: 'Nie udało się odczytać śladów automatyzacji. Spróbuj ponownie za chwilę.',
+        noAutomationsMatching: 'Brak automatyzacji pasujących do filtrów',
+        totalLabel: 'Łącznie',
         active: 'Aktywnych',
-        disabledLabel: 'Wy\u0142\u0105czonych',
+        disabledLabel: 'Wyłączonych',
         unavailableSubject: { one: 'automatyzacja ma stan niedostępny lub nieznany.', few: 'automatyzacje mają stan niedostępny lub nieznany.', many: 'automatyzacji ma stan niedostępny lub nieznany.' },
         unavailableBanner: 'Same stany nie wskazują przyczyny. Sprawdź menu Ustawienia → System → Problemy oraz Ustawienia → System → Logi.',
         unavailableBannerHousehold: 'Same stany nie wskazują przyczyny. Administrator może sprawdzić Problemy i log Home Assistanta.',
         showUnavailable: 'Pokaż niedostępne',
         showAllAutomations: 'Pokaż wszystkie',
-        errorsLabel: 'B\u0142\u0119dy w śladach',
+        errorsLabel: 'Błędy w śladach',
         searchPlaceholder: 'Szukaj automatyzacji\u2026',
         runsTodayOption: 'Zachowane dzi\u015B',
         executionTime: 'Czas wykonania',
-        allTime: 'Ca\u0142y czas',
+        allTime: 'Cały czas',
         today: 'Ostatnie 24 h',
-        executionTimeDistribution: 'Rozk\u0142ad czas\u00f3w wykonania',
-        noExecutionTimeData: 'Brak danych o czasach wykonania \u2014 zbyt ma\u0142o uruchomie\u0144 z pe\u0142nymi danymi',
-        noTriggerData: 'Brak danych o wyzwalaczach \u2014 konfiguracja automatyzacji niedost\u0119pna',
+        executionTimeDistribution: 'Rozkład czasów wykonania',
+        noExecutionTimeData: 'Brak danych o czasach wykonania \u2014 zbyt mało uruchomień z pełnymi danymi',
+        noTriggerData: 'Brak danych o wyzwalaczach \u2014 konfiguracja automatyzacji niedostępna',
         noConfiguredTriggers: 'Brak skonfigurowanych wyzwalaczy',
         triggerConfigAdminRequired: 'Dane o wyzwalaczach: konfiguracja wymaga uprawnień administratora',
-        errorBadge: 'b\u0142\u0105d',
-        disabledBadge: 'wy\u0142\u0105czona',
-        enableButton: 'W\u0142\u0105cz',
-        withErrors: 'Z b\u0142\u0119dami',
-        disabledAutomations: 'Wy\u0142\u0105czone automatyzacje',
-        tracesNotice: 'Domy\u015blnie HA przechowuje tylko <strong>5 ostatnich śladów</strong> na automatyzacj\u0119. Starsze uruchomienia nie s\u0105 wtedy widoczne. Limit mo\u017cesz zwi\u0119kszy\u0107 przez <code>stored_traces</code> w konfiguracji automatyzacji.',
-        tracesNoticeDetail: '\u2139\uFE0F Ślady s\u0105 dost\u0119pne tylko dla administratora Home Assistanta i pozostaj\u0105 lokalnie w przegl\u0105darce.',
+        errorBadge: 'błąd',
+        disabledBadge: 'wyłączona',
+        enableButton: 'Włącz',
+        withErrors: 'Z błędami',
+        disabledAutomations: 'Wyłączone automatyzacje',
+        tracesNotice: 'Domyślnie HA przechowuje tylko <strong>5 ostatnich śladów</strong> na automatyzację. Starsze uruchomienia nie są wtedy widoczne. Limit możesz zwiększyć przez <code>stored_traces</code> w konfiguracji automatyzacji.',
+        tracesNoticeDetail: 'ℹ\uFE0F Ślady są dostępne tylko dla administratora Home Assistanta i pozostają lokalnie w przeglądarce.',
         closeButton: 'Zamknij',
-        loadingData: '\u0141adowanie danych...',
+        loadingData: 'Ładowanie danych...',
         never: 'nigdy',
         todayCount: 'Zachowane uruchomienia dzi\u015B',
         averageTime: '\u015Aredni czas',
-        noFailedLabel: '\u2705 Brak b\u0142\u0119d\u00f3w w zachowanych śladach',
-        noDisabledLabel: '\u2705 Brak wy\u0142\u0105czonych automatyzacji',
-        noStaleLabel: '\u2705 Wszystkie automatyzacje by\u0142y ostatnio aktywne',
+        noFailedLabel: '✅ Brak błędów w zachowanych śladach',
+        noDisabledLabel: '✅ Brak wyłączonych automatyzacji',
+        noStaleLabel: '✅ Wszystkie automatyzacje były ostatnio aktywne',
         sevenDays: '7 dni',
         fourteenDays: '14 dni',
         thirtyDays: '30 dni',
@@ -3647,25 +3629,32 @@ class HAAutomationAnalyzer extends HTMLElement {
         descending: 'Malejąco',
         ascending: 'Rosnąco',
         traceStatsAdminOnlyEmpty: 'Statystyki śladów są dostępne dla administratora Home Assistanta.',
-        noDailyTraceData: 'Wczytaj statystyki śladów, aby zobaczy\u0107 zachowane wykonania z ostatnich 14 dni.',
-        noTraceOptimizationData: 'Wczytaj statystyki śladów, aby oceni\u0107 czasy i b\u0142\u0119dy w zachowanych wykonaniach.',
-        noRetainedActivityData: 'Wczytaj statystyki śladów w zak\u0142adce Wydajno\u015B\u0107 lub Optymalizacja, aby por\u00f3wna\u0107 zachowane wykonania.',
-        systemHealthScope: 'Na podstawie stan\u00f3w i dost\u0119pnych danych',
+        noDailyTraceData: 'Wczytaj statystyki śladów, aby zobaczyć zachowane wykonania z ostatnich 14 dni.',
+        noTraceOptimizationData: 'Wczytaj statystyki śladów, aby ocenić czasy i błędy w zachowanych wykonaniach.',
+        noRetainedActivityData: 'Wczytaj statystyki śladów w zakładce Wydajno\u015Bć lub Optymalizacja, aby porównać zachowane wykonania.',
+        healthPartial: 'Ocena częściowa',
+        healthNoRuns: 'Błędy nieznane',
+        noTimes: 'Czasy nieznane',
+        noFailedPartial: 'Brak błędów w śladach automatyzacji, które mają identyfikator (id)',
+        noSlowPartial: 'Brak wolnych wśród automatyzacji, które mają identyfikator (id)',
+        enabledNow: 'Włączono',
+        listMoved: 'Lista właśnie się przesunęła i nic nie wybrano. Wybierz pozycję jeszcze raz.',
+        systemHealthScope: 'Na podstawie stanów i dostępnych danych',
         healthUnchecked: 'Błędy niesprawdzone',
         healthStatesOnlyScope: 'Tylko na podstawie stanów: śladów nie odczytano',
         statistics: 'Statystyki',
         avgTimeLabel: '\u015Ar. zachowanego wykonania',
-        withTimeData: 'Zachowanych zako\u0144czonych',
+        withTimeData: 'Zachowanych zakończonych',
         retainedRuns: 'Zachowane wykonania',
-        triggerTypes: 'Typ\u00f3w wyzwalaczy',
-        noSlowAutomations: '\u2705 Brak wolnych automatyzacji w zachowanych śladach',
+        triggerTypes: 'Typów wyzwalaczy',
+        noSlowAutomations: '✅ Brak wolnych automatyzacji w zachowanych śladach',
         slowAutomationsTitle: '\u26A0\uFE0F Wolne zachowane wykonania (&gt;800ms)',
-        failedAutomationsTitle: '\u274C B\u0142\u0119dy w zachowanych śladach',
-        disabledAutomationsTitle: '\u23F8\uFE0F Wy\u0142\u0105czone automatyzacje',
+        failedAutomationsTitle: '\u274C Błędy w zachowanych śladach',
+        disabledAutomationsTitle: '\u23F8\uFE0F Wyłączone automatyzacje',
         inactiveAutomationsTitle: '\uD83D\uDCA4 Nieaktywne automatyzacje (&gt;30 dni)',
         slowStat: 'Wolnych (&gt;800ms)',
-        withErrorsStat: 'Z b\u0142\u0119dami',
-        disabledStat: 'Wy\u0142\u0105czonych',
+        withErrorsStat: 'Z błędami',
+        disabledStat: 'Wyłączonych',
         inactiveStat: 'Nieaktywnych (&gt;30d)',
         disabledNotIncluded: 'Wyłączone automatyzacje są pominięte w ustawieniach tej karty.',
         startingHealth: 'Home Assistant się uruchamia',
@@ -3675,9 +3664,9 @@ class HAAutomationAnalyzer extends HTMLElement {
         lastUpdated: 'Ostatnia aktualizacja: ',
         automations: 'automatyzacji',
         automationsCount: { one: 'automatyzacja', few: 'automatyzacje', many: 'automatyzacji' },
-        tabPerformance: 'Wydajno\u015B\u0107',
+        tabPerformance: 'Wydajno\u015Bć',
         tabOptimization: 'Optymalizacja',
-        phaseReadingStates: 'Odczytywanie stan\u00f3w automatyzacji...',
+        phaseReadingStates: 'Odczytywanie stanów automatyzacji...',
         phaseLoadingConfig: 'Pobieranie konfiguracji automatyzacji...',
         systemHealth: 'Stan systemu automatyzacji',
         tabTimeline: 'Oś czasu',
@@ -3685,7 +3674,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         timelineSelectPrompt: 'Wybierz automatyzację, aby zobaczyć jej ostatni ślad wykonania.',
         timelineLoadError: 'Nie można pobrać danych śladu.',
         timelineNoTrace: 'Brak zachowanego śladu dla tej automatyzacji.',
-        timelineNoId: 'Ta automatyzacja nie ma w konfiguracji identyfikatora (id), więc Home Assistant nie zachowuje dla niej śladów. Po dodaniu wpisu „id” zobaczysz tu jej przebiegi.',
+        timelineNoId: 'Ta automatyzacja nie ma w konfiguracji identyfikatora (id), więc Home Assistant nie zapisuje, które uruchomienia są jej ani jak się skończyły. Po dodaniu wpisu „id” zobaczysz tu jej przebiegi.',
         timelineLoading: 'Pobieranie śladu…',
         timelinePass: 'OK',
         timelineFail: 'Błąd',
@@ -3756,15 +3745,15 @@ class HAAutomationAnalyzer extends HTMLElement {
         withErrors: 'With errors',
         disabledAutomations: 'Disabled automations',
         tracesNotice: 'By default HA stores only the <strong>last 5 traces</strong> per automation. Older runs are then not shown. You can increase the limit with <code>stored_traces</code> in the automation configuration.',
-        tracesNoticeDetail: '\u2139\uFE0F Traces require a Home Assistant administrator and remain local to your browser.',
+        tracesNoticeDetail: 'ℹ\uFE0F Traces require a Home Assistant administrator and remain local to your browser.',
         closeButton: 'Close',
         loadingData: 'Loading data...',
         never: 'never',
         todayCount: 'Retained runs today',
         averageTime: 'Average time',
-        noFailedLabel: '\u2705 No errors in retained traces',
-        noDisabledLabel: '\u2705 No disabled automations',
-        noStaleLabel: '\u2705 All automations were recently active',
+        noFailedLabel: '✅ No errors in retained traces',
+        noDisabledLabel: '✅ No disabled automations',
+        noStaleLabel: '✅ All automations were recently active',
         sevenDays: '7 days',
         fourteenDays: '14 days',
         thirtyDays: '30 days',
@@ -3776,6 +3765,13 @@ class HAAutomationAnalyzer extends HTMLElement {
         noDailyTraceData: 'Load trace statistics to see retained executions from the last 14 days.',
         noTraceOptimizationData: 'Load trace statistics to evaluate timings and errors in retained executions.',
         noRetainedActivityData: 'Load trace statistics in Performance or Optimization to compare retained executions.',
+        healthPartial: 'Partial score',
+        healthNoRuns: 'Errors not known',
+        noTimes: 'Times not known',
+        noFailedPartial: 'No errors in the traces of automations that have an id',
+        noSlowPartial: 'No slow automations among those that have an id',
+        enabledNow: 'Enabled',
+        listMoved: 'The list has just moved and nothing was chosen. Choose the item again.',
         systemHealthScope: 'Based on states and available data',
         healthUnchecked: 'Errors not checked',
         healthStatesOnlyScope: 'Based on states only: traces have not been read',
@@ -3784,7 +3780,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         withTimeData: 'Retained completed',
         retainedRuns: 'Retained runs',
         triggerTypes: 'Trigger types',
-        noSlowAutomations: '\u2705 No slow automations in retained traces',
+        noSlowAutomations: '✅ No slow automations in retained traces',
         slowAutomationsTitle: '\u26A0\uFE0F Slow retained executions (&gt;800ms)',
         failedAutomationsTitle: '\u274C Errors in retained traces',
         disabledAutomationsTitle: '\u23F8\uFE0F Disabled automations',
@@ -3811,7 +3807,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         timelineSelectPrompt: 'Select an automation to view its latest trace.',
         timelineLoadError: 'Could not fetch trace data.',
         timelineNoTrace: 'No retained trace is available for this automation.',
-        timelineNoId: 'This automation has no id in its configuration, so Home Assistant keeps no traces for it. Add an “id” line to see its runs here.',
+        timelineNoId: 'This automation has no id in its configuration, so Home Assistant does not record which runs are its own or how they ended. Add an “id” line to see its runs here.',
         timelineLoading: 'Fetching trace…',
         timelinePass: 'Pass',
         timelineFail: 'Error',
@@ -4026,8 +4022,13 @@ class HAAutomationAnalyzer extends HTMLElement {
       && capability.status !== 'available' && capability.status !== 'no_data') {
       return { kind: 'unavailable', score: null };
     }
+    // Automations without an id: their run errors are not known, so the number is
+    // partial, and without any other automation there is none (5.3.6).
+    const running = Array.from(this.automationStats.values()).filter(a => a.state !== 'unavailable' && a.state !== 'unknown');
+    const untracked = running.filter(a => !a.automationId).length;
+    if (untracked && untracked === running.length) return { kind: 'untracked', score: null, untracked };
     // Without a trace read, run errors and durations are not in the number.
-    return { kind: 'ok', score, unchecked: !['available', 'no_data'].includes(capability?.status) };
+    return { kind: 'ok', score, untracked, unchecked: !['available', 'no_data'].includes(capability?.status) };
   }
 
   async updateAutomationData(loadToken = null, options = {}) {
@@ -4209,7 +4210,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     const failed = Array.from(this.failedAutomations.entries())
       .map(([id, data]) => ({ id, ...data }))
       .sort((a, b) => aaCompare(a.name, b.name, this._lang));
-    const disabled = this.disabledAutomations.slice();
+    const disabled = this._disabledRows();
     const stale = this.getStaleAutomations();
     return { slow, failed, disabled, stale };
   }
@@ -4269,77 +4270,171 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   async _toggleAutomation(entityId, enable) {
-    if (!this._hass) return;
     // 5.3.1: enabling or disabling an automation is an administrator action.
-    if (this._hass.user?.is_admin !== true) return;
+    // One request at a time for each automation; its button is off meanwhile.
+    if (this._hass?.user?.is_admin !== true || this._toggles.get(entityId)?.busy) return;
     const epoch = this._lifecycleEpoch;
-    const generation = this._sessionGeneration;
     const hass = this._hass;
     const previousEntity = hass.states?.[entityId];
-    const previousState = previousEntity?.state;
-    // One request at a time for each automation; its button is off meanwhile.
-    if (this._toggleBusy.has(entityId)) return;
-    const focused = this.shadowRoot.activeElement?.dataset?.entityId === entityId;
-    this._toggleBusy.add(entityId);
-    this._message = null;
+    const row = { busy: true, target: enable ? 'on' : 'off', name: this.automationStats.get(entityId)?.name || entityId };
+    // Another person, connection or card took over: the answer is not theirs.
+    const current = () => this._toggles.get(entityId) === row && this._isLifecycleActive(epoch, hass);
+    const fail = code => { row.busy = false; row.code = code; this._rerenderContent(); this._settleSoon(); };
+    this._toggles.set(entityId, row);
+    this._held ||= this.disabledAutomations.slice();
     this._rerenderContent();
     try {
       await _aaDeadline(hass.callService("automation", enable ? "turn_on" : "turn_off", {
         entity_id: entityId
       }));
-      if (!this._isLifecycleActive(epoch, hass, generation)) return;
+      if (!current()) return;
       // Service acceptance is not state evidence. Only a new HA entity snapshot
       // with the requested transition confirms the currently observed state.
       const observedEntity = this._hass.states?.[entityId];
       const confirmed = observedEntity !== previousEntity
-        && previousState === (enable ? 'off' : 'on')
-        && observedEntity?.state === (enable ? 'on' : 'off');
+        && previousEntity?.state === (enable ? 'off' : 'on')
+        && observedEntity?.state === row.target;
+      const verb = this._lang === 'pl' ? (enable ? 'włącz' : 'wyłącz') : enable ? 'Enable' : 'Disable';
       const message = this._lang === 'pl'
-        ? confirmed
-          ? (enable ? 'Zaobserwowano włączoną automatyzację.' : 'Zaobserwowano wyłączoną automatyzację.')
-          : (enable ? 'Przyjęto żądanie włączenia automatyzacji; jej stan nie został jeszcze potwierdzony.'
-            : 'Przyjęto żądanie wyłączenia automatyzacji; jej stan nie został jeszcze potwierdzony.')
-        : confirmed
-          ? (enable ? 'Observed automation state: enabled.' : 'Observed automation state: disabled.')
-          : (enable ? 'Enable request accepted; the automation state is not yet confirmed.'
-            : 'Disable request accepted; the automation state is not yet confirmed.');
+        ? confirmed ? `Zaobserwowano ${verb}oną automatyzację.`
+          : `Przyjęto żądanie ${verb}enia automatyzacji; jej stan nie został jeszcze potwierdzony.`
+        : confirmed ? `Observed automation state: ${verb.toLowerCase()}d.`
+          : `${verb} request accepted; the automation state is not yet confirmed.`;
       this._toast(message, confirmed ? 'success' : 'unconfirmed');
       // Refresh data after toggle
       if (this._refreshTimer) clearTimeout(this._refreshTimer);
       this._refreshTimer = setTimeout(() => {
         this._refreshTimer = null;
-        if (this._isLifecycleActive(epoch, hass, generation)) this._loadAndRender();
+        if (this._isLifecycleActive(epoch, hass) && this._hass.user?.is_admin === true) this._loadAndRender();
       }, 1000);
+      // The button stays off until Home Assistant shows the state, or this limit.
+      this._confirmToggles();
+      if (row.busy) row.timer = setTimeout(() => { if (current() && row.busy) fail('toggleUnconfirmed'); }, AA_CONFIRM_MS);
+      else this._rerenderContent();
     } catch (_error) {
-      if (!this._isLifecycleActive(epoch, hass, generation)) return;
+      if (!current()) return;
       console.error('[ha-automation-analyzer] automation_toggle_failed');
       // Never read backend text or invoke a code getter. Unknown failures can
       // happen after the service executed, so they cannot prove rejection.
-      const rejected = ['unauthorized', 'service_not_found', 'invalid_format'].includes(_aaErrorCode(_error));
-      this._message = { code: rejected ? 'toggleRejected' : 'toggleUnconfirmed', name: this.automationStats.get(entityId)?.name || entityId };
-    } finally {
-      this._toggleBusy.delete(entityId);
-      if (this.isConnected && !this._isSmall()) {
-        this._rerenderContent();
-        // Not when the person has gone on to a field elsewhere on the page.
-        if (focused && !this.shadowRoot.activeElement && [null, document.body, this].includes(document.activeElement)) [...this.shadowRoot.querySelectorAll('.toggle-btn')].find(button => button.dataset.entityId === entityId)?.focus({ preventScroll: true });
-      }
+      if (row.busy) fail(['unauthorized', 'service_not_found', 'invalid_format'].includes(_aaErrorCode(_error)) ? 'toggleRejected' : 'toggleUnconfirmed');
     }
   }
 
-  // A failed action stays on the card, in its language, until it is closed (5.3.6).
-  _messageHtml() {
-    const box = (id, outcome, text) => `<div class="aa-message" role="alert" id="aa-${id}-message">
+  // True when Home Assistant now shows the state a request asked for, also late.
+  _confirmToggles() {
+    let changed = false;
+    for (const [id, row] of this._toggles) {
+      if (!(row.busy || row.code) || this._hass?.states?.[id]?.state !== row.target) continue;
+      clearTimeout(row.timer);
+      row.busy = false;
+      row.code = null;
+      changed = true;
+    }
+    if (changed) this._settleSoon();
+    return changed;
+  }
+
+  _forgetToggles() {
+    for (const row of this._toggles.values()) clearTimeout(row.timer);
+    clearTimeout(this._settleTimer);
+    this._toggles.clear();
+    this._held = null;
+  }
+
+  // 5.3.6: after "Enable" every row stays where it is and shows its state. The
+  // list is put in order only when nobody touches the card or has the focus in it.
+  _disabledRows() {
+    if (!this._held) return this.disabledAutomations.slice();
+    for (const item of this.disabledAutomations) if (!this._held.some(held => held.id === item.id)) this._held.push(item);
+    const states = this._hass?.states || {};
+    return this._held.filter(item => states[item.id]).map(item => ({ ...item, enabled: states[item.id].state !== 'off' && states[item.id].state !== 'unavailable' }));
+  }
+
+  _settleSoon() {
+    if (!this._held) return;
+    clearTimeout(this._settleTimer);
+    this._settleTimer = setTimeout(() => {
+      if (!this._held || this.shadowRoot.activeElement?.closest('[data-aa-disabled]') || [...this._toggles.values()].some(row => row.busy)) return;
+      this._held = null;
+      this.disabledAutomations = this.disabledAutomations.filter(item => this._hass?.states?.[item.id]?.state === 'off');
+      this.render();
+    }, AA_QUIET_MS);
+  }
+
+  // What the person does in the card.
+  _watchInputV536() {
+    const root = this.shadowRoot;
+    aaOnePress(root);
+    root.addEventListener('keydown', () => { this._pointer = false; }, true);
+    root.addEventListener('pointerdown', () => { this._pointer = true; }, true);
+    for (const type of ['keydown', 'pointerdown', 'pointermove', 'wheel', 'focusout']) root.addEventListener(type, () => this._settleSoon(), { capture: true, passive: true });
+  }
+
+  // Runs a change of the card. When it moved a row, the buttons and names of the
+  // lists wait (visibly) for 600 ms: a tap already on its way must not reach
+  // another automation. The keyboard focus stays on its row or goes to the next.
+  _watchMoveV536(change) {
+    const root = this.shadowRoot, tab = this._paintedTab;
+    const read = () => [...root.querySelectorAll('.auto-list,.auto-list-full')].map(list => [...list.querySelectorAll('.auto-item,.auto-item-full')].map(node => ({
+      node, top: node.getBoundingClientRect().top, focused: node.contains(root.activeElement),
+      key: node.querySelector('[data-entity-id]')?.dataset.entityId || node.querySelector('[data-aa-enabled]')?.dataset.aaEnabled || node.dataset.automationId || node.querySelector('.auto-name').textContent })));
+    const before = read();
+    before.forEach((list, at) => list.forEach((row, index) => { if (row.focused) this._refocus = { at, index, key: row.key }; }));
+    change();
+    this._paintedTab = this.currentTab;
+    if (tab !== this.currentTab) { this._refocus = null; return; }
+    const after = read();
+    if (after.some((list, at) => before[at]?.length && list.some((row, index) => before[at][index]?.key !== row.key || Math.abs(before[at][index].top - row.top) > 4))) {
+      this.setAttribute('data-aa-moved', '');
+      clearTimeout(this._moveTimer);
+      this._moveTimer = setTimeout(() => { this._moveTimer = null; this._movedUntil = performance.now(); this.removeAttribute('data-aa-moved'); }, 600);
+    }
+    const wanted = this._refocus;
+    if (!wanted) return;
+    // Not when the person taps, or has gone on to a field elsewhere on the page.
+    if (this._pointer || root.activeElement || ![null, document.body, this].includes(document.activeElement)) { this._refocus = null; return; }
+    const rows = after[wanted.at] || [], row = rows.find(item => item.key === wanted.key) || rows[Math.min(wanted.index, rows.length - 1)];
+    const target = row ? row.node.querySelector('[data-entity-id]') || row.node.querySelector('[data-aa-enabled]') || row.node
+      : this._tabControl();
+    if (target?.disabled) return; // its request runs; the focus comes back with the answer
+    this._refocus = null;
+    target?.focus({ preventScroll: true });
+  }
+
+  _tabControl() {
+    return this.shadowRoot.querySelector('.tabs:not([hidden]) .tab-btn.active') || this.shadowRoot.getElementById('aa-tab-picker');
+  }
+
+  // True, and it says so, when the lists had just moved as the person chose an
+  // item. The time of the event counts, not when a busy page gets to it.
+  _justMoved(event) {
+    if (!this._moveTimer && !(event.timeStamp < this._movedUntil)) return false;
+    this.dispatchEvent(new CustomEvent('hass-notification', { detail: { message: this._t.listMoved }, bubbles: true, composed: true }));
+    return true;
+  }
+
+  // A failure stays on the card, in its language, until it is closed (5.3.6).
+  _boxHtml(id, outcome, text) {
+    return `<div class="aa-message" role="alert">
           ${_aaReadableUi({ language: this._lang }).statusHtml(outcome)}
           <span>${_esc(text)}</span>
-          <button type="button" class="aa-message-close" data-aa-close="${id}" title="${_esc(this._t.closeMessage)}" aria-label="${_esc(this._t.closeMessage)}">\u00d7</button>
+          <button type="button" class="aa-message-close" data-aa-close="${_esc(id)}" title="${_esc(this._t.closeMessage)}" aria-label="${_esc(this._t.closeMessage)}">\u00d7</button>
         </div>`;
-    const pl = this._lang === 'pl', message = this._message;
-    const text = message && (message.code === 'toggleRejected'
+  }
+
+  // Of an enable request: below its row, or on top while its row is not shown.
+  _toggleMessageHtml(entityId) {
+    const row = this._toggles.get(entityId);
+    if (!row?.code) return '';
+    const pl = this._lang === 'pl', rejected = row.code === 'toggleRejected';
+    return this._boxHtml(entityId, rejected ? 'error' : 'unconfirmed', `${row.name}: ${rejected
       ? pl ? 'Żądanie zmiany stanu automatyzacji zostało odrzucone.' : 'The automation state change request was rejected.'
-      : pl ? 'Nie potwierdzono zmiany stanu automatyzacji. Sprawdź jej stan przed ponowieniem.' : 'The automation state change was not confirmed. Check its state before trying again.');
-    return (this._fetchError ? box('fetch', 'error', this._t[this._fetchError] || this._t.loadFailed) : '')
-      + (message ? box('action', message.code === 'toggleRejected' ? 'error' : 'unconfirmed', `${message.name}: ${text}`) : '');
+      : pl ? 'Nie potwierdzono zmiany stanu automatyzacji. Sprawdź jej stan przed ponowieniem.' : 'The automation state change was not confirmed. Check its state before trying again.'}`);
+  }
+
+  _messageHtml(shown) {
+    return (this._fetchError ? this._boxHtml('fetch', 'error', this._t[this._fetchError] || this._t.loadFailed) : '')
+      + [...this._toggles.keys()].filter(id => !shown.includes(id)).map(id => this._toggleMessageHtml(id)).join('');
   }
 
   // Why the numbers below are missing or not current: Home Assistant starts, or
@@ -4365,12 +4460,16 @@ class HAAutomationAnalyzer extends HTMLElement {
       && this._isLifecycleActive(token.epoch, token.hass, token.generation);
   }
 
+  _setTimelineBaseline(runId) {
+    this._timelineBaselineRunId = runId;
+    this._timelineBaselineData = null;
+    this._timelineComparison = null;
+  }
+
   _resetTimelineRunState() {
     this._timelineRuns = [];
     this._timelineSelectedRunId = null;
-    this._timelineBaselineRunId = null;
-    this._timelineBaselineData = null;
-    this._timelineComparison = null;
+    this._setTimelineBaseline(null);
     this._timelineCompareLoading = false;
     this._timelinePageCursor = null;
   }
@@ -4440,8 +4539,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       });
       if (!this._isTimelineActive(token)) return;
       if (listed.status !== 'available') {
-        if (listed.status === 'no_data') this._timelineData = { empty: true, capability: listed, entityId, stats };
-        else if (listed.status !== 'aborted') { this._timelineError = listed.status; this._timelineErrorCode = listed.evidence?.error_code; }
+        this._showTimelineRun(listed, { entityId, stats });
         return;
       }
       this._timelineRuns = listed.data.runs.filter(run => run.kind === 'execution');
@@ -4459,18 +4557,26 @@ class HAAutomationAnalyzer extends HTMLElement {
         signal: token.controller.signal
       });
       if (!this._isTimelineActive(token)) return;
-      if (capability.status === 'available') {
-        this._timelineData = { capability, trace: capability.data, summary: selected, entityId, stats };
-      } else if (capability.status === 'no_data') {
-        this._timelineData = { empty: true, capability, entityId, stats };
-      } else if (capability.status !== 'aborted') { this._timelineError = capability.status; this._timelineErrorCode = capability.evidence?.error_code; }
+      this._showTimelineRun(capability, { summary: selected, entityId, stats });
     } finally {
-      if (this._isTimelineActive(token)) {
-        this._activeTimelineToken = null;
-        this._timelineLoading = false;
-        this.render();
-      }
+      this._endTimeline(token);
     }
+  }
+
+  _showTimelineRun(capability, about) {
+    if (capability.status === 'available') {
+      this._timelineData = { capability, trace: capability.data, ...about };
+    } else if (capability.status === 'no_data') {
+      this._timelineData = { empty: true, capability, ...about };
+    } else if (capability.status !== 'aborted') { this._timelineError = capability.status; this._timelineErrorCode = capability.evidence?.error_code; }
+  }
+
+  _endTimeline(token) {
+    if (!this._isTimelineActive(token)) return;
+    this._activeTimelineToken = null;
+    this._timelineLoading = false;
+    this._timelineCompareLoading = false;
+    this.render();
   }
 
   async _fetchTimelineRun(entityId, runId) {
@@ -4489,9 +4595,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     this._timelineError = null;
     this._timelineData = null;
     this._timelineSelectedRunId = runId;
-    this._timelineBaselineRunId = null;
-    this._timelineBaselineData = null;
-    this._timelineComparison = null;
+    this._setTimelineBaseline(null);
     this.render();
     try {
       const capability = await _aaRequestFullTrace({
@@ -4501,17 +4605,9 @@ class HAAutomationAnalyzer extends HTMLElement {
         signal: token.controller.signal
       });
       if (!this._isTimelineActive(token)) return;
-      if (capability.status === 'available') {
-        this._timelineData = { capability, trace: capability.data, summary, entityId, stats };
-      } else if (capability.status === 'no_data') {
-        this._timelineData = { empty: true, capability, entityId, stats };
-      } else if (capability.status !== 'aborted') { this._timelineError = capability.status; this._timelineErrorCode = capability.evidence?.error_code; }
+      this._showTimelineRun(capability, { summary, entityId, stats });
     } finally {
-      if (this._isTimelineActive(token)) {
-        this._activeTimelineToken = null;
-        this._timelineLoading = false;
-        this.render();
-      }
+      this._endTimeline(token);
     }
   }
 
@@ -4543,11 +4639,7 @@ class HAAutomationAnalyzer extends HTMLElement {
         ? _aaCompareTraceRuns(baseline.data, currentCapability.data)
         : baseline;
     } finally {
-      if (this._isTimelineActive(token)) {
-        this._activeTimelineToken = null;
-        this._timelineCompareLoading = false;
-        this.render();
-      }
+      this._endTimeline(token);
     }
   }
 
@@ -4748,31 +4840,9 @@ class HAAutomationAnalyzer extends HTMLElement {
         failedAutomations: new Map(this.failedAutomations)
       };
     }
-    if (capability.data.summary) {
-      const summary = capability.data.summary;
-      this.failedAutomations.clear();
-      this.executionTimes = summary.durations_ms.slice();
-      for (const stats of this.automationStats.values()) {
-        const measured = summary.by_automation[stats.automationId];
-        stats.traceCount = measured?.trace_count ?? 0;
-        stats.todayCount = measured?.today_count ?? 0;
-        stats.isFailed = (measured?.error_count ?? 0) > 0;
-        stats.avgExecutionTime = measured?.avg_execution_ms ?? 'N/A';
-        if (stats.isFailed) {
-          const errors = measured.error_count;
-          this.failedAutomations.set(stats.id, {
-            automationId: stats.automationId,
-            name: stats.name,
-            reason: this._lang === 'pl'
-              ? `${aaPlural(errors, true, ['błąd', 'błędy', 'błędów'])} w zachowanych śladach`
-              : `${errors} ${errors === 1 ? 'error' : 'errors'} in retained traces`
-          });
-        }
-      }
-      return;
-    }
+    const { summary, runs = [] } = capability.data;
     const groups = new Map();
-    for (const run of capability.data.runs) {
+    for (const run of summary ? [] : runs) {
       if (run.kind !== 'execution') continue;
       if (!groups.has(run.item_id)) groups.set(run.item_id, []);
       groups.get(run.item_id).push(run);
@@ -4780,18 +4850,27 @@ class HAAutomationAnalyzer extends HTMLElement {
     const durations = [];
     const zone = this._traceStatsTimezoneV3 || this._aaCalendarZoneV3();
     const today = this._aaDayKeyV3(capability.observed_at, zone);
+    const count = own => {
+      const completed = own.map(run => run.run_duration_ms).filter(value => Number.isFinite(value) && value >= 0 && value < 300000);
+      durations.push(...completed);
+      return {
+        trace_count: own.length,
+        today_count: own.filter(run => {
+          const startedAt = _aaParseTimestamp(run.started_at);
+          return startedAt !== null && this._aaDayKeyV3(startedAt, zone) === today;
+        }).length,
+        error_count: own.filter(run => run.script_execution === 'error').length,
+        avg_execution_ms: completed.length ? Math.round(completed.reduce((sum, value) => sum + value, 0) / completed.length) : null
+      };
+    };
     this.failedAutomations.clear();
     for (const stats of this.automationStats.values()) {
-      const runs = groups.get(stats.automationId) || [];
-      const completed = runs.map(run => run.run_duration_ms)
-        .filter(value => Number.isFinite(value) && value >= 0 && value < 300000);
-      stats.traceCount = runs.length;
-      stats.todayCount = runs.filter(run => {
-        const startedAt = _aaParseTimestamp(run.started_at);
-        return startedAt !== null && this._aaDayKeyV3(startedAt, zone) === today;
-      }).length;
-      const errors = runs.filter(run => run.script_execution === 'error').length;
+      const measured = summary ? summary.by_automation[stats.automationId] : count(groups.get(stats.automationId) || []);
+      const errors = measured?.error_count ?? 0;
+      stats.traceCount = measured?.trace_count ?? 0;
+      stats.todayCount = measured?.today_count ?? 0;
       stats.isFailed = errors > 0;
+      stats.avgExecutionTime = measured?.avg_execution_ms ?? 'N/A';
       if (stats.isFailed) {
         this.failedAutomations.set(stats.id, {
           automationId: stats.automationId,
@@ -4801,12 +4880,8 @@ class HAAutomationAnalyzer extends HTMLElement {
             : `${errors} ${errors === 1 ? 'error' : 'errors'} in retained traces`
         });
       }
-      if (completed.length) {
-        stats.avgExecutionTime = Math.round(completed.reduce((sum, value) => sum + value, 0) / completed.length);
-        durations.push(...completed);
-      } else stats.avgExecutionTime = "N/A";
     }
-    this.executionTimes = durations;
+    this.executionTimes = summary ? summary.durations_ms.slice() : durations;
   }
 
   async _loadTraceStatistics(options = {}) {
@@ -5032,7 +5107,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     }
     const models = {
       'top-auto': make(today ? (pl ? 'Zachowane dziś' : 'Retained today') : (pl ? 'Zachowane uruchomienia' : 'Retained runs'),
-        top.map(row => ({ id: row.id, label: row.name, value: today ? row.todayCount : row.traceCount }))),
+        top.map(row => ({ id: row.id, label: row.name, value: !row.automationId ? null : today ? row.todayCount : row.traceCount }))),
       'exec-dist': make(this._t.executionTimeDistribution, available && this.executionTimes.length
         ? Object.entries(this.getExecutionDistribution()).map(([id, value]) => ({ id, label: id === '500-1s' ? '500ms–1s' : id, value })) : []),
       'trigger-type': make(pl ? 'Skonfigurowane wyzwalacze' : 'Configured triggers',
@@ -5050,6 +5125,8 @@ class HAAutomationAnalyzer extends HTMLElement {
   }
 
   _chartValueV3(value, unit) {
+    // An automation without an id: its runs are not known, which is not 0 (5.3.6).
+    if (value === null) return this._lang === 'pl' ? 'brak danych' : 'no data';
     if (this._lang !== 'pl') return `${value} ${unit === 'triggers' ? (value === 1 ? 'trigger' : 'triggers') : (value === 1 ? 'run' : 'runs')}`;
     const form = aaIntl('PluralRules', 'pl').select(value);
     const words = unit === 'wyzwalacze' ? { one: 'wyzwalacz', few: 'wyzwalacze', many: 'wyzwalaczy' }
@@ -5060,7 +5137,7 @@ class HAAutomationAnalyzer extends HTMLElement {
   _chartTableV3(key) {
     const model = this._aaChartModelsV3[key];
     return `<table class="aa-chart-data"><caption>${_esc(model.title)} · ${_esc(model.unit)}</caption><thead><tr><th scope="col">${this._lang === 'pl' ? 'Punkt' : 'Point'}</th><th scope="col">${this._lang === 'pl' ? 'Liczba' : 'Count'}</th></tr></thead><tbody>${model.rows.map(row =>
-      `<tr data-aa-chart-row="${_esc(row.id)}"><th scope="row">${_esc(row.label)}</th><td data-aa-value>${row.value}</td></tr>`).join('')}</tbody></table>`;
+      `<tr data-aa-chart-row="${_esc(row.id)}"><th scope="row">${_esc(row.label)}</th><td data-aa-value>${row.value ?? this._chartValueV3(null)}</td></tr>`).join('')}</tbody></table>`;
   }
 
   _renderMeasuredChartV3(key, canvasId, emptyText) {
@@ -5168,7 +5245,10 @@ class HAAutomationAnalyzer extends HTMLElement {
       if (this._hass && this.isConnected) this._renderSmall();
       return;
     }
-    if (!this._hass || !this.isConnected) return;
+    if (this._hass && this.isConnected) this._watchMoveV536(() => this._paint(options));
+  }
+
+  _paint(options) {
     const focusedControl = this.shadowRoot.activeElement;
     const stableControlId = focusedControl?.matches('#aa-filter-input,#aa-sort-select,#aa-sort-dir,#aa-time-range,#aa-unavailable-toggle') ? focusedControl.id : null;
     const stableSelection = stableControlId === 'aa-filter-input' ? [focusedControl.selectionStart, focusedControl.selectionEnd, focusedControl.selectionDirection] : null;
@@ -5731,22 +5811,28 @@ class HAAutomationAnalyzer extends HTMLElement {
     const healthScore = health.score;
     const healthNeutral = health.kind !== 'ok';
     const unchecked = health.kind === 'ok' && health.unchecked === true;
-    const unpraised = unchecked && healthScore >= 75;
-    const untracked = Array.from(this.automationStats.values()).filter(a => !a.automationId && a.state !== 'unavailable' && a.state !== 'unknown').length;
+    const untracked = health.untracked || 0;
+    const unpraised = (unchecked || untracked > 0) && healthScore >= 75;
+    // A count that may miss errors: none found is not known, more are "at least" (5.3.6).
+    const partial = count => !untracked ? count : count > 0 ? `≥\u00a0${count}` : '\u2014';
     const untrackedText = untracked ? (this._lang === 'pl'
-      ? `${aaPlural(untracked, true, ['automatyzacja nie ma', 'automatyzacje nie mają', 'automatyzacji nie ma'])} identyfikatora (id), więc nie ma śladów: błędy z uruchomień nie są znane.`
-      : `${untracked === 1 ? '1 automation has' : `${untracked} automations have`} no id, so no traces are kept: run errors are not known.`) : '';
+      ? `${aaPlural(untracked, true, ['automatyzacja nie ma', 'automatyzacje nie mają', 'automatyzacji nie ma'])} identyfikatora (id). Home Assistant nie zapisuje, które uruchomienia są ${untracked === 1 ? 'jej' : 'ich'} ani jak się skończyły, więc błędy nie są znane.`
+      : `${untracked === 1 ? '1 automation has' : `${untracked} automations have`} no id. Home Assistant does not record which runs are ${untracked === 1 ? 'its own' : 'theirs'} or how they ended, so errors are not known.`) : '';
     const healthClass = healthNeutral || unpraised ? "neutral" : healthScore >= 75 ? "excellent" : healthScore >= 50 ? "good" : "poor";
     const traceFailure = health.kind === 'unavailable'
       ? this._timelineMessage(this._traceStatsCapability.status, this._traceStatsCapability.evidence?.error_code) : '';
     const healthText = health.kind === 'starting' ? this._t.startingHealth : health.kind === 'empty' ? this._t.healthNoAutomations
       : health.kind === 'unavailable' ? this._t.healthUnavailable
-      : unpraised ? this._t.healthUnchecked
-      : healthScore >= 75 ? this._t.excellent : healthScore >= 50 ? this._t.good : this._t.needsImprovement;
+      : health.kind === 'untracked' ? this._t.healthNoRuns
+      : unpraised ? (unchecked ? this._t.healthUnchecked : this._t.healthPartial)
+      : (healthScore >= 75 ? this._t.excellent : healthScore >= 50 ? this._t.good : this._t.needsImprovement) + (untracked ? ` · ${this._t.healthPartial}` : '');
     const healthScope = health.kind === 'starting' ? '' : health.kind === 'empty' ? this._t.healthNoAutomationsHint
+      : health.kind === 'untracked' ? untrackedText
       : health.kind !== 'unavailable' ? [unchecked ? this._t.healthStatesOnlyScope : this._t.systemHealthScope, untrackedText].filter(Boolean).join('. ').replace(/\.\. /g, '. ')
         : traceFailure === this._t.timelineLoadError ? this._t.healthUnavailableHint : traceFailure;
     // Without automations, or while Home Assistant starts, no list is praised (5.3.6).
+    const autoName = a => `<span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>`;
+    const noneFound = (praise, some, none) => !untracked ? praise : health.kind === 'untracked' ? none : some;
     const nothingToRate = starting ? this._t.startingHealth : this.automationStats.size === 0 ? this._t.healthNoAutomations : '';
     const disabledCount = this.config.show_disabled ? stats.disabled : '\u2014';
 
@@ -5795,7 +5881,7 @@ class HAAutomationAnalyzer extends HTMLElement {
       }
     });
 
-    let activeTabContent = '';
+    let activeTabContent = '', disabledShown = [];
 
     // Only build content for the active tab
     // Only administrators open an automation in the editor (5.3.5).
@@ -5812,7 +5898,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             const countStr = a.todayCount > 0 ? `${a.todayCount}\u00d7` : "";
             return `<div class="auto-item-full"${editable && a.automationId ? ' role="button" tabindex="0"' : ' data-aa-readonly'} data-automation-id="${_esc(a.automationId)}">
               <span class="auto-state-dot ${stateClass}"></span>
-              <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
+              ${autoName(a)}
               ${countStr ? `<span class="auto-detail">${this._t.todayCount}: ${countStr}</span>` : ""}
               ${execStr ? `<span class="auto-detail">${this._t.averageTime}: ${execStr}</span>` : ""}
               <span class="auto-detail">${timeStr}</span>
@@ -5847,7 +5933,7 @@ class HAAutomationAnalyzer extends HTMLElement {
             <div class="stat-label">${this._t.disabledLabel}</div>
           </div>
           ${stats.failed === null && this._hass?.user?.is_admin !== true ? '' : `<div class="stat">
-            <div class="stat-value" id="aa-trace-errors-value">${stats.failed === null ? '\u2014' : stats.failed}</div>
+            <div class="stat-value" id="aa-trace-errors-value">${stats.failed === null ? '\u2014' : partial(stats.failed)}</div>
             <div class="stat-label">${this._t.errorsLabel}</div>
           </div>`}
         </div>
@@ -5910,40 +5996,42 @@ class HAAutomationAnalyzer extends HTMLElement {
       const slowPaginated = this._paginateItems(optData.slow, 'opt-slow');
       const failedPaginated = this._paginateItems(optData.failed, 'opt-failed');
       const disabledPaginated = this._paginateItems(optData.disabled, 'opt-disabled');
+      disabledShown = disabledPaginated.map(a => a.id);
       const stalePaginated = this._paginateItems(optData.stale, 'opt-stale');
 
       const slowItems = slowPaginated.length > 0
         ? slowPaginated.map(a => `
             ${listItem(a.automationId)}
-              <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
+              ${autoName(a)}
               <span class="badge badge-warn aa-unit">${aaDuration(a.avgExecutionTime, this._hass)}</span>
 ${arrow(a.automationId)}
             </div>`).join("")
-        : `<div class="empty-state">${nothingToRate || (hasTraceStatistics ? this._t.noSlowAutomations : this._aaTraceEmptyV535(this._t.noTraceOptimizationData))}</div>`;
+        : `<div class="empty-state">${nothingToRate || (hasTraceStatistics ? noneFound(this._t.noSlowAutomations, this._t.noSlowPartial, this._t.noTimes) : this._aaTraceEmptyV535(this._t.noTraceOptimizationData))}</div>`;
 
       const failedItems = failedPaginated.length > 0
         ? failedPaginated.map(a => `
             ${listItem(a.automationId)}
-              <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
+              ${autoName(a)}
               <span class="badge badge-error">${_esc(a.reason || this._t.errorBadge)}</span>
 ${arrow(a.automationId)}
             </div>`).join("")
-        : `<div class="empty-state">${nothingToRate || (hasTraceStatistics ? this._t.noFailedLabel : this._aaTraceEmptyV535(this._t.noTraceOptimizationData))}</div>`;
+        : `<div class="empty-state">${nothingToRate || (hasTraceStatistics ? noneFound(this._t.noFailedLabel, this._t.noFailedPartial, this._t.healthNoRuns) : this._aaTraceEmptyV535(this._t.noTraceOptimizationData))}</div>`;
 
       const disabledItems = disabledPaginated.length > 0
         ? disabledPaginated.map(a => `
             ${listItem(a.automationId)}
-              <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
-              <span class="badge badge-info">${this._t.disabledBadge}</span>
-              ${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable"${this._toggleBusy.has(a.id) ? ' disabled' : ''}>${this._t.enableButton}</button>` : ''}
+              ${autoName(a)}
+              ${a.enabled ? `<span class="badge aa-on" role="status" tabindex="-1" data-aa-enabled="${_esc(a.id)}">\u2713 ${this._t.enabledNow}</span>` : `<span class="badge badge-info">${this._t.disabledBadge}</span>`}
+              ${a.enabled ? `<button class="toggle-btn aa-gone" disabled aria-hidden="true">${this._t.enableButton}</button>`
+                : this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable"${this._toggles.get(a.id)?.busy ? ' disabled' : ''}>${this._t.enableButton}</button>` : ''}
 ${arrow(a.automationId)}
-            </div>`).join("")
+            </div>${this._toggleMessageHtml(a.id)}`).join("")
         : `<div class="empty-state">${!starting && !this.config.show_disabled ? this._t.disabledNotIncluded : nothingToRate || this._t.noDisabledLabel}</div>`;
 
       const staleItems = stalePaginated.length > 0
         ? stalePaginated.map(a => `
             ${listItem(a.automationId)}
-              <span class="auto-name" title="${_esc(a.name)}">${_esc(a.name)}</span>
+              ${autoName(a)}
               <span class="badge badge-stale">${this._formatTimeSince(a.lastTriggered)}</span>
 ${arrow(a.automationId)}
             </div>`).join("")
@@ -5953,11 +6041,11 @@ ${arrow(a.automationId)}
         ${this._renderTraceStatsControl()}
         <div class="opt-summary">
           ${hasTraceStatistics || this._hass?.user?.is_admin === true ? `<div class="opt-stat warn">
-            <div class="opt-stat-value">${hasTraceStatistics ? optData.slow.length : '\u2014'}</div>
+            <div class="opt-stat-value">${hasTraceStatistics ? partial(optData.slow.length) : '\u2014'}</div>
             <div class="opt-stat-label">${this._t.slowStat}</div>
           </div>
           <div class="opt-stat error">
-            <div class="opt-stat-value">${hasTraceStatistics ? optData.failed.length : '\u2014'}</div>
+            <div class="opt-stat-value">${hasTraceStatistics ? partial(optData.failed.length) : '\u2014'}</div>
             <div class="opt-stat-label">${this._t.withErrorsStat}</div>
           </div>` : ''}
           <div class="opt-stat info">
@@ -5982,7 +6070,7 @@ ${arrow(a.automationId)}
         </div>
         <div class="opt-section">
           <h2 class="card-title">${this._t.disabledAutomationsTitle}</h2>
-          <div class="auto-list">${disabledItems}</div>
+          <div class="auto-list" data-aa-disabled>${disabledItems}</div>
           ${optData.disabled.length > 0 ? this._renderPagination('opt-disabled', optData.disabled.length) : ''}
         </div>
         <div class="opt-section">
@@ -6002,7 +6090,8 @@ ${arrow(a.automationId)}
 
       const selectorOptions = allAutos.map(a => {
         const timeStr = a.lastTriggered ? this._formatTimeSince(a.lastTriggered) : this._t.never;
-        const label = `${a.name} (${timeStr})`;
+        // The time first: a narrow picker cuts the end of a long name (5.3.6).
+        const label = `${timeStr} \u00b7 ${a.name}`;
         const sel = this._selectedTimelineId === a.id ? 'selected' : '';
         return `<option value="${_esc(a.id)}" ${sel}>${_esc(label)}</option>`;
       }).join('');
@@ -6254,7 +6343,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
       ${this._layout?.show_help === false ? '' : _renderLocalIntro(this._lang)}
       
       <div class="card">
-        ${this._messageHtml()}${this._integrationHtml()}
+        ${this._messageHtml(this.currentTab === 'optimization' ? disabledShown : [])}${this._integrationHtml()}
         ${this._layout?.show_header === false ? '' : `<div class="header">
           <div class="header-left">
             ${this._aaShowTitleV531() ? `<h1>${_esc(this.config.title || '')}</h1>` : ''}
@@ -6340,7 +6429,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
       control?.focus({ preventScroll: true });
       if (stableSelection && control) control.setSelectionRange(...stableSelection);
     }
-    _bindLocalIntroDismiss(this.shadowRoot);
+    _bindLocalIntroDismiss(this.shadowRoot, change => this._watchMoveV536(change));
     _bindLocalSupportDismiss(this.shadowRoot);
     this._setupEventListeners();
     this._setupPaginationListeners();
@@ -6451,7 +6540,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
         // Don't navigate if clicking the toggle button
         if (e.target.classList.contains("toggle-btn")) return;
         const automationId = item.dataset.automationId;
-        if (automationId) this._navigateToAutomation(automationId);
+        if (automationId && !this._justMoved(e)) this._navigateToAutomation(automationId);
       });
     });
 
@@ -6461,7 +6550,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
       dismissBtn.addEventListener("click", () => {
         this._traceNoticeDismissed = true;
         const notice = this.shadowRoot.getElementById("trace-storage-notice");
-        if (notice) notice.remove();
+        if (notice) this._watchMoveV536(() => notice.remove());
       });
     }
     const unavailableToggle = this.shadowRoot.getElementById("aa-unavailable-toggle");
@@ -6513,24 +6602,19 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
       item.addEventListener('keydown', event => {
         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); item.click(); }
       });
-      item.addEventListener("click", () => {
+      item.addEventListener("click", event => {
         const automationId = item.dataset.automationId;
-        if (automationId) this._navigateToAutomation(automationId);
+        if (automationId && !this._justMoved(event)) this._navigateToAutomation(automationId);
       });
     });
 
-    // Toggle buttons for disabled automations. After one is gone another stands
-    // in its place: a second tap meant for the first must not enable it.
-    const offered = [...this.shadowRoot.querySelectorAll(".toggle-btn")];
-    if (this._offered?.some(id => !offered.some(btn => btn.dataset.entityId === id))) this._movedAt = Date.now();
-    this._offered = offered.map(btn => btn.dataset.entityId);
-    offered.forEach(btn => {
+    // Toggle buttons for disabled automations
+    this.shadowRoot.querySelectorAll(".toggle-btn").forEach(btn => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (Date.now() - this._movedAt < 800) return;
         const entityId = btn.dataset.entityId;
         const action = btn.dataset.action;
-        if (entityId) this._toggleAutomation(entityId, action === "enable");
+        if (entityId && !this._justMoved(e)) this._toggleAutomation(entityId, action === "enable");
       });
     });
 
@@ -6575,9 +6659,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     if (baselineSelect) {
       baselineSelect.addEventListener('change', event => {
         if (this._timelineCompareLoading) this._abortTimelinePipeline();
-        this._timelineBaselineRunId = event.target.value || null;
-        this._timelineBaselineData = null;
-        this._timelineComparison = null;
+        this._setTimelineBaseline(event.target.value || null);
         this.render();
       });
     }
@@ -6585,10 +6667,11 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
       if (this._selectedTimelineId) this._fetchTimeline(this._selectedTimelineId);
     });
     this.shadowRoot.querySelectorAll('[data-aa-close]').forEach(button => button.addEventListener('click', () => {
-      if (button.dataset.aaClose === 'fetch') this._fetchError = null; else this._message = null;
+      const id = button.dataset.aaClose;
+      if (id === 'fetch') this._fetchError = null; else this._toggles.delete(id);
       this.render();
       // Closing with the keyboard keeps the focus in the card.
-      const next = this.shadowRoot.querySelector('.tabs:not([hidden]) .tab-btn.active') || this.shadowRoot.getElementById('aa-tab-picker');
+      const next = [...this.shadowRoot.querySelectorAll('.toggle-btn')].find(item => item.dataset.entityId === id) || this._tabControl();
       next?.focus({ preventScroll: true });
     }));
     if (compareButton) compareButton.addEventListener('click', () => this._compareTimelineRuns());
@@ -6600,9 +6683,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
         button.addEventListener('click', () => {
           if (this._timelineCompareLoading) this._abortTimelinePipeline();
           this._timelinePageCursor = button.dataset.cursor || null;
-          this._timelineBaselineRunId = null;
-          this._timelineBaselineData = null;
-          this._timelineComparison = null;
+          this._setTimelineBaseline(null);
           this.render();
         });
       }
@@ -6672,6 +6753,11 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     (this._aaChartsDrawnV52 ||= new Set()).add(key);
   }
 
+  _chartOptionsV3(key) {
+    return { onClick: (_event, elements) => this._chartPickV3(key, elements), responsive: true, maintainAspectRatio: false,
+      animation: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? false : undefined };
+  }
+
   _drawTopAutomationsChart() {
     const canvas = this.shadowRoot.getElementById("top-automations-chart");
     if (!canvas || !this._chartJsLoaded || this._traceStatsCapability?.status !== 'available') return;
@@ -6697,17 +6783,12 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
         }]
       },
       options: {
-        onClick: (_event, elements) => this._chartPickV3('top-auto', elements),
-        animation: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? false : undefined,
+        ...this._chartOptionsV3('top-auto'),
         indexAxis: "y",
-        responsive: true,
-        maintainAspectRatio: false,
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: "rgba(30,41,59,0.9)",
-            titleColor: "#fff", bodyColor: "#fff",
-            padding: 8, displayColors: false,
+            ...AA_CHART_TOOLTIP, displayColors: false,
             callbacks: {
               title: (ctx) => data[ctx[0].dataIndex]?.label || "",
               label: (ctx) => `${chartLabel}: ${ctx.parsed.x}`
@@ -6743,13 +6824,10 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
         }]
       },
       options: {
-        onClick: (_event, elements) => this._chartPickV3('exec-dist', elements),
-        animation: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? false : undefined,
-        responsive: true,
-        maintainAspectRatio: false,
+        ...this._chartOptionsV3('exec-dist'),
         plugins: {
           legend: { display: false },
-          tooltip: { backgroundColor: "rgba(30,41,59,0.9)", titleColor: "#fff", bodyColor: "#fff", padding: 8, displayColors: false }
+          tooltip: { ...AA_CHART_TOOLTIP, displayColors: false }
         },
         scales: {
           y: { display: true, beginAtZero: true, ticks: { color: colors.secondary, font: { size: 12 }, stepSize: 1 }, grid: { color: "rgba(0,0,0,0.05)" }, border: { display: false } },
@@ -6781,13 +6859,10 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
         }]
       },
       options: {
-        onClick: (_event, elements) => this._chartPickV3('trigger-type', elements),
-        animation: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? false : undefined,
-        responsive: true,
-        maintainAspectRatio: false,
+        ...this._chartOptionsV3('trigger-type'),
         plugins: {
           legend: { position: "bottom", labels: { color: colors.secondary, font: { size: 12 }, padding: 12, usePointStyle: true } },
-          tooltip: { backgroundColor: "rgba(30,41,59,0.9)", titleColor: "#fff", bodyColor: "#fff", padding: 8, callbacks: { label: (ctx) => `${ctx.label}: ${ctx.parsed}` } }
+          tooltip: { ...AA_CHART_TOOLTIP, callbacks: { label: (ctx) => `${ctx.label}: ${ctx.parsed}` } }
         }
       }
     });
@@ -6822,13 +6897,10 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
         }]
       },
       options: {
-        onClick: (_event, elements) => this._chartPickV3('sparkline', elements),
-        animation: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? false : undefined,
-        responsive: true,
-        maintainAspectRatio: false,
+        ...this._chartOptionsV3('sparkline'),
         plugins: {
           legend: { display: false },
-          tooltip: { backgroundColor: "rgba(30,41,59,0.9)", titleColor: "#fff", bodyColor: "#fff", padding: 8, displayColors: false }
+          tooltip: { ...AA_CHART_TOOLTIP, displayColors: false }
         },
         scales: {
           y: { display: true, beginAtZero: true, ticks: { color: colors.secondary, font: { size: 12 }, stepSize: 1 }, grid: { color: "rgba(0,0,0,0.04)" }, border: { display: false } },
@@ -6884,6 +6956,7 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     if (descriptor.kind === 'open-full') {
       const title = typeof this._raw?.title === 'string' && this._raw.title.trim() ? this._raw.title : 'Automation Analyzer';
       this._fullDialog = AA_LAYOUT_API.openFullCardDialog(this, AA_TAG, AA_LAYOUT_API.fullConfigFor(this._raw), { hass: this._hass, title, language: this._lang });
+      aaOnePress(this._fullDialog);
       return true;
     }
     return AA_LAYOUT_API.fireTapAction(this, descriptor, null);
@@ -7031,7 +7104,10 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     this._configCacheAt = 0;
     this._configRetryAt = 0;
     this._configFailures = 0;
-    this._message = null;
+    this._forgetToggles();
+    if (this._moveTimer) clearTimeout(this._moveTimer);
+    this._moveTimer = null;
+    this.removeAttribute('data-aa-moved');
     this._integrationShown = null;
     this.automationStats.clear();
     this.triggerTypes.clear();

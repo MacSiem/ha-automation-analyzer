@@ -6,10 +6,12 @@
 
 - Every card size now says the real reason: Home Assistant is starting, or Automation Analyzer is not loaded or is disabled. Administrators read where to fix it, household members read whom to ask. The message goes away by itself. Without the integration the card works on its own, as before, also when it is removed or disabled while Home Assistant runs.
 - The health score is not called "Excellent" until the traces are read (household members and the card without the integration never read them by themselves); the number stays and the card says it counts states only.
-- Automations without an `id` in their configuration get no traces from Home Assistant: the card says how many there are, Timeline says why, they have no link to the editor, and they no longer borrow the traces of an automation whose id equals their name.
+- Home Assistant does not record which automation without an `id` a run belongs to, or how that run ended. Errors of such automations are therefore shown as not known instead of as none: the score is called partial and is not green, or is left out when no automation has an `id`; counts read "—" or "≥ 2"; the *Automations with errors* and *Health score* sensors are unknown, and so is the *Automation problems* binary sensor while nothing else is wrong. The small sizes say how many automations this concerns. The charts show "no data" for them instead of 0, Timeline says why, they have no link to the editor, and they no longer borrow the traces of an automation whose id equals their name.
+- With the integration, a run ended by a `stop` action with `error: true` counts as an error.
 - The *Automation problems* binary sensor is unavailable, not off, when the shared error count cannot be read and nothing is unavailable.
 - With no automations the list says so instead of blaming the filters.
-- A second tap on **Enable** no longer turns on the next automation, which takes the place of the one just enabled.
+- A tap on **Enable** or on a name can no longer reach another automation because the list moved. The row stays in its place and says "Enabled", or shows the error right below itself; the list is put in order after a few seconds without touch and focus. When a list does move, for example after a change made elsewhere or on another page, its rows are greyed out for a moment, and a tap in that time does nothing except say so.
+- Enter or Space held down is one press. The keyboard focus stays on the row, or goes to the next one when the row is gone. A held Enter on a small card no longer closes the window it has just opened.
 - No more green "No errors" when the card has no error count, for example because that entity is turned off. The small sizes are then neutral, show the number of automations and say that there is no error data. Other counts whose entities are disabled are read from the automations.
 - When a request fails, the card says why in English or Polish: no answer in time, connection lost, no permission, integration not loaded, or a restart needed after an update.
 - An entity from the card's own settings that no longer exists is named on every small size.
@@ -24,19 +26,21 @@
 
 - A failed action or read stays on the card until you close it, instead of disappearing after a few seconds. Screen readers announce it, and another user on the same screen does not see it.
 - A failed **Refresh analysis** stays on the small card until a newer analysis arrives, also while all entities of the integration are unavailable.
-- The **Enable** button of an automation is off while its request runs.
+- The **Enable** button of an automation is off until Home Assistant shows the new state or the request fails.
 
 **Notifications**
 
-- After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice.
+- After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice. A message that a restart stopped from being sent is sent afterwards.
+- Renaming the entity of an automation does not announce its problem again.
 - A phone service that hangs, refuses or no longer exists no longer delays the analysis.
 - No counts, events or notifications are published while Home Assistant is starting, so your own automations are not started by false numbers.
-- A damaged storage file is no longer overwritten silently: it is kept as a copy and the log says so. A file put back from a backup while Home Assistant runs is used instead of overwritten, and a save that the disk refused is repeated.
+- A damaged storage file is no longer overwritten silently: it is kept as a copy and the log says so. A file put back from a backup while Home Assistant runs is used instead of overwritten, and a save that the disk refused is repeated. Removing the integration removes these copies too.
 
 **Appearance and size**
 
 - Text, links and buttons have more contrast in the light and dark theme. In the dark theme the selection lists show their arrow again.
 - Automations that share a name are shown with their entity name, in the card and in phone notifications.
+- The Timeline list names the time of the last run first, so that a narrow card does not cut it off, and a tile leaves out a part that does not fit instead of cutting it.
 - The one-day time filter is named "Last 24 hours", which is what it shows.
 - On narrow screens messages keep the close button beside the text, and a narrow Compact card leaves out its default name so that the value stays whole.
 - Lists with hundreds of automations are drawn faster.

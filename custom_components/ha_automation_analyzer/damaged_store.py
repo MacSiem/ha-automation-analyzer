@@ -70,6 +70,23 @@ async def async_save_confirmed(store: Store, data: Any, known: Any) -> None:
         raise OSError(f"{store.key} was not written")
 
 
+def _remove_copies(path: str) -> None:
+    source = Path(path)
+    for item in list(source.parent.iterdir()) if source.parent.is_dir() else ():
+        if item.name.startswith(f"{source.name}.corrupt."):
+            item.unlink(missing_ok=True)
+
+
+async def async_remove_with_copies(hass, store: Store) -> None:
+    """Remove the file and the copies of unusable ones that were set aside."""
+    await store.async_remove()
+    await async_remove_copies(hass, store)
+
+
+async def async_remove_copies(hass, store: Store) -> None:
+    await hass.async_add_executor_job(_remove_copies, store.path)
+
+
 async def async_load_or_set_aside(hass, store: Store, valid: Callable[[Any], bool]) -> Any:
     """The stored data, or None when there is none or it cannot be used.
 

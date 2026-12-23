@@ -33,6 +33,7 @@ ws_api.require_admin = lambda func: func
 ws_api.async_response = lambda func: func
 trace_util = _stub("homeassistant.components.trace.util")
 trace_util.async_list_traces = None
+trace_util.async_get_trace = None
 core = _stub("homeassistant.core")
 core.HomeAssistant = type("HomeAssistant", (), {})
 core.callback = lambda func: func
@@ -48,7 +49,7 @@ package = _stub("ha_automation_analyzer")
 package.__path__ = [str(COMP)]
 const = _stub("ha_automation_analyzer.const")
 const.DOMAIN = "ha_automation_analyzer"
-for short in ("summary", "websocket_api"):
+for short in ("summary", "traces", "websocket_api"):
     spec = importlib.util.spec_from_file_location(
         f"ha_automation_analyzer.{short}", COMP / f"{short}.py"
     )

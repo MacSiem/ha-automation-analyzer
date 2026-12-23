@@ -92,7 +92,10 @@ class AutomationCountSensor(AutomationAnalyzerEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        return super().available and self.native_value is not None
+        # None found, but some automations have no id: "unknown", never 0.
+        return super().available and (self.native_value is not None or (
+            self.entity_description.key == "automations_with_errors"
+            and self.coordinator.errors_shared and self.coordinator.errors_partial))
 
 
 class LastAnalysisSensor(AutomationAnalyzerEntity, SensorEntity):
@@ -124,6 +127,6 @@ class HealthScoreSensor(AutomationAnalyzerEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        # No automations: nothing to rate, so the state is "unknown", never 0.
+        # Nothing to rate, or some automations without an id: "unknown", never 0 or 100.
         return super().available and (
             self.native_value is not None or self.coordinator.health_not_applicable)

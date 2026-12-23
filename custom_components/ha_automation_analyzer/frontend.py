@@ -109,6 +109,10 @@ def _ownership(hass: HomeAssistant) -> _ResourceOwnership:
     return hass.data[DATA_OWNERSHIP]
 
 
+def ownership_store(hass: HomeAssistant) -> Store:
+    return _ownership(hass).store()
+
+
 def _receipt(item: dict[str, Any]) -> dict[str, str]:
     return {key: item[key] for key in ("id", "url", "type")}
 

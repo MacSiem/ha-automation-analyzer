@@ -13,9 +13,10 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, DOMAIN, EVENT_UPDATED, RESTRICTED_OPTIONS
-from .metrics import PUBLIC_COUNT_KEYS, calculate_health_score, problem_automations, summarize_automations
+from .metrics import PUBLIC_COUNT_KEYS, calculate_health_score, problem_automations, summarize_automations, untracked_count
 from .notifications import ProblemNotifier
 from .summary import summarize_traces
+from .traces import async_mark_stop_errors
 
 _LOGGER = logging.getLogger(__name__)
 UPDATE_INTERVAL = timedelta(minutes=5)
@@ -30,9 +31,12 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self._published: dict[str, Any] | None = None
         self.restricted: dict[str, int | None] = {}
-        # True when the score is enabled but there is no automation to rate: the
-        # score sensor is then "unknown" (nothing to rate), not unavailable.
+        # True when the score is enabled but cannot be given (no automation, or
+        # some without an id): the sensor is then "unknown", not unavailable.
         self.health_not_applicable = False
+        # True when the traces were read, but some automations have no id: no
+        # error found is then "unknown", not 0 and not "no problem".
+        self.errors_partial = False
         self._options = entry.options
         # When the counts were last computed; read by the last analysis sensor.
         self.last_analysis: datetime | None = None
@@ -58,6 +62,7 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Automations are still loading: 0 (or every one unavailable) would be
             # false and could start the user's own automations. No counts until then.
             self.restricted = {}
+            self.health_not_applicable = self.errors_partial = False
             return {}
         now = dt_util.utcnow()
         states = self.hass.states.async_all("automation")
@@ -67,17 +72,19 @@ class AutomationAnalyzerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         notify = self.notifier.config["enabled"]
         if notify or any(self._options.get(RESTRICTED_OPTIONS[key], False) for key in ("health_score", "automations_with_errors")):
             try:
-                traces = await async_list_traces(self.hass, "automation", None)
+                traces = await async_mark_stop_errors(
+                    self.hass, await async_list_traces(self.hass, "automation", None))
             except Exception:  # noqa: BLE001 - unrelated metrics remain available
                 _LOGGER.debug("Automation trace summaries unavailable")
         summary = summarize_automations(states, traces, now)
+        self.errors_partial = traces is not None and untracked_count(states) > 0
         self.restricted = {
             "disabled_automations": summary["disabled"] if self._options.get(RESTRICTED_OPTIONS["disabled_automations"], False) else None,
             "automations_with_errors": summary["with_errors_24h"] if self._options.get(RESTRICTED_OPTIONS["automations_with_errors"], False) else None,
         }
         self.health_not_applicable = False
         if self._options.get(RESTRICTED_OPTIONS["health_score"], False):
-            self.health_not_applicable = not states
+            self.health_not_applicable = not states or self.errors_partial
             try:
                 trace_summary = summarize_traces(traces, now, dt_util.get_default_time_zone()) if states and traces is not None else None
                 self.restricted["health_score"] = calculate_health_score(states, trace_summary, now)

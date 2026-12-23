@@ -27,7 +27,9 @@ const removed = JSON.parse(readFileSync(new URL('./fixtures/v535-removed-css.jso
 // 5.3.6 also adds the reasons for missing data, time limits, messages that stay
 // and readable colours (about 25 kB), and says when errors are not known: traces
 // unread, automations without an id, and tells equal names apart (about 3 kB).
-const SIZE_BUDGET = 576000;
+// 5.3.6 last batch: rows that stay under the finger, partial scores and what the
+// card says when a list has just moved (about 3 kB after joining repeated code).
+const SIZE_BUDGET = 579000;
 
 test('the card bundle stays under its size budget and both copies are identical', () => {
   const [card, installed] = SOURCES.map(read);

@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .summary import summarize_traces
+from .traces import async_mark_stop_errors
 
 
 def loaded_entry(hass: HomeAssistant) -> ConfigEntry | None:
@@ -65,7 +66,7 @@ async def ws_summary(
                               translation_key="not_loaded", translation_domain=DOMAIN)
         return
     try:
-        traces = await async_list_traces(hass, "automation", None)
+        traces = await async_mark_stop_errors(hass, await async_list_traces(hass, "automation", None))
         summary = summarize_traces(traces, datetime.now(timezone.utc), dt_util.get_default_time_zone())
     except Exception:
         # Never relay trace content or backend exception details to the browser.

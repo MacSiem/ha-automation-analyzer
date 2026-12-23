@@ -11,7 +11,8 @@
 // - grammatical count for unavailable automations.
 // 5.3.6: grammatical number of automations in the header; Polish "ślady" as in
 //   Home Assistant instead of "trasy"; no praise while the traces are unread
-//   (an excellent score from states alone); the one-day filter says 24 hours.
+//   (an excellent score from states alone); the one-day filter says 24 hours;
+//   the Timeline picker names the time first, so a narrow one never cuts it.
 const TEXT = [
   ['Surface slow / failing / suspicious automations.', 'Find slow, failing and suspicious automations.'],
   ['<li>Overview shows total + health score + top failing.</li><li>Performance tab ranks by avg runtime.</li><li>Optimization tab suggests improvements (loops, redundant triggers).</li>',
@@ -103,6 +104,7 @@ function copy535(html, { household = false, lang } = {}) {
       .replace(/(<section class="card aa-measured-chart chart-unavailable-card" data-aa-chart="[^"]*"[^>]*>\n\s*<h2 class="card-title">[^<]*<\/h2>)(?:(?!<\/section>)[\s\S])*?\n\s*(<div class="chart-empty">[^<]*<\/div>)\s*<\/section>/g,
         '$1\n      $2\n    </section>');
   }
+  out = out.replace(/(<select[^>]*id="tl-auto-select"[\s\S]*?<\/select>)/, select => select.replace(/(<option value="automation\.[^>]*>)(.*) \(([^()]*)\)(<\/option>)/g, '$1$3 · $2$4'));
   out = out.replace(TL_PATH, (_, label) => {
     const next = stepLabel(label, pl ? 'pl' : 'en');
     return `<span class="tl-path" title="${next}">${next}</span>`;

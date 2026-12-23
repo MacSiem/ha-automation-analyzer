@@ -32,11 +32,13 @@ class AutomationProblems(AutomationAnalyzerEntity, BinarySensorEntity):
         errors = self.coordinator.restricted.get("automations_with_errors")
         if unavailable is None:
             return None
-        # Shared errors that could not be read are not "no problem".
+        # Shared errors that are not known are not "no problem": the traces could
+        # not be read, or some automations have no id.
         if not unavailable and errors is None and self.coordinator.errors_shared:
             return None
         return bool(unavailable or errors)
 
     @property
     def available(self) -> bool:
-        return super().available and self.is_on is not None
+        return super().available and (self.is_on is not None or (
+            self.coordinator.errors_partial and bool(self.coordinator.data)))

@@ -122,7 +122,20 @@ class ProblemAutomationsTest(unittest.TestCase):
         item = state("on", None, NOW)
         item.entity_id = "automation.porch"
         other = {"by_automation": {"porch": {"error_count": 3, "avg_execution_ms": 5000}}}
-        self.assertEqual(metrics.calculate_health_score([item], other, NOW), 100)
+        # 5.3.6: nothing is known about its runs, so there is no score instead of 100.
+        self.assertIsNone(metrics.calculate_health_score([item], other, NOW))
+
+    def test_automations_without_an_id_leave_errors_and_score_unknown(self):
+        clean = {"by_automation": {}}
+        none, own, broken = state("on", None, NOW), state("on", "a", NOW), state("unavailable", None, NOW)
+        failed = [trace("a", "error", NOW - timedelta(hours=1))]
+        for states in ([none], [none, none], [own, none], [state("off", None, NOW), own]):
+            self.assertIsNone(metrics.summarize_automations(states, [], NOW)["with_errors_24h"])
+            self.assertIsNone(metrics.calculate_health_score(states, clean, NOW))
+        # A known failed run is still said; an unavailable automation has no runs to miss.
+        self.assertEqual(metrics.summarize_automations([own, none], failed, NOW)["with_errors_24h"], 1)
+        self.assertEqual(metrics.summarize_automations([own, broken], [], NOW)["with_errors_24h"], 0)
+        self.assertEqual(metrics.calculate_health_score([own, broken], clean, NOW), 74)
 
 
 if __name__ == "__main__":

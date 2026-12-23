@@ -23,6 +23,11 @@ problems that remain. A notification the user closed comes back only with a
 new problem. When the trace list could not be read, failed runs are unknown:
 they neither announce nor resolve anything.
 
+Renaming an entity is not a new problem: the memory also holds the registry id
+of each automation, which a rename does not change. A message for the phones is
+stored before it is sent and until every service was called, so a restart in
+between sends it afterwards instead of losing it.
+
 Phones are called in the background, all at the same time and each for at most
 SEND_TIMEOUT seconds, so a service that hangs never holds up the analysis.
 """
@@ -34,8 +39,10 @@ import logging
 from typing import Any
 
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.storage import Store
+from homeassistant.util import uuid as uuid_util
 
 from .const import DOMAIN
 from .damaged_store import DiskStore, FileChangedError, async_load_or_set_aside, async_save_confirmed
@@ -55,8 +62,13 @@ ISSUE_NOTIFY_SERVICE_MISSING = "notify_service_missing"
 MAX_LISTED = 5
 KINDS = ("error", "unavailable")
 SEND_TIMEOUT = 30
+RESUME_WAIT = 600
 # hass.data mark: our notification is on screen since this start of Home Assistant.
 SHOWN = f"{DOMAIN}_notification_shown"
+# hass.data: {message id: True once sent} of the messages taken since this start,
+# and the notifier in use. A reload of the integration must not send one twice.
+SENDING = f"{DOMAIN}_notify_sending"
+NOTIFIER = f"{DOMAIN}_notifier"
 
 TEXT = {
     "en": {
@@ -237,6 +249,23 @@ def _valid_memory(data: Any) -> bool:
     return isinstance(data, dict) and data.get("version") == STORE_VERSION and isinstance(data.get("announced"), list)
 
 
+def _clean_ids(data: Any) -> dict[str, str]:
+    """{entity_id: registry id} from the stored memory; absent before 5.3.6."""
+    ids = data.get("ids") if _valid_memory(data) else None
+    return {key: value for key, value in ids.items()
+            if isinstance(key, str) and isinstance(value, str)} if isinstance(ids, dict) else {}
+
+
+def _clean_pending(data: Any) -> list[dict[str, Any]]:
+    """Messages for phones that were stored but not sent to every service yet."""
+    pending = data.get("pending") if _valid_memory(data) else None
+    return [{"id": item["id"], "title": item["title"], "message": item["message"],
+             "services": [name for name in item["services"] if isinstance(name, str)]}
+            for item in (pending if isinstance(pending, list) else [])
+            if isinstance(item, dict) and isinstance(item.get("services"), list)
+            and all(isinstance(item.get(key), str) for key in ("id", "title", "message"))]
+
+
 def _clean_memory(data: Any) -> tuple[set[str], set[str]]:
     """(announced, closed by the user) from the stored memory.
 
@@ -287,7 +316,7 @@ async def _async_call(hass, service: str, title: str, message: str) -> str | Non
     return None
 
 
-async def _async_send(hass, title: str, message: str, services: list[str]) -> None:
+async def _async_send(hass, title: str, message: str, services: list[str], message_id: str | None = None) -> None:
     """Every chosen notify service at the same time; one failing phone never stops the others."""
     names = []
     for service in services:
@@ -299,13 +328,20 @@ async def _async_send(hass, title: str, message: str, services: list[str]) -> No
     for name, error in zip(names, errors):
         if error is not None:
             _LOGGER.warning("Automation Analyzer: could not send to notify.%s: %s", name, error)
+    if message_id is not None:
+        hass.data[SENDING][message_id] = True
+        # The integration may have been reloaded meanwhile: the notifier in use now.
+        if (notifier := hass.data.get(NOTIFIER)) is not None:
+            await notifier.async_sent()
 
 
 @callback
-def async_send_to_phones(hass, title: str, message: str, services: list[str]) -> None:
+def async_send_to_phones(
+    hass, title: str, message: str, services: list[str], message_id: str | None = None,
+) -> None:
     """Start sending and return at once; the analysis and the options never wait for a phone."""
-    if services:
-        hass.async_create_background_task(_async_send(hass, title, message, services), f"{DOMAIN}_notify")
+    if services or message_id is not None:
+        hass.async_create_background_task(_async_send(hass, title, message, services, message_id), f"{DOMAIN}_notify")
 
 
 @callback
@@ -331,6 +367,12 @@ class ProblemNotifier:
         self._announced: set[str] = set()
         # Problems on a notification the user closed; shown again only with a new one.
         self._dismissed: set[str] = set()
+        # {entity_id: registry id} of the announced automations.
+        self._ids: dict[str, str] = {}
+        # Messages for the phones that are not sent yet.
+        self._pending: list[dict[str, Any]] = []
+        # A message a restart came before waits this long for its phones to register.
+        self._wait_until = 0.0
         self._saved: Any = None
         self._save_failed = False
         self._active = True
@@ -338,6 +380,7 @@ class ProblemNotifier:
         self._lock, self._save_lock = asyncio.Lock(), asyncio.Lock()
 
     async def async_load(self) -> None:
+        self.hass.data[NOTIFIER] = self
         async with self._save_lock:
             await self._async_adopt()
 
@@ -355,6 +398,55 @@ class ProblemNotifier:
         announced, dismissed = _clean_memory(self._saved)
         self._dismissed |= dismissed - self._announced
         self._announced |= announced
+        self._ids = {**_clean_ids(stored), **self._ids}
+        known = {item["id"] for item in self._pending} | {
+            key for key, sent in self.hass.data.get(SENDING, {}).items() if sent}
+        resumed = [item for item in _clean_pending(stored) if item["id"] not in known]
+        self._pending += resumed
+        if resumed:
+            self._wait_until = self.hass.loop.time() + RESUME_WAIT
+        self._follow_renames()
+
+    def _follow_renames(self) -> None:
+        """Move what is remembered to the entity's present name, and note the registry ids."""
+        registry = er.async_get(self.hass)
+        moved = {}
+        for entity_id, registry_id in self._ids.items():
+            entry = registry.entities.get_entry(registry_id)
+            if entry is not None and entry.entity_id != entity_id:
+                moved[entity_id] = entry.entity_id
+
+        def present(keys: set[str]) -> set[str]:
+            parts = (key.partition(":") for key in keys)
+            return {f"{kind}:{moved.get(entity_id, entity_id)}" for kind, _, entity_id in parts}
+
+        if moved:
+            self._announced, self._dismissed = present(self._announced), present(self._dismissed)
+        self._note_ids()
+
+    def _note_ids(self) -> None:
+        registry = er.async_get(self.hass)
+        entities = {key.partition(":")[2] for key in self._announced}
+        entries = ((entity_id, registry.async_get(entity_id)) for entity_id in sorted(entities))
+        self._ids = {entity_id: entry.id for entity_id, entry in entries if entry is not None}
+
+    async def async_sent(self) -> None:
+        """Forget the messages every service was called with."""
+        sent = self.hass.data.get(SENDING, {})
+        self._pending = [item for item in self._pending if not sent.get(item["id"])]
+        await self._save()
+
+    @callback
+    def _send_pending(self) -> None:
+        """Send what is waiting: a new message, or one a restart came before."""
+        taken = self.hass.data.setdefault(SENDING, {})
+        for item in self._pending:
+            if item["id"] not in taken:
+                services = [name for name in item["services"] if name in self.config["notify_services"]]
+                if self.hass.loop.time() < self._wait_until and missing_services(self.hass, services):
+                    continue
+                taken[item["id"]] = False
+                async_send_to_phones(self.hass, item["title"], item["message"], services, item["id"])
 
     @callback
     def async_listen(self) -> None:
@@ -372,6 +464,8 @@ class ProblemNotifier:
     async def async_stop(self) -> None:
         """Unloaded: nothing is shown or stored any more once this returns."""
         self._active = False
+        if self.hass.data.get(NOTIFIER) is self:
+            self.hass.data.pop(NOTIFIER)
         if self._unsubscribe is not None:
             self._unsubscribe()
             self._unsubscribe = None
@@ -396,6 +490,10 @@ class ProblemNotifier:
                 memory: dict[str, Any] = {"version": STORE_VERSION, "announced": self.announced}
                 if self._dismissed:
                     memory["dismissed"] = sorted(self._dismissed)
+                if self._ids:
+                    memory["ids"] = dict(self._ids)
+                if self._pending:
+                    memory["pending"] = [dict(item) for item in self._pending]
                 if not self._active or memory == self._saved or (self._saved is None and not self._announced):
                     return
                 try:
@@ -430,7 +528,7 @@ class ProblemNotifier:
                 return False
             if not self.config["enabled"]:
                 # Off: nothing is remembered, so turning it on announces what is open then.
-                self._announced, self._dismissed = set(), set()
+                self._announced, self._dismissed, self._ids, self._pending = set(), set(), {}, []
                 dismiss(self.hass)
                 ir.async_delete_issue(self.hass, DOMAIN, ISSUE_NOTIFY_SERVICE_MISSING)
                 await self._save()
@@ -438,6 +536,7 @@ class ProblemNotifier:
             update_missing_services_issue(self.hass, self.config["notify_services"])
             if not _on_screen(self.hass):
                 self._closed()  # closed while the integration was reloading
+            self._follow_renames()
             details = evaluate(problems, self._announced)
             if details["active"] != self._announced:
                 # Something is about to be announced or saved: first what the disk knows.
@@ -449,10 +548,13 @@ class ProblemNotifier:
             self._announced = active
             self._dismissed &= active
             lang = language(self.hass)
-            phone = None
+            self._note_ids()
             if details["new"]:
                 title, message, phone = texts(details, lang, panel=self._panel)
                 _show(self.hass, title, message)
+                if self.config["notify_services"]:
+                    self._pending.append({"id": uuid_util.random_uuid_hex(), "title": title, "message": phone,
+                                          "services": list(self.config["notify_services"])})
             elif self._dismissed == active:
                 # Nothing is left, or only problems the user has closed before.
                 dismiss(self.hass)
@@ -460,6 +562,5 @@ class ProblemNotifier:
                 # Back after a restart, or some problems are solved and none is new.
                 _show(self.hass, *open_texts(active, lang, panel=self._panel, solved=bool(before - active)))
             await self._save()
-            if phone:
-                async_send_to_phones(self.hass, title, phone, self.config["notify_services"])
+            self._send_pending()
             return bool(details["new"])

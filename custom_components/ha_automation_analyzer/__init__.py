@@ -18,6 +18,7 @@ import voluptuous as vol
 from . import frontend, notifications, websocket_api
 from .const import CONF_SHOW_PANEL, DEFAULT_SHOW_PANEL, DOMAIN, SERVICE_REFRESH
 from .coordinator import AutomationAnalyzerCoordinator
+from .damaged_store import async_remove_copies, async_remove_with_copies
 
 _LOGGER = logging.getLogger(__name__)
 # Repair of 5.3.2. The card source is now settled automatically, so an
@@ -149,11 +150,17 @@ async def async_remove_entry(hass: HomeAssistant, entry: AutomationAnalyzerConfi
     notifications.dismiss(hass)
     ir.async_delete_issue(hass, DOMAIN, notifications.ISSUE_NOTIFY_SERVICE_MISSING)
     try:
-        await notifications.notification_store(hass).async_remove()
+        await async_remove_with_copies(hass, notifications.notification_store(hass))
     except Exception:  # noqa: BLE001 - removal must not fail on a storage error
         _LOGGER.warning("Automation Analyzer notification memory could not be removed", exc_info=True)
-    await _async_hand_back_card(hass)
-    await frontend.async_unregister_card(hass)
+    try:
+        await _async_hand_back_card(hass)
+        await frontend.async_unregister_card(hass)
+    finally:
+        try:
+            await async_remove_copies(hass, frontend.ownership_store(hass))
+        except Exception:  # noqa: BLE001 - removal must not fail on a storage error
+            _LOGGER.warning("Automation Analyzer copies of a damaged file could not be removed", exc_info=True)
 
 
 async def _async_hand_back_card(hass: HomeAssistant) -> None:

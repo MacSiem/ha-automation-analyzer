@@ -9,6 +9,9 @@ from zoneinfo import ZoneInfo
 
 MAX_RUNS = 5000
 MAX_DURATION_MS = 300_000
+# Home Assistant keeps the runs of every automation without an ``id`` under this
+# one key, never finished: it is not known whose run it was or how it ended.
+NO_ID = "None"
 _OLDEST = datetime.min.replace(tzinfo=timezone.utc)
 
 
@@ -38,6 +41,21 @@ def _recency_key(row: Any) -> tuple[datetime, str, str]:
     return (start, item_id if isinstance(item_id, str) else "", run_id if isinstance(run_id, str) else "")
 
 
+def stopped_with_error(extended: Any) -> bool:
+    """Whether a run ended at a ``stop`` action with ``error: true``.
+
+    Home Assistant reports such a run only as "aborted", exactly like a condition
+    that was not met or a wait that timed out. The step itself tells them apart.
+    """
+    steps = extended.get("trace") if isinstance(extended, dict) else None
+    for elements in steps.values() if isinstance(steps, dict) else ():
+        for element in elements if isinstance(elements, list) else ():
+            result = element.get("result") if isinstance(element, dict) else None
+            if isinstance(result, dict) and "stop" in result and result.get("error") is True:
+                return True
+    return False
+
+
 def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str | tzinfo) -> dict[str, Any]:
     """Return only counts/durations needed by the card, never raw trace fields.
 
@@ -52,6 +70,7 @@ def summarize_traces(rows: list[dict[str, Any]], now: datetime, time_zone: str |
     """
     if not isinstance(rows, list) or now.tzinfo is None:
         raise ValueError("trace_summary_limit_or_time")
+    rows = [row for row in rows if not (isinstance(row, dict) and row.get("item_id") == NO_ID)]
     total_runs = len(rows)
     truncated = total_runs > MAX_RUNS
     if truncated:
