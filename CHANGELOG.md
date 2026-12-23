@@ -29,7 +29,7 @@
 
 **Appearance and size**
 
-- Text, links and buttons have more contrast in the light and dark theme.
+- Text, links and buttons have more contrast in the light and dark theme. In the dark theme the selection lists show their arrow again.
 - On narrow screens messages keep the close button beside the text, and a narrow Compact card leaves out its default name so that the value stays whole.
 - Lists with hundreds of automations are drawn faster.
 - Changing the tab no longer removes parameters from the page address.

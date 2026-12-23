@@ -382,8 +382,9 @@ unavailable ones) and what to do (an administrator opens Automation Analyzer in
 the sidebar to see which automations they are, then opens the automation in
 Settings → Automations & scenes and looks at its Traces; for an unavailable
 automation Settings → System → Logs shows the cause). The same problem is not
-announced again, also not after a restart, and the notification disappears by
-itself when no automation has a problem any more.
+announced again. After a restart a notification that was on screen comes back
+without a second message to phones; one you dismissed stays away. It disappears
+by itself when no automation has a problem any more.
 
 Like every Home Assistant notification, every user sees it, including household
 members, so it never contains automation names. In the integration options
@@ -399,9 +400,10 @@ PL: Bez konfiguracji. Po każdej analizie (co 5 minut, po restarcie i po
 problem: nieudane uruchomienie w ostatnich 24 godzinach albo stan niedostępny
 (te same zasady co liczniki błędów i niedostępnych automatyzacji). Tworzy wtedy
 **jedno** powiadomienie Home Assistant: ile automatyzacji ma nowy problem i co
-zrobić (administrator sprawdza nazwy w Automation Analyzer w pasku bocznym). Ten
-sam problem nie jest zgłaszany ponownie, także po restarcie, a powiadomienie znika
-samo, gdy żadna automatyzacja nie ma problemu. Widzi je każdy użytkownik, także
+zrobić (administrator sprawdza nazwy w Automation Analyzer w pasku bocznym). Ten sam
+problem nie jest zgłaszany ponownie. Po restarcie widoczne wcześniej powiadomienie
+wraca bez drugiej wiadomości na telefony, a zamknięte nie wraca. Znika samo, gdy
+żadna automatyzacja nie ma problemu. Widzi je każdy użytkownik, także
 domownicy, dlatego nie zawiera nazw automatyzacji. W Opcjach integracji można je
 wyłączyć, wybrać telefony administratorów (usługi `notify`), które dostaną tę samą
 wiadomość z nazwami do pięciu automatyzacji, i wysłać powiadomienie testowe. Usługa, której już nie ma, jest

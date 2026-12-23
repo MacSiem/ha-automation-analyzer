@@ -2479,6 +2479,7 @@ const _AA_READABLE_CSS_V536 = `
 .health-circle.good { background:#b45309; }
 .health-circle.poor { background:#b91c1c; }
 .trace-stats-copy,.tl-tip,.loading-toast,.trace-notice-global .detail { color:var(--bento-text); }
+:host(.bento-dark) .filter-bar select,:host(.bento-dark) .page-size-select,:host(.bento-dark) .tl-select-bar select { background:var(--bento-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23cbd5e1'/%3E%3C/svg%3E") no-repeat right 8px center !important; }
 .opt-stat.warn .opt-stat-label { color:var(--aa-warn-text,#92400e); }
 .opt-stat.error .opt-stat-label { color:var(--aa-error-text,#991b1b); }
 .opt-stat.info .opt-stat-label { color:var(--aa-info-text,#1e40af); }

@@ -54,3 +54,10 @@ test('the narrow number of a small card is readable in every state colour', () =
     readable(mix(state, share, theme.text), mix(state, 0.12, theme.card), 'narrow number');
   }
 });
+
+test('selection lists keep a readable arrow in the dark theme', () => {
+  const rule = css.match(/:host\(\.bento-dark\) \.filter-bar select,[^{]*\.page-size-select,[^{]*\.tl-select-bar select \{([^}]*)\}/)?.[1] || '';
+  const fill = rule.match(/fill='%23([0-9a-f]{6})'/)?.[1];
+  assert.ok(fill && /!important/.test(rule), 'the arrow survives the dark background');
+  readable(hex(`#${fill}`), DARK.card, 'arrow');
+});
