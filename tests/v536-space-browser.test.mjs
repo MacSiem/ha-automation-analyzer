@@ -14,7 +14,8 @@ const source = readFileSync(process.env.AA_CARD || new URL('../ha-automation-ana
 
 // One automation with one run; `inHa`: the window opens inside <home-assistant>, as in Home Assistant.
 function mount({ variant, inHa }) {
-  const at = ms => new Date(Date.now() - 3600000 + ms).toISOString();
+  const base = Date.now() - 3600000; // one clock: a later answer must not fall after the run's end
+  const at = ms => new Date(base + ms).toISOString();
   const run = { run_id: 'r1', item_id: 'a', domain: 'automation', state: 'stopped', script_execution: 'finished', last_step: 'action/0', trigger: 'state', timestamp: { start: at(0), finish: at(50) } };
   const hass = { language: 'en', locale: { language: 'en', time_zone: 'local' }, themes: {}, user: { id: 'u', is_admin: true }, config: { state: 'RUNNING', time_zone: 'UTC', components: ['automation'] }, services: {}, entities: {},
     states: { 'automation.a': { entity_id: 'automation.a', state: 'on', attributes: { id: 'a', friendly_name: 'Example', last_triggered: at(0) } } },
