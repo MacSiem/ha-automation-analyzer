@@ -16,7 +16,7 @@
 - A known error stays announced for up to 24 hours when a later run left no trace, instead of being taken for solved.
 - The *Automation problems* binary sensor is unavailable, not off, when the shared error count cannot be read and nothing is unavailable.
 - With no automations the list says so instead of blaming the filters.
-- A tap on **Enable** or on a name can no longer reach another automation because the list moved. The row stays in its place and says "Enabled", or shows the error right below itself; the list is put in order after a few seconds without touch and focus. When a list does move, for example after a change made elsewhere or on another page, a tap right after that does nothing except say so. The rows are greyed out for that moment only while the pointer or the focus is on the list, and never in lists that only show.
+- A tap on **Enable** or on a name can no longer reach another automation because the list moved. The row stays in its place and says "Enabled", or shows the error right below itself; the list is put in order after a few seconds without touch and focus. When a list does move, for example after a change made elsewhere or on another page, a tap right after that does nothing except say so. After the list has put itself in order this lasts 2 seconds, so that a second tap on the same place does not enable the next automation. The rows are greyed out for that moment only while the pointer or the focus is on the list, and never in lists that only show.
 - Enter or Space held down is one press. The keyboard focus stays on the row, or goes to the next one when the row is gone. A held Enter on a small card no longer closes the window it has just opened.
 - No more green "No errors" when the card has no error count, for example because that entity is turned off. The small sizes are then neutral, show the number of automations and say that there is no error data. Other counts whose entities are disabled are read from the automations.
 - When a request fails, the card says why in English or Polish: no answer in time, connection lost, no permission, integration not loaded, or a restart needed after an update.
@@ -56,7 +56,7 @@
 - Units keep their case in labels: "860 ms", not "860 MS".
 - Polish texts call traces "ślady", like Home Assistant, instead of "trasy".
 - Changing the tab no longer removes parameters from the page address.
-- The chart library in the card now contains only the chart types the card uses. The charts look the same. With the new messages the card file is about 585 kB (173 kB compressed), about 12 kB more than in 5.3.5.
+- The chart library in the card now contains only the chart types the card uses. The charts look the same. With the new messages the card file is about 586 kB (173 kB compressed), about 12 kB more than in 5.3.5.
 
 **Also**
 

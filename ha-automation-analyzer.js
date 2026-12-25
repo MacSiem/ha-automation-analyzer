@@ -1586,7 +1586,7 @@ function _aaNormalizeFull(payload, options = {}) {
 // 5.3.6: every request ends. Home Assistant answers these in well under a
 // second; without an answer the card says so instead of waiting for ever.
 // AA_CONFIRM_MS: how long Home Assistant may take to show a changed state.
-const AA_CONFIRM_MS = 10000, AA_QUIET_MS = 4000;
+const AA_CONFIRM_MS = 10000, AA_QUIET_MS = 4000, AA_SETTLED_MS = 2000;
 const AA_REQUEST_TIMEOUT_MS = 30000, AA_CONFIG_TIMEOUT_MS = 10000, AA_REFRESH_TIMEOUT_MS = 60000;
 function _aaDeadline(promise, ms = AA_REQUEST_TIMEOUT_MS) {
   let timer;
@@ -4424,7 +4424,9 @@ class HAAutomationAnalyzer extends HTMLElement {
       if (!this._held || this.shadowRoot.activeElement?.closest('[data-aa-disabled]') || [...this._toggles.values()].some(row => row.busy)) return;
       this._held = null;
       this.disabledAutomations = this.disabledAutomations.filter(item => this._hass?.states?.[item.id]?.state === 'off');
+      this._ordering = true; // nobody asked for this move: wait longer
       this.render();
+      this._ordering = false;
     }, AA_QUIET_MS);
   }
 
@@ -4441,7 +4443,8 @@ class HAAutomationAnalyzer extends HTMLElement {
 
   // Runs a change of the card. When it moved a row, the buttons and names of the
   // lists wait for 600 ms: a tap already on its way must not reach another
-  // automation. The rows are grey meanwhile, but only when the pointer or the
+  // automation. After the list put itself in order they wait 2 s, longer than
+  // the pause before a second tap. The rows are grey meanwhile, but only when the pointer or the
   // focus is on that list: an ordinary refresh must not blink. The keyboard focus stays on its row or goes to the next.
   _watchMoveV536(change) {
     const root = this.shadowRoot, tab = this._paintedTab;
@@ -4460,7 +4463,9 @@ class HAAutomationAnalyzer extends HTMLElement {
     if (moved.includes(true)) {
       if (moved.some((yes, at) => yes && (at === this._overList || before[at].some(row => row.focused)))) this.setAttribute('data-aa-moved', '');
       clearTimeout(this._moveTimer);
-      this._moveTimer = setTimeout(() => { this._moveTimer = null; this._movedUntil = performance.now(); this.removeAttribute('data-aa-moved'); }, 600);
+      // A second move meanwhile never shortens the wait.
+      this._moveWait = Math.max(this._ordering ? AA_SETTLED_MS : 600, this._moveTimer ? this._moveWait : 0);
+      this._moveTimer = setTimeout(() => { this._moveTimer = null; this._movedUntil = performance.now(); this.removeAttribute('data-aa-moved'); }, this._moveWait);
     }
     const wanted = this._refocus;
     if (!wanted) return;

@@ -2,7 +2,7 @@
   "schema_version": 2,
   "source": {
     "path": "ha-automation-analyzer.js",
-    "sha256": "dc3ed65494b0f2d8ed4e7aa59cfb0384e6363d3e0d7854375b46cf585d99690a"
+    "sha256": "b0050a23b052a64490f15b1a1003ad8300ca377a0a46f62bb22896678796994d"
   },
   "fixture": {
     "seed": "aa-demo-v1",
@@ -22,7 +22,7 @@
       "viewport": "desktop",
       "pixel_width": 480,
       "pixel_height": 1798,
-      "source_sha256": "dc3ed65494b0f2d8ed4e7aa59cfb0384e6363d3e0d7854375b46cf585d99690a",
+      "source_sha256": "b0050a23b052a64490f15b1a1003ad8300ca377a0a46f62bb22896678796994d",
       "image_sha256": "e140088e4b8c03c6e078a168da5dbd7198e0abbbe7003683fd26425499a07662",
       "render_sha256_samples": [
         "e140088e4b8c03c6e078a168da5dbd7198e0abbbe7003683fd26425499a07662",
@@ -46,7 +46,7 @@
       "viewport": "desktop",
       "pixel_width": 480,
       "pixel_height": 1798,
-      "source_sha256": "dc3ed65494b0f2d8ed4e7aa59cfb0384e6363d3e0d7854375b46cf585d99690a",
+      "source_sha256": "b0050a23b052a64490f15b1a1003ad8300ca377a0a46f62bb22896678796994d",
       "image_sha256": "24f7293c49e6f2851a7c16431bb4287855b63692de61ebd1e70a93f85b0d5d84",
       "render_sha256_samples": [
         "24f7293c49e6f2851a7c16431bb4287855b63692de61ebd1e70a93f85b0d5d84",
@@ -70,7 +70,7 @@
       "viewport": "narrow",
       "pixel_width": 360,
       "pixel_height": 1915,
-      "source_sha256": "dc3ed65494b0f2d8ed4e7aa59cfb0384e6363d3e0d7854375b46cf585d99690a",
+      "source_sha256": "b0050a23b052a64490f15b1a1003ad8300ca377a0a46f62bb22896678796994d",
       "image_sha256": "ec42210d0ad35b7bdd010e9aa1f987532678e5f9afa8400db79aef4dcafd358d",
       "render_sha256_samples": [
         "ec42210d0ad35b7bdd010e9aa1f987532678e5f9afa8400db79aef4dcafd358d",

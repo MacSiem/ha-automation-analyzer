@@ -335,3 +335,32 @@ for (const variant of ['button', 'tile', 'compact']) for (const key of ['Enter',
   assert.equal(press(true), false, 'the browser does not click the close button');
   assert.equal(press(false), true, 'a new press works');
 });
+
+// The list puts itself in order 4 s after the first tap. A second tap at the same
+// place 4.0, 4.3, 4.6 or 5.0 s after the first one lands 0 to 1 s after the move.
+test('the list that put itself in order waits longer than a reaction: no late tap enables the next one', async t => {
+  const hass = hassFor(OFF);
+  const called = calls(hass);
+  const { shell, card } = await mount(t, hass);
+  const said = toasts(card);
+  const [first, second] = rows(card);
+  button(card, first).click();
+  await flushTurns(8);
+  push(card, hass, first, 'on');
+  const before = new Set(shell.timers.liveAll());
+  fire(shell, 4000);
+  assert.equal(rows(card)[0], second, 'the next row has slid under the finger');
+  const lock = shell.timers.liveAll().find(item => !before.has(item) && item.delay >= 600 && item.delay < 4000);
+  for (const tapped of [4000, 4300, 4600, 5000]) {
+    if (tapped - 4000 >= lock.delay) lock.callback();
+    enableButtons(card)[0].click();
+    await flushTurns(4);
+    assert.deepEqual(called, [first], `a tap ${tapped} ms after the first one`);
+  }
+  assert.equal(said.filter(item => /just moved/.test(item)).length, 4);
+  shell.window.clearTimeout(lock.handle);
+  lock.callback();
+  enableButtons(card)[0].click();
+  await flushTurns(4);
+  assert.deepEqual(called, [first, second], 'a tap after the wait works');
+});
