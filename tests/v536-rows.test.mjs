@@ -278,6 +278,27 @@ test('the names that open the editor wait too', async t => {
   assert.equal(opened.length, 1);
 });
 
+test('a tap on "Enabled" or beside it never opens the editor, the name still does', async t => {
+  const hass = hassFor(OFF);
+  calls(hass);
+  const { shell, card } = await mount(t, hass);
+  const opened = [];
+  card._navigateToAutomation = id => opened.push(id);
+  const [first] = rows(card);
+  button(card, first).click();
+  await flushTurns(8);
+  push(card, hass, first, 'on');
+  await card.updateAutomationData(null, { background: true });
+  card._rerenderContent();
+  fire(shell, 600);
+  const badge = card.shadowRoot.querySelector(`[data-aa-enabled="automation.${first}"]`);
+  badge.click();
+  badge.parentElement.click();
+  assert.deepEqual(opened, []);
+  badge.closest('.auto-item').querySelector('.auto-name').click();
+  assert.equal(opened.length, 1);
+});
+
 test('another page of the list waits as well', async t => {
   const many = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`auto_${String(i).padStart(2, '0')}`, ['off', { id: `i${i}` }]]));
   const hass = hassFor(many);

@@ -2465,7 +2465,12 @@ const _AA_READABLE_CSS_V536 = `
 .trace-notice-global > div { flex:1 1 0;order:0; }
 .subtitle { flex-wrap:wrap; }
 .aa-on { color:var(--aa-ok-text);border-color:currentColor; }
-.aa-gone.toggle-btn[disabled] { opacity:0; }
+/* Badge and button of a disabled row are one block. After "Enable" it stays, unseen,
+   under "Enabled": the row neither wraps differently nor grows. */
+.aa-act { display:flex;flex:none;align-items:center;gap:var(--aa-space-2); }
+.aa-act.aa-done { display:grid;justify-items:end; }
+.aa-done > * { grid-area:1/1; }
+.aa-gone { visibility:hidden; }
 .auto-item-full .auto-state-dot.on { background:var(--bento-text-secondary); }
 .auto-item-full .auto-state-dot.off { background:none;box-shadow:inset 0 0 0 1.5px var(--bento-text-secondary);opacity:1; }
 .auto-item-full .auto-state-dot.unavailable { background:var(--bento-warning);box-shadow:none; }
@@ -6103,9 +6108,8 @@ ${arrow(a.automationId)}
         ? disabledPaginated.map(a => `
             ${listItem(a.automationId)}
               ${autoName(a)}
-              ${a.enabled ? `<span class="badge aa-on" role="status" tabindex="-1" data-aa-enabled="${_esc(a.id)}">\u2713 ${this._t.enabledNow}</span>` : `<span class="badge badge-info">${this._t.disabledBadge}</span>`}
-              ${a.enabled ? `<button class="toggle-btn aa-gone" disabled aria-hidden="true">${this._t.enableButton}</button>`
-                : this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable"${this._toggles.get(a.id)?.busy ? ' disabled' : ''}>${this._t.enableButton}</button>` : ''}
+              ${a.enabled ? `<span class="aa-act aa-done"><span class="badge aa-on" role="status" tabindex="-1" data-aa-enabled="${_esc(a.id)}">\u2713 ${this._t.enabledNow}</span><span class="aa-act aa-gone" aria-hidden="true"><span class="badge badge-info">${this._t.disabledBadge}</span><button class="toggle-btn" disabled>${this._t.enableButton}</button></span></span>`
+                : `<span class="aa-act"><span class="badge badge-info">${this._t.disabledBadge}</span>${this._hass?.user?.is_admin === true ? `<button class="toggle-btn" data-entity-id="${_esc(a.id)}" data-action="enable"${this._toggles.get(a.id)?.busy ? ' disabled' : ''}>${this._t.enableButton}</button>` : ''}</span>`}
 ${arrow(a.automationId)}
             </div>${this._toggleMessageHtml(a.id)}`).join("")
         : `<div class="empty-state">${!starting && !this.config.show_disabled ? this._t.disabledNotIncluded : nothingToRate || this._t.noDisabledLabel}</div>`;
@@ -6619,8 +6623,8 @@ ${_AA_CONTROL_CSS}${_AA_LIST_CSS_V53}${_AA_FILTER_CSS_V531}${_AA_TAB_ROW_CSS}${_
     // Click handlers for automation items (navigate to edit)
     this.shadowRoot.querySelectorAll(".auto-item").forEach(item => {
       item.addEventListener("click", (e) => {
-        // Don't navigate if clicking the toggle button
-        if (e.target.classList.contains("toggle-btn")) return;
+        // A tap on the badge or the button of a row, or between them, is not one on the row.
+        if (e.target.closest('.aa-act')) return;
         const automationId = item.dataset.automationId;
         if (automationId && !this._justMoved(e)) this._navigateToAutomation(automationId);
       });
