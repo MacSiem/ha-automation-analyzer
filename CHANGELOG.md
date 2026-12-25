@@ -1,6 +1,6 @@
 # Changelog — Automation Analyzer
 
-## 5.3.6 (2026-12-24)
+## 5.3.6 (2026-12-26)
 
 **When data is missing**
 
@@ -11,8 +11,8 @@
 - When no automation has ever run, the card shows no score instead of "Excellent 100".
 - A run that failed before its first action, for example on an error in a condition or a variable, counts as an error.
 - With the integration, a run ended by a `stop` action with `error: true` counts as an error. Without the integration the card cannot tell such a run from one whose condition was not met, so it says how many runs ended early and does not call them fine.
-- With more than 5000 stored runs only the newest 5000 are counted. The card now says so and calls the score partial, and the *Health score* sensor is unknown.
-- The score is not called "Excellent" while an automation has a failed run.
+- With the integration and more than 5000 stored runs, only the newest 5000 are counted. The card now says so and calls the score partial, and the *Health score* sensor is unknown. Without the integration the card shows the score as temporarily unavailable, as before.
+- The score is not called "Excellent" while an automation has a failed run, and it is at most 99 then: one failed run among many automations no longer rounds to 100, in the card or in the *Health score* sensor.
 - A known error stays announced for up to 24 hours when a later run left no trace, instead of being taken for solved.
 - The *Automation problems* binary sensor is unavailable, not off, when the shared error count cannot be read and nothing is unavailable.
 - With no automations the list says so instead of blaming the filters.
@@ -38,7 +38,7 @@
 
 **Notifications**
 
-- After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice. A message that a restart stopped from being sent is sent afterwards, but not when it is older than 24 hours or the problem is gone.
+- After a restart, a problem notification that was on screen comes back, one you dismissed does not, and phones do not get the same message twice. A message that a restart stopped from being sent is sent afterwards, but not when it is older than 24 hours or no automation has a problem any more.
 - Renaming the entity of an automation does not announce its problem again.
 - A phone service that hangs, refuses or no longer exists no longer delays the analysis.
 - No counts, events or notifications are published while Home Assistant is starting, so your own automations are not started by false numbers.
@@ -56,7 +56,7 @@
 - Units keep their case in labels: "860 ms", not "860 MS".
 - Polish texts call traces "ślady", like Home Assistant, instead of "trasy".
 - Changing the tab no longer removes parameters from the page address.
-- The chart library in the card now contains only the chart types the card uses. The charts look the same. With the new messages the card file is about 585 kB (173 kB compressed), 14 kB more than in 5.3.5.
+- The chart library in the card now contains only the chart types the card uses. The charts look the same. With the new messages the card file is about 585 kB (173 kB compressed), about 12 kB more than in 5.3.5.
 
 **Also**
 

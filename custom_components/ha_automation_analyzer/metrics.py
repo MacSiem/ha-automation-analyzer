@@ -243,6 +243,8 @@ def calculate_health_score(
     score -= (failed / total) * 25
     score -= (slow / total) * 10
     score -= (stale / total) * 5
+    if failed:
+        score = min(score, 99)  # never 100 beside a known failed run
     # Math.round rounds half up, while Python's round rounds ties to even.
     whole = floor(score)
     return max(0, whole + (score - whole >= 0.5))

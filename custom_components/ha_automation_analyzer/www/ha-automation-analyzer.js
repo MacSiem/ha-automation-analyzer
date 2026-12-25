@@ -4035,6 +4035,7 @@ class HAAutomationAnalyzer extends HTMLElement {
     score -= (failed / total) * 25;
     score -= (slow / total) * 10;
     score -= (stale / total) * 5;
+    if (failed > 0) score = Math.min(score, 99); // never 100 beside a known failed run
     return Math.max(0, Math.round(score));
   }
 

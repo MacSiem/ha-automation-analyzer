@@ -58,8 +58,10 @@ privacy-minimized trace summary:
    trace (`stored_traces: 0`, or a sudden stop of Home Assistant) is counted as not
    known: the score is partial, or missing when nothing can be rated. If you turned
    traces off on purpose, nothing is reported as an error and no notification is sent.
-   The score is also partial when more than 5000 runs are stored, because only the
-   newest 5000 are counted. A run that failed before its first action is an error.
+   With the integration the score is also partial when more than 5000 runs are stored,
+   because only the newest 5000 are counted; without it the card then shows the score
+   as temporarily unavailable. A run that failed before its first action is an error.
+   With a known failed run the score is at most 99.
    Without the integration the card cannot tell a run ended by `stop` with
    `error: true` from one whose condition was not met; it then says how many runs
    ended early.
@@ -363,8 +365,11 @@ Tak samo jest, gdy po ostatnim uruchomieniu automatyzacji nie ma śladu
 (`stored_traces: 0` albo nagłe zatrzymanie Home Assistant): karta pisze, że wyniku nie
 zna, a nie że jest dobrze. Licznik błędów i flaga są wtedy „nieznane” tylko, gdy to
 uruchomienie było w ostatnich 24 godzinach. Brak śladu nie jest błędem i nie wysyła
-powiadomienia. Ocena jest też częściowa, gdy zapisanych uruchomień jest ponad 5000,
-bo liczone jest 5000 najnowszych.
+powiadomienia. Z integracją ocena jest też częściowa, gdy zapisanych uruchomień jest
+ponad 5000, bo liczone jest 5000 najnowszych; bez integracji karta pisze wtedy, że ocena
+jest chwilowo niedostępna.
+Uruchomienie przerwane błędem przed pierwszą akcją (na przykład w warunku albo zmiennej)
+liczy się jako błąd. Przy znanym błędzie ocena wynosi najwyżej 99.
 
 Administrators can still see trace statistics and the health score in Overview.
 The diagnostics download contains the version, options, shared counts and the

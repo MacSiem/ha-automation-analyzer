@@ -59,6 +59,7 @@ for (const row of rows) for (const [where, answer] of [['integration', row.summa
       if (expected.color === 'neutral') assert.doesNotMatch(slow, PRAISE[language]);
     }
     if (language === 'en') assert.ok(all.includes(expected.said), `${expected.said}: ${overview.slice(0, 700)}`);
+    else if (expected.said_pl) assert.ok(all.includes(expected.said_pl), `${expected.said_pl}: ${overview.slice(0, 700)}`);
     // Zero is a number only when it is known.
     if (expected.color === 'neutral' && !/No runs to rate/.test(expected.said)) assert.equal(errors, '—');
     assert.doesNotMatch(all, /undefined|NaN|null/);
@@ -69,6 +70,19 @@ test('an integration older than the card: an automation that ran and has no coun
   const { unrecorded, ...answer } = rows.find(row => row.name.startsWith('some fine, one without a trace')).summary;
   const { card } = await mount(t, hassFor({ a: { state: 'on', id: true, ran: 1, traces: [] }, b: { state: 'on', id: true, ran: 1, traces: [] } }, { answer }));
   assert.match(text(card.shadowRoot), /Partial score.*1 automation ran, but Home Assistant has no trace/);
+});
+
+test('the Polish words for what is missing have the right plural forms', async t => {
+  const { card } = await mount(t, hassFor(rows[0].automations, { language: 'pl', answer: rows[0].summary }));
+  const forms = {
+    untracked: [[1, 'automatyzacja nie ma'], [2, 'automatyzacje nie mają'], [5, 'automatyzacji nie ma'], [12, 'automatyzacji nie ma'], [22, 'automatyzacje nie mają']],
+    unrecorded: [[1, 'automatyzacja działała'], [2, 'automatyzacje działały'], [5, 'automatyzacji działało'], [12, 'automatyzacji działało'], [22, 'automatyzacje działały']],
+    undecided: [[1, 'automatyzacja ma'], [2, 'automatyzacje mają'], [5, 'automatyzacji ma'], [12, 'automatyzacji ma'], [22, 'automatyzacje mają']],
+  };
+  for (const [gap, expected] of Object.entries(forms)) for (const [count, words] of expected) {
+    const said = card._gapText({ [gap]: count }).replace(/\s+/g, ' ');
+    assert.ok(said.startsWith(`${count} ${words}`), said);
+  }
 });
 
 test('a run after the traces were read does not make its automation unknown', async t => {
