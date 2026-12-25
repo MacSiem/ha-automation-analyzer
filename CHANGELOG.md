@@ -56,7 +56,7 @@
 - Units keep their case in labels: "860 ms", not "860 MS".
 - Polish texts call traces "ślady", like Home Assistant, instead of "trasy".
 - Changing the tab no longer removes parameters from the page address.
-- The chart library in the card now contains only the chart types the card uses. The charts look the same. With the new messages the card file is about 586 kB (173 kB compressed), about 12 kB more than in 5.3.5.
+- The chart library in the card now contains only the chart types the card uses. The charts look the same. With the new messages the card file is about 586 kB (173 kB compressed), about 13 kB more than in 5.3.5.
 
 **Also**
 
