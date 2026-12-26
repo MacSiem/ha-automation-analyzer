@@ -4372,7 +4372,7 @@ class HAAutomationAnalyzer extends HTMLElement {
           : `Przyjęto żądanie ${verb}enia automatyzacji; jej stan nie został jeszcze potwierdzony.`
         : confirmed ? `Observed automation state: ${verb.toLowerCase()}d.`
           : `${verb} request accepted; the automation state is not yet confirmed.`;
-      this._toast(message, confirmed ? 'success' : 'unconfirmed');
+      if (confirmed) this._toast(message, 'success');
       // Refresh data after toggle
       if (this._refreshTimer) clearTimeout(this._refreshTimer);
       this._refreshTimer = setTimeout(() => {

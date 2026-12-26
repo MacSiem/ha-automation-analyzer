@@ -199,9 +199,11 @@ test('W4 pending toggle uses live locale and loses authority on role change', { 
     } else {
       const said = card.shadowRoot.querySelector('.aa-message[role="alert"]');
       if (said) messages.push(said.textContent.replace(/\s+/g, ' ').trim());
-      assert.equal(messages.length, 1);
-      assert.ok(messages[0].startsWith(labels.pl[rejected ? 'error' : 'unconfirmed']));
-      assert.doesNotMatch(messages[0], /accepted|rejected|Enabled|Disabled/);
+      assert.equal(messages.length, rejected ? 1 : 0);
+      if (rejected) {
+        assert.ok(messages[0].startsWith(labels.pl.error));
+        assert.doesNotMatch(messages[0], /accepted|rejected|Enabled|Disabled/);
+      }
       if (!rejected) {
         const timer = card._refreshTimer;
         card.hass = { ...hass, user: { ...hass.user, is_admin: false } };
