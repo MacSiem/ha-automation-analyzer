@@ -686,3 +686,35 @@ test('an answer to Enable never takes the focus from a field elsewhere on the pa
   assert.equal(shell.document.activeElement, field);
   field.remove();
 });
+
+for (const language of ['pl', 'en']) for (const eventual of ['on', 'late', 'never']) {
+  test(`accepted toggle waits for observed state without conflicting toast: ${language}, ${eventual}`, async t => {
+    const shell = shellFor(t);
+    const hass = hassFor({ language, fixture: { state: 'off' } });
+    let calls = 0;
+    hass.callService = async () => { calls++; };
+    const card = shell.mount(hass, { auto_refresh: false, default_tab: 'optimization' });
+    await loaded(card);
+    const messages = [];
+    card.addEventListener('hass-notification', event => messages.push(event.detail.message));
+    await card._toggleAutomation('automation.porch', true);
+    assert.deepEqual(messages, [], 'acceptance is not confirmation');
+    assert.equal(card._toggles.get('automation.porch').busy, true);
+    assert.equal(card.shadowRoot.querySelector('.toggle-btn').disabled, true);
+    if (eventual !== 'on') {
+      assert.equal(elapse(shell, 10000), 1);
+      assert.equal(card._toggles.get('automation.porch').code, 'toggleUnconfirmed');
+      assert.ok(card.shadowRoot.querySelector('.aa-message[role="alert"]'));
+      assert.deepEqual(messages, []);
+    }
+    if (eventual !== 'never') {
+      card.hass = { ...hass, states: { ...hass.states, 'automation.porch': { ...hass.states['automation.porch'], state: 'on' } } };
+      assert.equal(card._toggles.get('automation.porch').code, null);
+      assert.equal(card._toggles.get('automation.porch').busy, false);
+      assert.ok(card.shadowRoot.querySelector('[data-aa-enabled]'));
+      assert.equal(card.shadowRoot.querySelector('.aa-message[role="alert"]'), null);
+      assert.deepEqual(messages, [], 'no stale or duplicate toast after observation');
+    }
+    assert.equal(calls, 1, 'no retry');
+  });
+}

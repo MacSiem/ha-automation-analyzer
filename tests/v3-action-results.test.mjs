@@ -129,7 +129,7 @@ for (const language of ['en', 'pl']) {
             : enable ? 'Przyjęto żądanie włączenia automatyzacji; jej stan nie został jeszcze potwierdzony.' : 'Przyjęto żądanie wyłączenia automatyzacji; jej stan nie został jeszcze potwierdzony.'
           : confirmed ? enable ? 'Observed automation state: enabled.' : 'Observed automation state: disabled.'
             : enable ? 'Enable request accepted; the automation state is not yet confirmed.' : 'Disable request accepted; the automation state is not yet confirmed.';
-        assert.deepEqual(messages, [`${labels[language][confirmed ? 'success' : 'unconfirmed']} — ${description}`]);
+        assert.deepEqual(messages, confirmed ? [`${labels[language].success} — ${description}`] : []);
         assert.equal(hass.states['automation.w4-toggle'], originalEntity);
         assert.equal(originalEntity.state, originalState);
         assert.equal(hass.__calls.filter(call => call.kind === 'callService').length, 1, 'no retry');
